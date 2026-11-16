@@ -32,7 +32,7 @@ const Contact = () => {
           <a ref={mail} className='btn btn--solid btn--big' href={`mailto:${PROFILE.email}`}>
             {PROFILE.email}
           </a>
-          <button type='button' className='btn btn--ghost' onClick={copy} aria-live='polite'>
+          <button type='button' className='btn btn--ghost' onClick={copy} aria-live='polite' data-track='copy_email'>
             {copied ? 'Copied' : 'Copy email'}
           </button>
         </div>
@@ -51,6 +51,9 @@ const Contact = () => {
           © {new Date().getFullYear()} {PROFILE.name}. {PROFILE.headline} in {PROFILE.location}.
         </p>
         <p>Built with React, three.js, GSAP and Claude. Every particle is drawn in a shader.</p>
+        <p>
+          <a href='/privacy/'>Privacy</a>
+        </p>
       </footer>
     </section>
   );

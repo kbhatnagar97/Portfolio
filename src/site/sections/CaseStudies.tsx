@@ -22,7 +22,9 @@ const CaseCard = ({ card: c }: { card: ICaseCard }) => (
         {c.industry} · {c.year}
       </p>
       <h3 id={`cc-${c.slug}`} className='ccard__title'>
-        <a href={`/case-studies/${c.slug}/`}>{c.title}</a>
+        <a href={`/case-studies/${c.slug}/`} data-track={c.slug} data-track-type='case_study'>
+          {c.title}
+        </a>
       </h3>
       <p className='ccard__kicker'>{c.kicker}</p>
       <p className='ccard__deck'>{c.line}</p>
@@ -59,7 +61,7 @@ const CaseStudies = () => (
       ))}
     </ol>
     <p className='cases__more'>
-      <a className='btn btn--ghost' href='/case-studies/'>
+      <a className='btn btn--ghost' href='/case-studies/' data-track='all_case_studies'>
         {home.cta}
       </a>
     </p>

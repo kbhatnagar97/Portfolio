@@ -18,6 +18,7 @@ React 19, TypeScript and Vite. three.js with React Three Fiber for the scene, GS
 | `src/site/scene/` | The particle scene. `shapes.ts` builds the point clouds, `state.ts` maps scroll position to a morph, `Scene.tsx` renders it. |
 | `src/site/sections/` | One component per page section, plus the project modal and certificate lightbox. |
 | `vite.config.ts` | Injects the project count, JSON-LD and noscript list into `index.html` at build time. |
+| `src/html/` | Build time HTML: the shell every static page shares, the privacy page, the 404 page and the Google Analytics tag. |
 
 Any element with `data-shape="<index>"` becomes a waypoint for the scene. The page centre is mapped onto one continuous morph between neighbouring waypoints, so there is never a jump at a section boundary.
 
@@ -50,6 +51,10 @@ The content checks also refuse the names a case must never show. Those names sta
 2. Create `src/cases/<slug>/` with `page.ts`, `main.ts` and `case.scss`, built from the partials in `src/cases/build/parts.ts`.
 3. Preview only that case: `CASE_PREVIEW=<slug> npx vite build --outDir <a folder outside dist> --emptyOutDir`, then serve the folder.
 4. Fix every content error the build names, set `"draft": false`, then run `npm run build` and `node scripts/seo/check.mjs dist`.
+
+## Analytics
+
+Google Analytics 4 loads only on kshitijbhatnagar.com and only once `GA_MEASUREMENT_ID` in `src/html/core.ts` holds the G- ID. `analyticsHead()` builds the one tag every page carries: consent defaults (denied in the EEA, the UK and Switzerland until the visitor accepts), the tap listeners and the consent banner. Mark a tap with `data-track="<id>"` and an optional `data-track-type`; React code calls `track()` from `src/site/track.ts`. Visit any page once with `?ga_internal=1` to tag your own browser as internal traffic, `?ga_internal=0` to undo it. `/privacy/` describes all of this, so update `src/html/privacy.ts` in the same change.
 
 ## Development
 

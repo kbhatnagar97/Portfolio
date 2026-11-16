@@ -9,8 +9,10 @@ import automationsJson from './src/content/automations.json'
 import aboutJson from './src/content/about.json'
 import claudeStoryJson from './src/content/claude-story.json'
 import type { TPlayData, TPlaySet, TTile, TTone } from './src/play/types'
-import { ABOUT, abs, esc, HOME, ld, OG, PERSON_ID, personRef, PORTRAIT, SITE, WEBSITE_ID } from './src/html/core'
-import { crumbs, FIRST_NAME, LAST_NAME, MQ, page, REL_ME, siteFoot } from './src/html/shell'
+import { ABOUT, abs, analyticsHead, esc, HOME, ld, OG, PERSON_ID, personRef, PORTRAIT, SITE, WEBSITE_ID } from './src/html/core'
+import { crumbs, FIRST_NAME, LAST_NAME, MQ, page, REL_ME, siteFoot, updated } from './src/html/shell'
+import { notFound } from './src/html/not-found'
+import { PRIVACY_URL, privacyPage } from './src/html/privacy'
 import { withSsr } from './src/html/ssr'
 import { caseCards, caseChunks, caseInputs, emitCasePages } from './src/cases/build/plugin'
 import { assertBuildable, LISTED, SELECTED } from './src/cases/build/select'
@@ -248,7 +250,7 @@ const card = (p: IProjectSeo) => {
   const site = p.url ? siteLabel(p.url) : ''
   return `<article class="card${rank === 0 ? ' card--lead' : ''}" style="--a:${esc(p.accent)}">
 ${p.poster && rank >= 0 && rank < 3 ? `<div class="card__media"><img src="${esc(p.poster)}" alt="${esc(`${p.name} by ${P.name}`)}" width="1280" height="800" loading="lazy" decoding="async" /></div>\n` : ''}<div class="card__meta">${statusChip(p)}<span class="card__year">${esc(p.year)}</span></div>
-<h4 class="card__name"><a href="${pagePath(p)}">${esc(p.name)}</a></h4>
+<h4 class="card__name"><a href="${pagePath(p)}" data-track="${esc(p.id)}" data-track-type="project">${esc(p.name)}</a></h4>
 <p class="card__tag">${esc(p.tagline)}</p>
 <p class="card__cat">${esc(TYPE_LABEL(p.category))}</p>
 ${facts ? `<p class="card__facts">${esc(facts)}</p>\n` : ''}<div class="card__links"><a class="pill" href="${pagePath(p)}" aria-label="${esc(`${p.name} project page`)}">Project page</a>${p.url ? `<a class="pill pill--out" href="${esc(p.url)}"${p.url.startsWith('/') ? '' : ' rel="noopener"'} title="${esc(hostLabel(p.url))}"${site === 'Live site' ? ` aria-label="${esc(`${p.name} live site`)}"` : ''}><span>${esc(site)}</span></a>` : ''}</div>
@@ -504,7 +506,7 @@ ${online.map((l) => `<li><a href="${esc(l.href)}"${l.rel}><span>${esc(l.label)}<
     image: OG,
     imageAlt: A.imageAlt,
     body,
-    foot: `<p class="updated">Updated ${today}</p>`,
+    foot: updated(today),
     tail: playTail(playSrc, aboutPlay()),
     jsonld: {
       '@context': 'https://schema.org',
@@ -555,7 +557,7 @@ ${p.poster ? `<img class="poster" src="${esc(p.poster)}" alt="${esc(`${p.name} b
 ${p.url ? outLink(p.url, `pill pill--solid${p.url.startsWith('/') ? '' : ' pill--out'}`, `Visit ${p.name}`) : ''}
 ${p.repo ? outLink(p.repo, 'pill pill--out', 'Source on GitHub') : ''}
 ${p.writeup ? outLink(p.writeup, 'pill pill--out', 'How it works') : ''}
-${study ? `<a class="pill" href="/case-studies/${study.slug}/">Read the case study</a>\n` : ''}<a class="pill" href="/?project=${slugOf(p.name)}">Open the interactive story</a>
+${study ? `<a class="pill" href="/case-studies/${study.slug}/" data-track="${study.slug}" data-track-type="case_study">Read the case study</a>\n` : ''}<a class="pill" href="/?project=${slugOf(p.name)}">Open the interactive story</a>
 </div>
 </section>
 ${rail([
@@ -682,6 +684,7 @@ const sitemap = (today: string) => {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
     entry(HOME, me),
     entry(ABOUT, me),
+    entry(PRIVACY_URL),
     ...PROJECTS.map((p) => entry(SITE + pagePath(p), p.poster ? { src: abs(p.poster), title: p.name } : undefined)),
     ...caseSitemapUrls(SELECTED).map((u) => entry(u.loc, u.image)),
     '</urlset>',
@@ -880,6 +883,7 @@ const siteSeo = (): Plugin => {
           .replaceAll('{{IMAGE_ALT}}', esc(A.imageAlt))
           .replaceAll('{{PROJECT_COUNT}}', String(PROJECTS.length))
           .replaceAll('{{LIVE_COUNT}}', String(LIVE.length))
+          .replace('<!--analytics-->', analyticsHead())
           .replace('<!--rel-me-->', REL_ME)
           .replace('<!--jsonld-->', homeJsonLd(today)),
     },
@@ -909,6 +913,8 @@ const siteSeo = (): Plugin => {
         const emit = (fileName: string, source: string) => this.emitFile({ type: 'asset', fileName, source })
         emit('about/index.html', aboutPage(today, play.fileName))
         PROJECTS.forEach((p, i) => emit(`projects/${slugOf(p.name)}/index.html`, projectPage(p, i, today, play.fileName)))
+        emit('privacy/index.html', privacyPage(today))
+        emit('404.html', notFound())
         emit('sitemap.xml', sitemap(today))
         emit('llms.txt', llms(false, today))
         emit('llms-full.txt', llms(true, today))

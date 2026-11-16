@@ -49,7 +49,7 @@ const card = (c: ICase) => {
 <div class="ocard__media">${c.poster.src ? posterImg(c.poster) : ''}</div>
 <div class="ocard__text">
 <p class="case-meta ocard__meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('')}</p>
-<h2 class="ocard__title"><a href="${esc(pageOf(c))}">${esc(c.title || c.slug)}</a></h2>
+<h2 class="ocard__title"><a href="${esc(pageOf(c))}" data-track="${esc(c.slug)}" data-track-type="case_study">${esc(c.title || c.slug)}</a></h2>
 ${c.kicker ? `<p class="ocard__kicker">${esc(c.kicker)}</p>\n` : ''}<p class="ocard__deck">${esc(c.deck)}</p>
 ${c.status ? `${caseStatus(c.status)}\n` : ''}${purposes(c.purposes, { links: false, small: true })}
 </div>
