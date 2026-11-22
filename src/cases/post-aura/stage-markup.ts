@@ -86,7 +86,7 @@ const timeline = (s: IStageBlock, slots: ISlotted[]) => {
   const marker = slots.filter((x) => x.clip.track === 'marker').map(block);
   const labels = days(slots).map((d) => `<span class="tracks__day" style="grid-column:${d.slot + 1}">${esc(d.day)}${d.month ? ` ${esc(d.month)}` : ''}</span>`);
   const rows = s.tracks.map(
-    (t) => `<div class="tracks__row" data-track="${t.id}"><p class="tracks__name">${esc(t.label)}<span class="tracks__total">${esc(t.total)}</span></p>
+    (t) => `<div class="tracks__row" data-lane="${t.id}"><p class="tracks__name">${esc(t.label)}<span class="tracks__total">${esc(t.total)}</span></p>
 <div class="tracks__slots">${slots.filter((x) => x.clip.track === t.id).map(block).join('')}</div></div>`,
   );
   return `<div class="tracks">
