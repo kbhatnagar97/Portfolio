@@ -1216,7 +1216,7 @@
           "sentences": [
             {"t": "Public forum estimates put hand tagging at half a minute to a minute a clip.", "source": ["forum"]},
             {"t": "The model fees come from tokens I measured and Claude's published price.", "source": ["fees"]},
-            {"t": "Change any input; nothing leaves your browser.", "source": []}
+            {"t": "Change any input; the numbers never leave your browser.", "source": []}
           ],
           "prov": [{"kind": "reported", "source": "forum"}, {"kind": "modelled", "source": "fees"}]
         }

@@ -8,8 +8,8 @@ const P = profileJson;
 const PATH = '/privacy/';
 const TITLE = `Privacy | ${P.name}`;
 const DESCRIPTION = 'What kshitijbhatnagar.com collects when you visit: Google Analytics 4, Google Fonts, hosting and what an email link shares. How to opt out.';
-const UPDATED = '2026-11-16';
-const UPDATED_LABEL = '16 November 2026';
+const UPDATED = '2026-11-22';
+const UPDATED_LABEL = '22 November 2026';
 const OPT_OUT = 'https://tools.google.com/dlpage/gaoptout';
 const PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 

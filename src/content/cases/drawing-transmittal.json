@@ -855,7 +855,7 @@
           "Learning the naming rule in the first weeks."
         ],
         "reset": "Reset to examples",
-        "privacy": "Runs in your browser. Nothing is sent.",
+        "privacy": "Runs in your browser. The numbers you enter are never sent.",
         "noJs": "Turn on JavaScript to change the inputs.",
         "defaults": {
           "figure": "10 h",
