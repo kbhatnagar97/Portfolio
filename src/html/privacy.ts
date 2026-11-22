@@ -38,14 +38,14 @@ ${sec('analytics', 'Google Analytics', [
   'This site uses Google Analytics 4, a service by Google, to count visits.',
   'It sets two cookies in your browser, _ga and _ga_&lt;id&gt;, where &lt;id&gt; is the measurement ID of this site. They tell one browser from another and do not hold your name.',
   'It collects the pages you view, the buttons and links you tap, your device and browser, and your approximate location, such as your city and country.',
-  'I use this to understand which pages help people and to measure advertising. Event data is kept for 14 months.',
+  'I use this to understand which pages help people. The site runs no ads and never allows advertising cookies. Event data is kept for 14 months.',
   'No account details are sent to Google Analytics, because this site has no accounts. Nothing you type into a page is sent either, including the numbers you enter in a calculator or in the Gaussian Visualizer.',
   `Google explains how it uses information from sites that use its services at ${out(PARTNER_SITES)}.`,
 ])}
 ${sec('choice', 'Your choice', [
-  'If you visit from the European Economic Area, the United Kingdom or Switzerland, the analytics and advertising cookies stay off unless you choose Accept on the banner. While they are off, Google Analytics still receives basic signals without cookies, such as the fact that a page was viewed.',
+  'If you visit from the European Economic Area, the United Kingdom or Switzerland, the analytics cookies stay off unless you choose Accept on the banner. While they are off, Google Analytics still receives basic signals without cookies, such as the fact that a page was viewed.',
   'Everywhere else the cookies are on by default.',
-  'Reject on the banner, or the Reject button below, switches the cookies off for this browser. Your choice is saved in this browser and you can change it here at any time.',
+  'Reject on the banner, or the Reject button below, stops Google Analytics from using cookies in this browser. Cookies it set before stay until they expire or you clear them. Your choice is saved in this browser and you can change it here at any time.',
   `You can also install the opt out browser add on by Google from ${out(OPT_OUT)}.`,
 ])}
 ${choice}
