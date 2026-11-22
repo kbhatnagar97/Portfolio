@@ -31,7 +31,7 @@ const GA_HOST = 'kshitijbhatnagar.com';
 // Google requires consent before measuring in the EEA, the UK and Switzerland
 const CONSENT_REGIONS = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH'.split(' ');
 // European places whose time zone name does not start with Europe/
-const EUROPE_ZONES = ['Atlantic/Reykjavik', 'Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores', 'Atlantic/Faroe', 'Arctic/Longyearbyen'];
+const EUROPE_ZONES = ['Atlantic/Reykjavik', 'Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores', 'Atlantic/Faroe', 'Arctic/Longyearbyen', 'Asia/Nicosia', 'Asia/Famagusta', 'Africa/Ceuta'];
 
 // the home names its fonts --font-sans and --font-mono, the static pages --sans and --mono
 const CONSENT_CSS = `.ga-consent{position:fixed;z-index:70;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:460px;padding:12px 16px;border:1px solid var(--line-strong,rgba(255,240,225,.22));border-radius:16px;background:var(--bg-raise,#141210);color:var(--text,#f2ebe1);font:400 14px/1.5 var(--sans,var(--font-sans,system-ui,sans-serif))}
@@ -45,6 +45,7 @@ const CONSENT_CSS = `.ga-consent{position:fixed;z-index:70;left:12px;right:12px;
 const CONSENT_HTML = `<style>${CONSENT_CSS.replace(/\n/g, '')}</style><p>We use Google Analytics cookies to understand which pages help people. <a href="/privacy/">Privacy</a></p><div><button type="button" data-consent="granted">Accept</button><button type="button" data-consent="denied">Reject</button></div>`;
 
 // every statement ends with a semicolon because the line breaks are stripped
+// the site runs no ads, so the ad signals stay denied for everyone and only analytics_storage follows the choice
 const analyticsScript = (id: string) => `(function(){
 var w=window,d=document,L=location;
 if(L.hostname!==${JSON.stringify(GA_HOST)})return;
@@ -61,12 +62,12 @@ history.replaceState(history.state,'',L.pathname+(rest?'?'+rest:'')+L.hash);
 w.dataLayer=w.dataLayer||[];
 function gtag(){w.dataLayer.push(arguments);}
 w.gtag=gtag;
-var all=function(v,extra){return Object.assign({ad_storage:v,ad_user_data:v,ad_personalization:v,analytics_storage:v},extra);};
-gtag('consent','default',all('denied',{region:${JSON.stringify(CONSENT_REGIONS)},wait_for_update:500}));
-gtag('consent','default',all('granted'));
+var analytics=function(v,extra){return Object.assign({ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:v},extra);};
+gtag('consent','default',analytics('denied',{region:${JSON.stringify(CONSENT_REGIONS)},wait_for_update:500}));
+gtag('consent','default',analytics('granted'));
 var choice=get('ga_consent');
 if(choice!=='granted'&&choice!=='denied')choice='';
-if(choice)gtag('consent','update',all(choice));
+if(choice)gtag('consent','update',analytics(choice));
 gtag('js',new Date());
 gtag('config',${JSON.stringify(id)},get('ga_internal')==='1'?{traffic_type:'internal'}:{});
 var tag=d.createElement('script');
@@ -81,7 +82,7 @@ if(!t)return;
 var v=t.getAttribute('data-consent');
 if(v==='granted'||v==='denied'){
 set('ga_consent',v);
-gtag('consent','update',all(v));
+gtag('consent','update',analytics(v));
 mark(v);
 if(banner)banner.remove();
 }
