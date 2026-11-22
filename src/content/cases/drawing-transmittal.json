@@ -854,9 +854,6 @@
           "Revision dates drawn as graphics, which the lead types on the approval page.",
           "Learning the naming rule in the first weeks."
         ],
-        "reset": "Reset to examples",
-        "privacy": "Runs in your browser. The numbers you enter are never sent.",
-        "noJs": "Turn on JavaScript to change the inputs.",
         "defaults": {
           "figure": "10 h",
           "sentence": "With these example inputs, about 10 hours of transmittal work a month moves to the engine, about 120 hours a year.",

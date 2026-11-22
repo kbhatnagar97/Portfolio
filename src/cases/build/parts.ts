@@ -334,7 +334,7 @@ ${prov(c, { kind: 'modelled', source: k.source })}
 <p class="calc__stale" hidden>Showing the last valid result.</p>
 </div>
 <details class="calc__math"><summary>Show the math</summary><ol class="calc__lines">${r.math.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
-${k.leavesOut.length ? `<div class="calc__leaves"><h4>What this leaves out</h4><ul>${k.leavesOut.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>\n` : ''}<div class="calc__foot"><button type="button" class="pill calc__reset">Reset to examples</button><p>Runs in your browser. Nothing is sent.</p><p class="calc__nojs">Turn on JavaScript to change the inputs.</p></div>
+${k.leavesOut.length ? `<div class="calc__leaves"><h4>What this leaves out</h4><ul>${k.leavesOut.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>\n` : ''}<div class="calc__foot"><button type="button" class="pill calc__reset">Reset to examples</button><p>Runs in your browser. The numbers you enter are never sent.</p><p class="calc__nojs">Turn on JavaScript to change the inputs.</p></div>
 </form>`;
 };
 // #endregion
