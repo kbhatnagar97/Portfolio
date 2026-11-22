@@ -32,14 +32,14 @@ const Contact = () => {
           <a ref={mail} className='btn btn--solid btn--big' href={`mailto:${PROFILE.email}`}>
             {PROFILE.email}
           </a>
-          <button type='button' className='btn btn--ghost' onClick={copy} aria-live='polite' data-track='copy_email'>
+          <button type='button' className='btn btn--ghost' onClick={copy} aria-live='polite' data-contact='copy_email'>
             {copied ? 'Copied' : 'Copy email'}
           </button>
         </div>
         <ul className='contact__links' data-fade>
           {PROFILE.links.map((l) => (
             <li key={l.label}>
-              <a href={l.href} target='_blank' rel='noopener noreferrer me'>
+              <a href={l.href} target='_blank' rel='noopener noreferrer me' data-contact={l.label.toLowerCase()}>
                 {l.label} <span aria-hidden='true'>↗</span>
               </a>
             </li>

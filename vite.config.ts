@@ -347,9 +347,9 @@ const projectPlay = (p: IProjectSeo): TPlayData => {
 const aboutPage = (today: string, playSrc: string) => {
   const proofAt: Record<string, string> = A.proofAt
   const online = [
-    ...P.links.map((l) => ({ label: l.label, href: l.href, handle: l.href.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), rel: ' rel="me noopener"' })),
-    { label: 'Email', href: `mailto:${P.email}`, handle: P.email, rel: '' },
-    { label: 'Website', href: '/', handle: 'kshitijbhatnagar.com', rel: '' },
+    ...P.links.map((l) => ({ label: l.label, href: l.href, handle: l.href.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), attrs: ` rel="me noopener" data-contact="${esc(l.label.toLowerCase())}"` })),
+    { label: 'Email', href: `mailto:${P.email}`, handle: P.email, attrs: '' },
+    { label: 'Website', href: '/', handle: 'kshitijbhatnagar.com', attrs: '' },
   ]
   const body = `<section id="profile" class="opener" data-play-set="profile">
 <div class="opener__head">
@@ -493,7 +493,7 @@ ${sec(
   '',
   'Find him online',
   `<ul class="online">
-${online.map((l) => `<li><a href="${esc(l.href)}"${l.rel}><span>${esc(l.label)}</span><span class="online__h">${esc(l.handle)}</span></a></li>`).join('\n')}
+${online.map((l) => `<li><a href="${esc(l.href)}"${l.attrs}><span>${esc(l.label)}</span><span class="online__h">${esc(l.handle)}</span></a></li>`).join('\n')}
 </ul>`,
   'online',
 )}`

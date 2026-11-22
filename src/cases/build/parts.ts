@@ -481,7 +481,7 @@ export const pager = (c: ICase, cases: ICase[]) => {
   const i = cases.findIndex((x) => x.slug === c.slug);
   const n = cases.length;
   const link = (x: ICase, rel: 'prev' | 'next') =>
-    `<a href="/case-studies/${x.slug}/" rel="${rel}" style="--a:${esc(x.accent)}"><small>${rel === 'prev' ? 'Previous case' : 'Next case'}</small><strong>${esc(x.title)}</strong><span class="pager__deck">${esc(x.deck)}</span>${ARROW}</a>`;
+    `<a href="/case-studies/${x.slug}/" rel="${rel}" style="--a:${esc(x.accent)}" data-track="${x.slug}" data-track-type="case_study"><small>${rel === 'prev' ? 'Previous case' : 'Next case'}</small><strong>${esc(x.title)}</strong><span class="pager__deck">${esc(x.deck)}</span>${ARROW}</a>`;
   const links = i < 0 || n < 2 ? [] : n === 2 ? [link(cases[(i + 1) % n], 'next')] : [link(cases[(i - 1 + n) % n], 'prev'), link(cases[(i + 1) % n], 'next')];
   return `<nav class="pager pager--case" aria-label="More case studies">
 ${links.map((x) => `${x}\n`).join('')}<a class="pager__all" href="/case-studies/">All case studies</a>

@@ -24,7 +24,7 @@ export const personRef = () => ({
 });
 
 // #region Google Analytics 4
-// paste the G- measurement ID here; while it is empty no page carries the tag or the consent banner
+// the G- ID from GA Admin; while it is empty no page carries the tag or the consent banner
 export const GA_MEASUREMENT_ID: string = '';
 // the vercel.app alias and local previews must never send data
 const GA_HOST = 'kshitijbhatnagar.com';
@@ -33,18 +33,18 @@ const CONSENT_REGIONS = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU M
 // European places whose time zone name does not start with Europe/
 const EUROPE_ZONES = ['Atlantic/Reykjavik', 'Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores', 'Atlantic/Faroe', 'Arctic/Longyearbyen'];
 
-const CONSENT_CSS = `.ga-consent{position:fixed;z-index:70;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:460px;padding:12px 16px;border:1px solid var(--line-strong,rgba(255,240,225,.22));border-radius:16px;background:var(--bg-raise,#141210);color:var(--text,#f2ebe1);font:400 14px/1.5 var(--sans,system-ui,sans-serif)}
+// the home names its fonts --font-sans and --font-mono, the static pages --sans and --mono
+const CONSENT_CSS = `.ga-consent{position:fixed;z-index:70;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:460px;padding:12px 16px;border:1px solid var(--line-strong,rgba(255,240,225,.22));border-radius:16px;background:var(--bg-raise,#141210);color:var(--text,#f2ebe1);font:400 14px/1.5 var(--sans,var(--font-sans,system-ui,sans-serif))}
 .ga-consent p{flex:1 1 220px;max-width:none;margin:0;color:inherit}
 .ga-consent a{color:inherit}
 .ga-consent div{display:flex;gap:8px}
-.ga-consent button{min-height:40px;padding:0 16px;border:1px solid var(--line-strong,rgba(255,240,225,.22));border-radius:999px;background:none;color:inherit;font:500 12px/1 var(--mono,ui-monospace,monospace);cursor:pointer}
+.ga-consent button{min-height:40px;padding:0 16px;border:1px solid var(--line-strong,rgba(255,240,225,.22));border-radius:999px;background:none;color:inherit;font:500 12px/1 var(--mono,var(--font-mono,ui-monospace,monospace));cursor:pointer}
 .ga-consent button:hover{border-color:var(--gold,#f0b44c);color:var(--gold,#f0b44c)}
 .ga-consent :focus-visible{outline:2px solid var(--gold,#f0b44c);outline-offset:3px}`;
 
 const CONSENT_HTML = `<style>${CONSENT_CSS.replace(/\n/g, '')}</style><p>We use Google Analytics cookies to understand which pages help people. <a href="/privacy/">Privacy</a></p><div><button type="button" data-consent="granted">Accept</button><button type="button" data-consent="denied">Reject</button></div>`;
 
-// Runs in the browser, before gtag.js: consent defaults, the stored choice, config, then the tag, the tap listeners and the banner.
-// Every statement ends with a semicolon because the line breaks are stripped.
+// every statement ends with a semicolon because the line breaks are stripped
 const analyticsScript = (id: string) => `(function(){
 var w=window,d=document,L=location;
 if(L.hostname!==${JSON.stringify(GA_HOST)})return;
@@ -76,7 +76,7 @@ d.head.appendChild(tag);
 var banner;
 var mark=function(v){d.querySelectorAll('[data-consent]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-consent')===v));});};
 d.addEventListener('click',function(e){
-var t=e.target&&e.target.closest?e.target.closest('[data-consent],[data-track],a[href^="mailto:"]'):null;
+var t=e.target&&e.target.closest?e.target.closest('[data-consent],[data-contact],[data-track],a[href^="mailto:"]'):null;
 if(!t)return;
 var v=t.getAttribute('data-consent');
 if(v==='granted'||v==='denied'){
@@ -85,7 +85,7 @@ gtag('consent','update',all(v));
 mark(v);
 if(banner)banner.remove();
 }
-else if(t.matches('a[href^="mailto:"]'))gtag('event','contact_click',{method:'email'});
+else if(t.hasAttribute('data-contact')||t.matches('a[href^="mailto:"]'))gtag('event','contact_click',{method:t.getAttribute('data-contact')||'email'});
 else gtag('event','select_content',{content_type:t.getAttribute('data-track-type')||'cta',content_id:t.getAttribute('data-track')});
 });
 d.addEventListener('play',function(e){
@@ -109,6 +109,5 @@ d.body.prepend(banner);
 if(d.body)ready();else d.addEventListener('DOMContentLoaded',ready);
 })();`;
 
-// one tag for every page: index.html, the static shell and the 404 page
 export const analyticsHead = () => (GA_MEASUREMENT_ID ? `<script>${analyticsScript(GA_MEASUREMENT_ID).replace(/\n/g, '')}</script>` : '');
 // #endregion

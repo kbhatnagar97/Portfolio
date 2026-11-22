@@ -35,9 +35,9 @@ const Site = () => {
   const flow = labId ? automationById(labId) : undefined;
   // automations open their interactive board instead of the story modal; the lab's sound unlocks inside this click
   const open = (id: string) => {
-    const flow = automationById(id);
-    track('select_content', { content_type: flow ? 'automation' : 'project', content_id: id });
-    if (flow) {
+    const isFlow = !!automationById(id);
+    track('select_content', { content_type: isFlow ? 'automation' : 'project', content_id: id });
+    if (isFlow) {
       unlockEarly();
       setLabId(id);
     } else {
