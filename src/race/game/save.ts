@@ -1,9 +1,11 @@
 // race:v2 (v3 section 6), the visitor's races. Storage may hold an older build's data, another tab's or a hand edit, so
-// every field is checked on the way in and anything odd falls back to the empty save; race:v1 is never read or touched.
+// every field is checked on the way in and anything odd falls back to the empty save. race:v1, the earlier lap game's
+// save, is never read; it goes only when the visitor clears their progress, as the privacy page says.
 // Storage that throws (private mode, a full quota) keeps the race playable: the progress then lives for this visit only.
 import type { ISavedRace, ISaveV2, TAssistMode, TCameraMode } from '../contracts';
 
 const KEY = 'race:v2';
+const LEGACY_KEY = 'race:v1';
 const ASSISTS: readonly TAssistMode[] = ['assisted', 'pro'];
 const CAMERAS: readonly TCameraMode[] = ['chase', 'tcam', 'cockpit'];
 const MAX_CHARS = 50_000;
@@ -92,6 +94,7 @@ export const writeSave = (save: ISaveV2) => {
 export const clearSave = () => {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(LEGACY_KEY);
   } catch {
     // nothing stored, nothing to clear
   }

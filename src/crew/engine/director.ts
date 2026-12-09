@@ -399,7 +399,12 @@ export const createCrew = (events: ICrewEvents) => {
     raf = 0;
     const dt = last ? clamp(now - last, 1, 50) : 16;
     last = now;
-    const busy = mode === 'build' ? build(dt) : mode === 'done' ? flock(dt) : false;
+    let busy = false;
+    try {
+      busy = mode === 'build' ? build(dt) : mode === 'done' ? flock(dt) : false;
+    } catch (error) {
+      bail(error);
+    }
     if (busy && !raf) raf = requestAnimationFrame(loop);
     else if (!busy) last = 0;
   };
@@ -504,6 +509,17 @@ export const createCrew = (events: ICrewEvents) => {
   const pause = (on: boolean) => {
     paused = on;
     wake();
+  };
+
+  // a frame that throws must never leave unbuilt sections hidden: the rest lands at once, as Skip does
+  const bail = (error: unknown) => {
+    try {
+      skip();
+    } catch {
+      mode = 'off';
+      root.classList.remove('crew-build');
+    }
+    console.error(error);
   };
   // #endregion
 

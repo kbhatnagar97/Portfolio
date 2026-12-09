@@ -1046,6 +1046,11 @@ $flat: '(height < 520px) and (width >= 720px)';
   }
 }
 
+.hud-code {
+  font: 700 0.9em/1 var(--mono);
+  letter-spacing: 0.04em;
+}
+
 .hud-passes {
   li {
     display: grid;

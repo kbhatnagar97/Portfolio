@@ -44,6 +44,7 @@ export interface IRivalDriver {
   factor: number; // share of each corner's limit
   cap: number; // m/s, never faster: the cool down after the flag
   defends: boolean; // answers the player with a defensive move
+  duel: boolean; // the pole car (v3 section 3a): covers the inside from further back and deploys in overtake mode
   boost: boolean; // would deploy the battery now: passing on a straight; Autodrive uses it
   /** A new race: per corner variation from the seed, and the launch reaction in seconds. */
   reset(seed: number, reactionS: number): void;
@@ -70,6 +71,7 @@ const PASS_OFFSET = 2.4; // across from the car being passed
 const PASS_CLEAR_M = 8; // ahead of it by this much, the pass is done
 const LANE_LOOK_M = 20; // the lane a pass moves into is clear of slower cars this far ahead
 const DEFEND_LOOK_M = 15;
+const DUEL_LOOK_M = 60; // the duel car covers the inside as soon as the player is this close behind, wherever it sits
 const DEFEND_FROM_M = 30; // into the straight: a car that pulled out at its start has committed and is let go
 const SITTING_M = 0.5; // a player whose target is this close to its lane sits in the tow
 const DEFEND_EDGE = 1.0; // the defensive line stays this far inside the reach
@@ -285,9 +287,10 @@ export const createRivalDriver = (
     if (track.wrap(car.s - track.straights[straight].from) < DEFEND_FROM_M) return false;
     const player = traffic.player;
     if (player === self || traffic.active[player] === 0) return false;
+    gap(player);
+    if (driver.duel) return plan.gap < 0 && plan.gap > -DUEL_LOOK_M;
     const lane = traffic.offset[player];
     if (Math.abs(traffic.aim[player] - lane) >= SITTING_M || Math.abs(lane - traffic.offset[self]) >= LANE_M) return false;
-    gap(player);
     return plan.gap < 0 && plan.gap > -DEFEND_LOOK_M;
   };
 
@@ -404,6 +407,7 @@ export const createRivalDriver = (
     factor: 1,
     cap: Infinity,
     defends: true,
+    duel: false,
     boost: false,
     reset(seed, reactionS) {
       const random = seeded(seed);
@@ -435,6 +439,8 @@ export const createRivalDriver = (
       }
       steer(dt);
       speed();
+      // the only rival with overtake mode: armed at a detection line, it spends its battery to the next braking zone
+      pedals.boost = driver.duel && car.overtakeMode;
       // the battery goes on the pass itself once nothing holds the car back, where the extra speed counts
       driver.boost = plan.mode === PASS && !plan.blocked && tables.straightAt[Math.min(count - 1, Math.floor(car.s))] >= 0;
       return pedals;

@@ -130,6 +130,7 @@ const Classification = ({ view, actions }: TActions & { readonly view: IDebriefV
             <td>
               <span className='hud-car'>
                 <Chip number={row.number} colour={row.colour} />
+                {row.code && <b className='hud-code'>{row.code}</b>}
                 {row.short}
                 {row.passed && <span className='hud-tag'>{D.passed}</span>}
               </span>
@@ -160,6 +161,7 @@ const Overtakes = ({ view }: { readonly view: IDebriefView }) => (
           <li key={`${pass.number}${pass.at}`}>
             <span className='hud-car'>
               <Chip number={pass.number} colour={pass.colour} />
+              <b className='hud-code'>{pass.code}</b>
               {pass.rival}
             </span>
             <b className='hud-passes__points'>{signed(pass.points)}</b>
@@ -281,6 +283,13 @@ const Debrief = ({ view, board, calm, actions }: IDebriefProps) => {
       </Tile>
       <Points view={view} />
       <Numbers view={view} />
+      <Tile title={D.realRace} className='hud-debrief__full'>
+        {view.realRace.map((line) => (
+          <p key={line} className='hud-note'>
+            {line}
+          </p>
+        ))}
+      </Tile>
       <Chapters view={view} actions={actions} />
       <Board board={board} actions={actions} />
     </div>

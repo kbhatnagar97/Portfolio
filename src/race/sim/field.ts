@@ -11,10 +11,14 @@ import { createCarState, createVehicle, type IPedals, type IVehicle, type IVehic
 export const FIELD_SIZE = 12;
 export const PLAYER = 0;
 export const PLAYER_SLOT = FIELD_SIZE - 1; // the player starts last
-const FACTOR_FRONT = 0.92; // rival 0, on pole
+// Calibrated headless over 40 seeded races a batch: the leader takes about 1:42 and a driver who uses the tow and the
+// boost wins now and then; a faster front put the win out of reach from slot 12.
+const FACTOR_FRONT = 0.88; // rival 0, on pole
 const FACTOR_BACK = 0.85; // rival 10, directly ahead of the player
-const POWER_FRONT = 0.97;
-const POWER_BACK = 0.94;
+const RIVAL_POWER = 0.94;
+export const DUEL_RIVAL = 0; // rival index of the pole car, the duel of the finale (v3 section 3a)
+export const DUEL = DUEL_RIVAL + 1; // its car id
+const DUEL_POWER = 0.96;
 export const AUTODRIVE_FACTOR = 0.95;
 const AUTODRIVE_REACTION_S = 0.2;
 const REACTION_MIN_S = 0.18;
@@ -70,8 +74,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
   );
   const spec = (id: number): IVehicleSpec => {
     if (id === PLAYER) return { power: 1, drag: 1 };
-    const back = (id - 1) / Math.max(1, rivals - 1);
-    return { power: POWER_FRONT - (POWER_FRONT - POWER_BACK) * back, drag: 1 };
+    return { power: id === DUEL ? DUEL_POWER : RIVAL_POWER, drag: 1 };
   };
   const vehicles = cars.map((car, id) => createVehicle(track, spec(id), car));
   const traffic: ITraffic = { cars, active: new Uint8Array(count).fill(1), offset: new Float32Array(count), aim: new Float32Array(count), player: PLAYER };
@@ -83,6 +86,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
     id === PLAYER ? AUTODRIVE_FACTOR : FACTOR_FRONT - ((FACTOR_FRONT - FACTOR_BACK) * (id - 1)) / Math.max(1, rivals - 1),
   );
   drivers[PLAYER].defends = false;
+  drivers[DUEL].duel = true;
   const solver = createContactSolver(length, vehicles);
   const progress = new Float64Array(count);
   const lastProgress = new Float64Array(count);

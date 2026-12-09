@@ -17,7 +17,7 @@ import type {
   TSectorState,
 } from '../contracts';
 import { COPY, fill } from '../content';
-import { PLAYER, type IField } from '../sim/field';
+import { DUEL_RIVAL, PLAYER, type IField } from '../sim/field';
 import { seconds3, signedPoints, towerGap } from './format';
 import { NOTE, type INotes } from './notes';
 import type { IRules, TGameStateWritable } from './rules';
@@ -97,6 +97,7 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
   let cardUntil = 0;
   let cardId = 1;
   let boostHintFrom = -1; // game time the boost hint first showed this race
+  let duelAnswered = false; // the duel car has passed the player back once this race
   // rows and tuples are rebuilt only when a value changes, so the store's shallow compare sees no change
   let ahead: ITowerRow | null = null;
   let behind: ITowerRow | null = null;
@@ -110,13 +111,14 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
   };
 
   const showCard = (rival: number, position: number) => {
-    const { chapter, number, livery } = info[rival];
+    const { chapter, number, code, livery } = info[rival];
     const items = chapter.items.slice(0, CARD_ITEMS).map((item) => item.title);
     const seconds = Math.min(6, Math.max(3.5, words([chapter.title, chapter.line, ...items].join(' ')) / 3 + 1.5));
     card = {
       id: cardId++,
       position: `P${position}`,
       number,
+      code,
       colour: livery.base,
       title: chapter.title,
       years: chapter.years,
@@ -139,18 +141,24 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
         case NOTE.lead: {
           const position = b & 15;
           const points = b >> 4;
-          say('overtake', fill(notes.kind[at] === NOTE.lead ? G.lead : G.overtake, { points }));
+          say('overtake', fill(notes.kind[at] === NOTE.lead ? G.lead : G.overtake, { code: info[a].code, points }));
           showCard(a, position);
-          presenter.announce('pass', fill(G.announcePass, { short: info[a].chapter.short, position }));
+          presenter.announce('pass', fill(G.announcePass, { code: info[a].code, short: info[a].chapter.short, position }));
           break;
         }
         case NOTE.retake:
           say('overtake', fill(G.retake, { position: b }));
-          presenter.announce('pass', fill(G.announcePass, { short: info[a].chapter.short, position: b }));
+          presenter.announce('pass', fill(G.announcePass, { code: info[a].code, short: info[a].chapter.short, position: b }));
           break;
-        case NOTE.lost:
-          say('lost', fill(G.lost, { position: b }));
-          presenter.announce('pass', fill(G.announceLost, { short: info[a].chapter.short, position: b }));
+        case NOTE.lost: {
+          const fightsBack = a === DUEL_RIVAL && !duelAnswered;
+          if (fightsBack) duelAnswered = true;
+          say('lost', fill(fightsBack ? G.duelLost : G.lost, { code: info[a].code }));
+          presenter.announce('pass', fill(G.announceLost, { code: info[a].code, short: info[a].chapter.short, position: b }));
+          break;
+        }
+        case NOTE.duelWon:
+          say('overtake', G.duelWon);
           break;
         case NOTE.contact:
           say('contact', fill(G.contact, { points: signedPoints(b) }));
@@ -209,8 +217,8 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
   const row = (cached: ITowerRow | null, id: number, seconds: number): ITowerRow => {
     const gap = towerGap(seconds);
     if (cached !== null && cached.car === id && cached.gap === gap) return cached;
-    const { number, chapter, livery } = info[id - 1];
-    return { car: id, number, short: chapter.short, colour: livery.base, gap };
+    const { number, code, chapter, livery } = info[id - 1];
+    return { car: id, number, code, short: chapter.short, colour: livery.base, gap };
   };
 
   const tower = () => {
@@ -304,6 +312,7 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       behind = null;
       announcements.length = 0;
       boostHintFrom = -1;
+      duelAnswered = false;
     },
   };
   return presenter;

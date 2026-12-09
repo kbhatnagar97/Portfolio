@@ -28,6 +28,8 @@ const LIMITS: readonly (readonly [path: string, words: number])[] = [
   ['game.lead', 4],
   ['game.retake', 4],
   ['game.lost', 4],
+  ['game.duelLost', 4],
+  ['game.duelWon', 4],
   ['game.contact', 4],
   ['game.spin', 4],
   ['game.wall', 4],
@@ -130,7 +132,8 @@ const chapterProblems = () => {
   const problems: string[] = [];
   if (RIVALS.length !== RIVAL_COUNT) problems.push(`rivals: ${RIVALS.length}, expected ${RIVAL_COUNT}`);
   if (new Set(RIVALS.map((rival) => rival.number)).size !== RIVALS.length) problems.push('rivals: two cars share a number');
-  if (new Set(RIVALS.map((rival) => rival.livery.base)).size !== RIVALS.length) problems.push('rivals: two liveries share a base colour');
+  if (new Set(RIVALS.map((rival) => rival.code)).size !== RIVALS.length) problems.push('rivals: two cars share a code');
+  for (const rival of RIVALS) if (!/^[A-Z]{3}$/.test(rival.code)) problems.push(`rivals: the code "${rival.code}" is not three capital letters`);
   if (new Set(CHAPTERS.map((chapter) => chapter.anchor)).size !== CHAPTERS.length) problems.push('chapters: two share an anchor');
   const placed = new Map<string, string>();
   for (const chapter of CHAPTERS) {

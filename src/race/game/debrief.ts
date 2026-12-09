@@ -14,6 +14,7 @@ import type {
   ITrack,
   TSectorState,
 } from '../contracts';
+import { CAR_NUMBER } from '../car/spec';
 import { COPY, fill } from '../content';
 import { PLAYER, type IField } from '../sim/field';
 import { gapTime, lapTime, seconds3, splitTime, tenthsTime } from './format';
@@ -141,10 +142,11 @@ export const createDebriefBuilder = (track: ITrack, field: IField, info: readonl
   const overtakes = (rules: IRules): IDebriefOvertake[] => {
     const { log } = rules;
     return Array.from({ length: log.passes }, (_, k) => {
-      const { number, chapter, livery } = info[log.passRival[k]];
+      const { number, code, chapter, livery } = info[log.passRival[k]];
       return {
         rival: chapter.short,
         number,
+        code,
         colour: livery.base,
         where: where(log.passS[k]),
         at: tenthsTime(log.passMs[k]),
@@ -161,11 +163,11 @@ export const createDebriefBuilder = (track: ITrack, field: IField, info: readonl
     const place = order.findIndex((row) => row.id === PLAYER);
     if (place === 0) return rules.log.dirty ? GOALS.clean : fill(GOALS.faster, { time: lapTime(Math.min(input.raceMs, input.bestMs ?? Infinity)) });
     const target = order[place - 1].id;
-    const short = info[target - 1].chapter.short;
-    if (place === 1) return fill(GOALS.win, { short });
+    const { code } = info[target - 1];
+    if (place === 1) return fill(GOALS.win, { code });
     const r = target - 1;
     const s = Number.isFinite(rules.closest[r]) ? rules.closestS[r] : 0;
-    return fill(GOALS.pass, { short, where: nextStraight(s) });
+    return fill(GOALS.pass, { code, where: nextStraight(s) });
   };
 
   return {
@@ -182,7 +184,8 @@ export const createDebriefBuilder = (track: ITrack, field: IField, info: readonl
         return {
           position: k + 1,
           car: id,
-          number: rival?.number ?? 0,
+          number: rival?.number ?? CAR_NUMBER,
+          code: rival?.code ?? '',
           short: rival?.chapter.short ?? D.you,
           colour: rival?.livery.base ?? PLAYER_COLOUR,
           gap: k === 0 ? '' : gapTime(ms - winnerMs),
@@ -232,6 +235,8 @@ export const createDebriefBuilder = (track: ITrack, field: IField, info: readonl
         classification,
         map: { ...map(), marks },
         nextGoal: nextGoal(rules, order, input),
+        // the margin only against the whole field: a lone car has no second place
+        realRace: won && order.length > 1 ? [D.realRaceNote, fill(D.realRaceMargin, { margin: seconds3(order[1].ms - winnerMs) })] : [D.realRaceNote],
         share: fill(COPY.game.share, { position, field: fieldSize, time: raceTime, points: state.points }),
         autodrive: input.autodrive,
         devOwnerRace: input.devOwnerRace,

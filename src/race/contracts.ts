@@ -398,8 +398,10 @@ export interface IChapter {
 export interface IRivalInfo {
   readonly index: number; // 0..10, grid order from the front: rival 0 starts on pole
   readonly number: number; // car number on the nose and the engine cover
+  readonly code: string; // three capital letters, shown beside the number: 'NOR'
   readonly chapter: IChapter;
-  readonly livery: { readonly base: number; readonly accent: number; readonly text: number }; // sRGB, no real team's scheme
+  // sRGB; a colour family of the real grid, never a team's marks. text is the number's colour
+  readonly livery: { readonly base: number; readonly accent: number; readonly text: number };
 }
 
 export interface IRivalState extends ICarState {
@@ -573,6 +575,7 @@ export interface IStore<T> {
 export interface ITowerRow {
   readonly car: TCarId;
   readonly number: number;
+  readonly code: string;
   readonly short: string; // the chapter's short name
   readonly colour: number; // livery base, sRGB
   readonly gap: string; // '+0.8' ahead, '−1.2' behind (true minus sign), one decimal
@@ -612,6 +615,7 @@ export interface IChapterCard {
   readonly id: number;
   readonly position: string; // the place just taken, 'P7'
   readonly number: number;
+  readonly code: string;
   readonly colour: number;
   readonly title: string;
   readonly years: string;
@@ -632,6 +636,7 @@ export interface ISectorTile {
 export interface IDebriefOvertake {
   readonly rival: string; // chapter short name
   readonly number: number;
+  readonly code: string;
   readonly colour: number;
   readonly where: string; // corner label or straight name: 'T14', 'the boulevard'
   readonly at: string; // race time, '1:02.4'
@@ -657,7 +662,8 @@ export interface IDebriefChapter {
 export interface IDebriefRow {
   readonly position: number;
   readonly car: TCarId;
-  readonly number: number; // the player's row shows the player's car number or 0
+  readonly number: number; // the player's row shows the player's car number
+  readonly code: string; // '' for the player
   readonly short: string; // chapter short name, 'You' for the player
   readonly colour: number; // livery base, sRGB
   readonly gap: string; // to the winner: '+3.412', '' for the winner
@@ -698,6 +704,7 @@ export interface IDebriefView {
   readonly classification: readonly IDebriefRow[]; // all 12 by finishing position, rivals' times extrapolated
   readonly map: IMinimapData;
   readonly nextGoal: string | null; // exactly one honest goal
+  readonly realRace: readonly string[]; // 'The 2026 race': the facts of the real one, and the player's margin after a win
   readonly share: string; // plain text for Copy result
   readonly autodrive: boolean;
   readonly devOwnerRace: string | null; // JSON of this race; development builds with ?record only

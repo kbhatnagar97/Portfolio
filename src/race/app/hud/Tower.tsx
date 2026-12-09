@@ -9,7 +9,9 @@ const Row = ({ row, empty = '' }: { readonly row: ITowerRow | null; readonly emp
   row ? (
     <p className='hud-tower__row'>
       <Chip number={row.number} colour={row.colour} />
-      <span className='hud-tower__name'>{row.short}</span>
+      <span className='hud-tower__name'>
+        <b className='hud-code'>{row.code}</b> {row.short}
+      </span>
       <span className='hud-tower__gap'>{row.gap}</span>
     </p>
   ) : (

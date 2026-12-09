@@ -13,6 +13,7 @@ export const NOTE = {
   tow: 9,
   light: 10, // a: lamps lit
   go: 11,
+  duelWon: 13, // the player took the flag ahead of the duel car
 } as const;
 
 const SIZE = 64;

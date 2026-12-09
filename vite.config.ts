@@ -17,7 +17,7 @@ import { withSsr } from './src/html/ssr'
 import { caseCards, caseChunks, caseInputs, emitCasePages } from './src/cases/build/plugin'
 import { assertBuildable, LISTED, SELECTED } from './src/cases/build/select'
 import { caseLlms, caseLlmsFull, caseSitemapUrls } from './src/cases/build/seo'
-import { CREW_DESCRIPTION, CREW_IMAGE, CREW_PATH, CREW_TITLE } from './src/crew/meta'
+import { CREW_DESCRIPTION, CREW_IMAGE, CREW_NAME, CREW_PATH } from './src/crew/meta'
 import { RACE_DESCRIPTION, RACE_IMAGE, RACE_NAME, RACE_PATH } from './src/race/meta'
 
 // the first commit; git history is shallow on Vercel, so it cannot be read at build time
@@ -687,7 +687,7 @@ const sitemap = (today: string) => {
     entry(HOME, me),
     entry(ABOUT, me),
     entry(SITE + RACE_PATH, { src: abs(RACE_IMAGE), title: RACE_NAME }),
-    entry(SITE + CREW_PATH, { src: abs(CREW_IMAGE), title: CREW_TITLE }),
+    entry(SITE + CREW_PATH, { src: abs(CREW_IMAGE), title: CREW_NAME }),
     entry(PRIVACY_URL),
     ...PROJECTS.map((p) => entry(SITE + pagePath(p), p.poster ? { src: abs(p.poster), title: p.name } : undefined)),
     ...caseSitemapUrls(SELECTED).map((u) => entry(u.loc, u.image)),
@@ -792,7 +792,7 @@ const llms = (full: boolean, today: string) => {
     `- [Website](${HOME})`,
     `- [About](${ABOUT})`,
     `- [${RACE_NAME}](${SITE}${RACE_PATH}): ${RACE_DESCRIPTION}`,
-    `- [${CREW_TITLE}](${SITE}${CREW_PATH}): ${CREW_DESCRIPTION}`,
+    `- [${CREW_NAME}](${SITE}${CREW_PATH}): ${CREW_DESCRIPTION}`,
     ...P.links.map((l) => `- [${l.label}](${l.href})`),
     `- Email: ${P.email}`,
     `- [Portrait](${PORTRAIT})`,

@@ -7,7 +7,7 @@ import { CHAPTERS, COPY, fill, RIVALS } from '../content';
 import { createInput } from '../input';
 import { createAutopilot } from '../sim/autopilot';
 import { createDriver } from '../sim/driver';
-import { createField, FIELD_SIZE, PLAYER } from '../sim/field';
+import { createField, DUEL, FIELD_SIZE, PLAYER } from '../sim/field';
 import { RPM_IDLE } from '../sim/gearbox';
 import { createLine, type ILinePoint } from '../sim/line';
 import { createDebriefBuilder } from './debrief';
@@ -428,6 +428,7 @@ export const createGame: TCreateGame = ({ track, root, stage, hud, ui, reducedMo
     of.finish.points = state.points;
     of.finish.best = isBest;
     of.finish.autodrive = autodrive;
+    if (field.state.enabled && Number.isNaN(field.finishS[DUEL])) note(notes, NOTE.duelWon, 0, 0);
     events.emit('finish');
     const fieldSize = field.state.enabled ? FIELD_SIZE : 1;
     presenter.announce('finish', fill(COPY.game.announceFinish, { position: state.position, field: fieldSize, time: lapTime(raceMs) }));

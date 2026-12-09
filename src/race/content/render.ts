@@ -49,7 +49,7 @@ const item = ({ id, title, tag, line, label, href }: IChapterItem) =>
 
 const chapterSection = (chapter: IChapter, n: number) => {
   const rival = RIVALS[CHAPTERS.indexOf(chapter)];
-  const kicker = fill(DOSSIER.chapter, { n, total: CAREER.length, number: rival.number });
+  const kicker = fill(DOSSIER.chapter, { n, total: CAREER.length, number: rival.number, code: rival.code });
   return [
     `<section class="dossier__section" id="${esc(chapter.anchor)}" aria-labelledby="${esc(chapter.anchor)}-title">`,
     element('p', 'dossier__section-kicker', kicker),

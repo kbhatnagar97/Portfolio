@@ -49,12 +49,13 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 
 const pageY = (element: Element) => element.getBoundingClientRect().top + scrollY;
 
 const towerRow = (rival: IRivalInfo | undefined, gap: string): ITowerRow | null =>
-  rival ? { car: rival.index + 1, number: rival.number, short: rival.chapter.short, colour: rival.livery.base, gap } : null;
+  rival ? { car: rival.index + 1, number: rival.number, code: rival.code, short: rival.chapter.short, colour: rival.livery.base, gap } : null;
 
 const chapterCard = (rival: IRivalInfo, position: number): IChapterCard => ({
   id: rival.index,
   position: `P${position}`,
   number: rival.number,
+  code: rival.code,
   colour: rival.livery.base,
   title: rival.chapter.title,
   years: rival.chapter.years,
@@ -209,9 +210,9 @@ export default (stage: HTMLElement) => {
         const position = 12 - passes;
         const passed = RIVALS[11 - passes];
         ui.set({
-          message: { id: passes, text: fill(COPY.game.overtake, { points: PASS_POINTS }), kind: 'overtake', ms: MESSAGE_MS },
+          message: { id: passes, text: fill(COPY.game.overtake, { code: passed.code, points: PASS_POINTS }), kind: 'overtake', ms: MESSAGE_MS },
           chapter: chapterCard(passed, position),
-          announce: fill(COPY.game.announcePass, { short: passed.chapter.short, position }),
+          announce: fill(COPY.game.announcePass, { code: passed.code, short: passed.chapter.short, position }),
         });
         messageUntil = t + MESSAGE_MS / 1000;
         cardUntil = t + CARD_MS / 1000;

@@ -1,5 +1,5 @@
 // Rival marks: one canvas atlas, drawn once the fonts are ready, holds each rival's chapter tag (its number on a chip in
-// the livery colour and the chapter's short name) and the number painted on its nose and fin. The tags draw as one
+// the livery colour, its code in bold and the chapter's short name) and the number painted on its nose and fin. The tags draw as one
 // instanced mesh of quads that keep the same size on screen, above the cars.
 import {
   BufferAttribute,
@@ -19,6 +19,9 @@ const SIZE = 1024;
 const TAG = { width: 512, height: 128, cols: 2, margin: 8 }; // the tags fill the top six rows
 const NUMBER = { top: 768, cell: 128, cols: 8 }; // the body numbers fill the two rows below
 export const MAX_TAGS = 4;
+const CODE_FONT = `800 46px ${FONT}`;
+const NAME_FONT = `500 40px ${FONT}`;
+const CODE_GAP = 14;
 
 /** GLSL: the atlas origin (bottom left, in uv) of rival k's body number cell, and its size. */
 export const NUMBER_GLSL = /* glsl */ `
@@ -43,10 +46,13 @@ const draw = (ctx: CanvasRenderingContext2D, info: readonly IRivalInfo[], widths
     const y0 = Math.floor(k / TAG.cols) * TAG.height + TAG.margin;
     const h = TAG.height - 2 * TAG.margin;
     const chip = h - 24;
-    ctx.font = `600 46px ${FONT}`;
+    ctx.font = CODE_FONT;
+    const codeWidth = ctx.measureText(rival.code).width;
+    ctx.font = NAME_FONT;
     const name = rival.chapter.short;
-    const nameWidth = Math.min(ctx.measureText(name).width, TAG.width - 2 * TAG.margin - chip - 64);
-    const w = 12 + chip + 20 + nameWidth + 28;
+    // a long name is squeezed into what the cell has left after the chip and the code
+    const nameWidth = Math.min(ctx.measureText(name).width, TAG.width - 2 * TAG.margin - chip - 64 - codeWidth - CODE_GAP);
+    const w = 12 + chip + 20 + codeWidth + CODE_GAP + nameWidth + 28;
     widths[k] = (w + 2 * TAG.margin) / TAG.width;
     ctx.fillStyle = 'rgba(8, 10, 18, 0.82)';
     roundRect(ctx, x0, y0, w, h, h / 2);
@@ -58,8 +64,11 @@ const draw = (ctx: CanvasRenderingContext2D, info: readonly IRivalInfo[], widths
     ctx.fillText(String(rival.number), x0 + 12 + chip / 2, y0 + h / 2 + 2, chip - 12);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f2f4f8';
-    ctx.font = `600 46px ${FONT}`;
-    ctx.fillText(name, x0 + 12 + chip + 20, y0 + h / 2 + 2, nameWidth);
+    ctx.font = CODE_FONT;
+    ctx.fillText(rival.code, x0 + 12 + chip + 20, y0 + h / 2 + 2);
+    ctx.fillStyle = '#c9cfdb';
+    ctx.font = NAME_FONT;
+    ctx.fillText(name, x0 + 12 + chip + 20 + codeWidth + CODE_GAP, y0 + h / 2 + 2, nameWidth);
     // the body number: livery text colour on the transparent cell, painted over the car's base colour
     const nx = (k % NUMBER.cols) * NUMBER.cell;
     const ny = NUMBER.top + Math.floor(k / NUMBER.cols) * NUMBER.cell;

@@ -51,6 +51,7 @@ const BEHIND = RIVALS[6];
 const row = (rival: IRivalInfo, gap: string): ITowerRow => ({
   car: rival.index + 1,
   number: rival.number,
+  code: rival.code,
   short: rival.chapter.short,
   colour: rival.livery.base,
   gap,
@@ -72,6 +73,7 @@ const card = (rival: IRivalInfo, position: number, fresh: boolean): IChapterCard
   id: rival.index,
   position: `P${position}`,
   number: rival.number,
+  code: rival.code,
   colour: rival.livery.base,
   title: rival.chapter.title,
   years: rival.chapter.years,
@@ -148,6 +150,7 @@ const labDebrief = (): IDebriefView => {
     overtakes: passed.map((rival, i) => ({
       rival: rival.chapter.short,
       number: rival.number,
+      code: rival.code,
       colour: rival.livery.base,
       where: where[i],
       at: raceClock(8_000 + i * 11_300),
@@ -177,7 +180,8 @@ const labDebrief = (): IDebriefView => {
     classification: finishOrder.map((rival, i) => ({
       position: i + 1,
       car: rival ? rival.index + 1 : 0,
-      number: rival ? rival.number : 0,
+      number: rival ? rival.number : 3,
+      code: rival ? rival.code : '',
       short: rival ? rival.chapter.short : COPY.debrief.you,
       colour: rival ? rival.livery.base : 0x0d1a3f,
       gap: gaps[i],
@@ -186,7 +190,8 @@ const labDebrief = (): IDebriefView => {
       you: rival === null,
     })),
     map: labMap(),
-    nextGoal: fill(G.goals.pass, { short: RIVALS[2].chapter.short, where: 'the boulevard' }),
+    nextGoal: fill(G.goals.pass, { code: RIVALS[2].code, where: 'the boulevard' }),
+    realRace: [COPY.debrief.realRaceNote],
     share: fill(G.share, { position: 4, field: 12, time: '1:47.318', points: '1,515' }),
     autodrive: false,
     devOwnerRace: null,

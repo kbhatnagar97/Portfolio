@@ -13,6 +13,7 @@ export const ChapterCard = ({ card, actions }: { readonly card: IChapterCard; re
       <p className='hud-chapter__kicker'>
         <span className='hud-chapter__place'>{card.position}</span>
         <Chip number={card.number} colour={card.colour} />
+        <b className='hud-code'>{card.code}</b>
         <span className={card.fresh ? 'hud-tag hud-tag--accent' : 'hud-tag'}>{card.fresh ? COPY.card.fresh : COPY.card.passed}</span>
       </p>
       <h2 id={`${id}title`} className='hud-chapter__title'>
