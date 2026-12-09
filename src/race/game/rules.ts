@@ -88,6 +88,7 @@ export const createRules = (deps: IRulesDeps): IRules => {
     to: 0,
     wrapped: false,
     stepMs: 0,
+    crossMs: 0, // whole ms at the next sector line or the finish, had the car passed it this step
     pace: 1, // mode factor for corner grades
     sinceContact: EPISODE_GAP_S,
     recoverLeft: 0,
@@ -107,11 +108,12 @@ export const createRules = (deps: IRulesDeps): IRules => {
 
   /** Did this step carry the car past x? Tiny, so it inlines wherever it is called. */
   const passed = (x: number) => (t.wrapped ? x > t.from || x <= t.to : x > t.from && x <= t.to);
-  /** Lap time when the car passed x inside this step. */
+  /** Lap time, whole ms, when the car passed x inside this step. Called every step, so it runs optimised: a crossing
+   * is rare, and a double computed in cold code is boxed on the heap. */
   const timeAt = (x: number) => {
     const covered = t.wrapped ? track.length - t.from + t.to : t.to - t.from;
     const part = t.wrapped && x <= t.to ? track.length - t.from + x : x - t.from;
-    return state.lapMs - t.stepMs + (covered > 0 ? (t.stepMs * part) / covered : t.stepMs);
+    return Math.round(state.lapMs - t.stepMs + (covered > 0 ? (t.stepMs * part) / covered : t.stepMs));
   };
 
   const setMultiplier = () => {
@@ -381,14 +383,17 @@ export const createRules = (deps: IRulesDeps): IRules => {
       catches();
       kisses(dt);
       grades();
-      while (t.sector < 2 && passed(sectorLines[t.sector])) {
+      // one step covers under a metre and the lines sit hundreds apart, so at most one line is passed per step
+      const mark = t.sector < 2 ? sectorLines[t.sector] : 0;
+      t.crossMs = timeAt(mark);
+      if (t.sector < 2 && passed(mark)) {
         const index = t.sector;
         t.sector = (t.sector + 1) as TSectorIndex;
         session.splitStates[t.sector] = 'live';
-        closeSector(index, timeAt(sectorLines[index]));
+        closeSector(index, t.crossMs);
       }
       if (!t.wrapped || car.distance < track.length - 1) return false;
-      lineMs.value = timeAt(0);
+      lineMs.value = t.crossMs;
       closeSector(2, lineMs.value);
       return true;
     },

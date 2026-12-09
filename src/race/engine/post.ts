@@ -1,6 +1,7 @@
 import {
   ACESFilmicToneMapping,
   type Camera,
+  DepthTexture,
   HalfFloatType,
   type IUniform,
   type Object3D,
@@ -46,6 +47,9 @@ const BLUR_FROM_KMH = 150;
 const BLUR_FULL_KMH = 300;
 const BLUR_MAX = 0.012; // share of the screen height at full speed
 const BLOOM = { strength: 0.3, radius: 0.4, threshold: 0.9 };
+// gdd 13.5: the plume in metres at the exhaust's distance, so it is the same size on every screen
+const HAZE = { radiusM: 1, shiftM: 0.015 };
+const HIGH_PASS_INPUT = 'vec4 texel = texture2D( tDiffuse, vUv );';
 const ACROSS = new Vector2(1, 0);
 const DOWN = new Vector2(0, 1);
 
@@ -53,12 +57,17 @@ const FRAGMENT = /* glsl */ `
 precision highp float;
 
 uniform sampler2D tDiffuse;
+uniform sampler2D tDepth;
 uniform sampler2D tBloom;
 uniform float uBloom;
 uniform float uBlur;
 uniform float uAspect;
+uniform vec2 uCameraRange;
 uniform float uHaze;
 uniform vec2 uHazeAt;
+uniform float uHazeDepth;
+uniform float uHazeRadius;
+uniform float uHazeShift;
 uniform float uTime;
 uniform float uVignette;
 
@@ -67,12 +76,31 @@ uniform float uVignette;
 
 varying vec2 vUv;
 
+// metres from the camera: three's perspectiveDepthToViewZ, which lives in a GLSL 3 only chunk
+float sceneDepth(vec2 at) {
+  float near = uCameraRange.x;
+  float far = uCameraRange.y;
+  return near * far / (far - texture2D(tDepth, at).x * (far - near));
+}
+
+// The plume trails behind the exhaust and rises past the wing: the body, from 0.9 m behind the exhaust to 6 m ahead
+// of it, keeps still, and a body part in front of the exhaust hides the plume altogether.
+float hazeAt(vec2 uv) {
+  vec2 fromExhaust = (uv - uHazeAt) * vec2(uAspect, 1.0);
+  float disc = 1.0 - smoothstep(0.0, uHazeRadius, length(fromExhaust));
+  float depth = sceneDepth(uv);
+  float air = 1.0 - smoothstep(uHazeDepth - 1.4, uHazeDepth - 0.9, depth) + smoothstep(uHazeDepth + 6.0, uHazeDepth + 8.0, depth);
+  float open = step(uHazeDepth - 0.3, sceneDepth(uHazeAt));
+  return disc * air * open;
+}
+
 void main() {
   vec2 uv = vUv;
 
-  vec2 fromExhaust = (uv - uHazeAt) * vec2(uAspect, 1.0);
-  float haze = uHaze * (1.0 - smoothstep(0.0, 0.08, length(fromExhaust)));
-  uv += haze * 0.003 * vec2(sin(uv.y * 160.0 + uTime * 12.0), cos(uv.x * 120.0 + uTime * 9.0));
+  if (uHaze > 0.0) {
+    float haze = uHaze * hazeAt(uv);
+    uv += haze * uHazeShift * vec2(sin(uv.y * 160.0 + uTime * 12.0), cos(uv.x * 120.0 + uTime * 9.0));
+  }
 
   vec4 color = texture2D(tDiffuse, uv);
 
@@ -115,31 +143,46 @@ const adapt = (exposure: number, { tunnel, dt }: Readonly<IPostFrame>) =>
   exposure + (EXPOSURE + (TUNNEL_EXPOSURE - EXPOSURE) * tunnel - exposure) * (1 - Math.exp(-dt / ADAPT_S));
 
 /**
- * One render of the scene into one multisampled half float target per frame (one resolve), the bloom chain read from
- * the resolved texture, then a final pass on three's OutputShader that adds bloom, speed blur, heat haze, vignette,
- * dither and the exposure. Strengths are uniforms, so every tier runs the same programs.
+ * One render of the scene into one multisampled half float target per frame (one resolve, plus the depth on tiers
+ * with haze), the bloom chain read from the resolved texture, then a final pass on three's OutputShader that adds
+ * bloom, speed blur, heat haze, vignette, dither and the exposure. Strengths are uniforms, so every tier runs the
+ * same programs, and the warm frames run the bloom chain on every tier, so a later step up compiles nothing.
  */
 const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): IPost => {
-  // nothing reads the scene depth after the frame, so the resolve skips it
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, resolveDepthBuffer: false });
+  // the haze reads the resolved depth; tiers without haze skip that resolve (setTier)
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthTexture: new DepthTexture(1, 1) });
   target.texture.name = 'race.scene';
   // the pass supplies the chain's targets and materials; its own render() would blend back into the multisampled
   // target and resolve it a second time, so the final pass adds the bloom instead
   const bloom = new UnrealBloomPass(new Vector2(1, 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
   bloom.compositeMaterial.uniforms.bloomRadius.value = BLOOM.radius;
   const highPass = bloom.highPassUniforms as Record<string, IUniform>;
+  const highPassMaterial = bloom.materialHighPassFilter;
+  if (import.meta.env.DEV && !highPassMaterial.fragmentShader.includes(HIGH_PASS_INPUT)) throw new Error('post: bloom high pass input not found');
+  // one NaN or infinite pixel would spread through the blur chain as a black block
+  highPassMaterial.fragmentShader = highPassMaterial.fragmentShader.replace(
+    HIGH_PASS_INPUT,
+    `${HIGH_PASS_INPUT}
+			texel = max( texel, vec4( 0.0 ) );
+			if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );`,
+  );
   const bloomOut = bloom.renderTargetsHorizontal[0];
   const material = new RawShaderMaterial({
     name: 'race.output',
     uniforms: {
       tDiffuse: { value: target.texture },
+      tDepth: { value: target.depthTexture },
       tBloom: { value: bloomOut.texture },
       uBloom: { value: 0 },
       toneMappingExposure: { value: EXPOSURE },
       uBlur: { value: 0 },
       uAspect: { value: 1 },
+      uCameraRange: { value: new Vector2(camera.near, camera.far) },
       uHaze: { value: 0 },
       uHazeAt: { value: new Vector2(0.5, 0.2) },
+      uHazeDepth: { value: 1 },
+      uHazeRadius: { value: 0 },
+      uHazeShift: { value: 0 },
       uTime: { value: 0 },
       uVignette: { value: 0.15 },
     },
@@ -151,6 +194,7 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
   const quad = new FullScreenQuad(material);
   const u = material.uniforms;
   const exhaust = new Vector3();
+  const exhaustInView = new Vector3();
   let tier: ITier | null = null;
   let width = 1;
   let height = 1;
@@ -189,6 +233,21 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
     quad.material = material;
   };
 
+  /** The plume's disc and ripple, metres at the exhaust's distance turned into shares of the screen height. */
+  const aimHaze = (frame: Readonly<IPostFrame>) => {
+    exhaustInView.copy(frame.exhaust).applyMatrix4(camera.matrixWorldInverse);
+    exhaust.copy(frame.exhaust).project(camera);
+    const onScreen = exhaust.z < 1 && Math.abs(exhaust.x) < 1.2 && Math.abs(exhaust.y) < 1.2;
+    const distance = Math.max(camera.near, -exhaustInView.z);
+    const perMetre = 1 / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
+    u.uHaze.value = tier?.haze && !frame.calm && onScreen ? 1 : 0;
+    u.uHazeAt.value.set(exhaust.x * 0.5 + 0.5, exhaust.y * 0.5 + 0.5);
+    u.uHazeDepth.value = distance;
+    u.uHazeRadius.value = HAZE.radiusM * perMetre;
+    u.uHazeShift.value = HAZE.shiftM * perMetre;
+    u.uCameraRange.value.set(camera.near, camera.far);
+  };
+
   return {
     get calls() {
       return calls;
@@ -205,6 +264,7 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
     },
     setTier(next) {
       tier = next;
+      target.resolveDepthBuffer = next.haze;
       const samples = Math.min(next.msaa, renderer.capabilities.maxSamples);
       if (samples !== target.samples) {
         // a disposed target reallocates on its next use, now with the new sample count
@@ -242,10 +302,7 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       u.toneMappingExposure.value = adapt(u.toneMappingExposure.value, frame);
       const speedShare = Math.min(1, Math.max(0, (frame.speedKmh - BLUR_FROM_KMH) / (BLUR_FULL_KMH - BLUR_FROM_KMH)));
       u.uBlur.value = tier?.radialBlur && !frame.calm ? speedShare * BLUR_MAX : 0;
-      exhaust.copy(frame.exhaust).project(camera);
-      const onScreen = exhaust.z < 1 && Math.abs(exhaust.x) < 1.2 && Math.abs(exhaust.y) < 1.2;
-      u.uHaze.value = tier?.haze && !frame.calm && onScreen ? 1 : 0;
-      u.uHazeAt.value.set(exhaust.x * 0.5 + 0.5, exhaust.y * 0.5 + 0.5);
+      aimHaze(frame);
       u.uTime.value = frame.timeS;
 
       renderer.setRenderTarget(null);

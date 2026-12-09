@@ -30,7 +30,6 @@ const ROW_MAX_M = 4; // road rows on the straights
 const CHORD_M = 0.01; // how far a road row's chord may stray from the curve
 const BARRIER_ROW_M = 2; // rails, walls and fences, also the spacing of their baked shade
 const INSIDE_REACH = 0.85; // share of the corner radius an inside point may reach
-const CROWN_M = 0.05;
 const GUTTER_H = -0.02;
 const PAVEMENT_H = 0.12;
 const PAVEMENT_M = 3;
@@ -294,10 +293,10 @@ export const createLayout = (track: ITrack) => {
     return { box, face };
   });
 
-  // The road: gutter under each barrier, edge, kerb, kerb bevel, crown; kerbs stand proud by their kind
+  // The road: gutter under each barrier, edge, kerb, kerb bevel; kerbs stand proud by their kind. The asphalt between
+  // the kerbs is flat at the centreline height, which is the plane the car rides on (track.toWorld, no camber).
   const buildRoad = (road: IPart, rows: readonly IRow[]) => {
     ribbon(road, rows, (row) => {
-      const crown = (d: number, edge: number) => CROWN_M * Math.max(0, 1 - (d / edge) ** 2);
       const raiseL = row.kerbL ? KERB_RAISE[row.kerbL] : 0;
       const raiseR = row.kerbR ? KERB_RAISE[row.kerbR] : 0;
       const apron = row.kerbL === 'blocks' ? 1 : 0;
@@ -305,11 +304,10 @@ export const createLayout = (track: ITrack) => {
       const columns: readonly (readonly [number, number])[] = [
         [row.wallL + 0.25, GUTTER_H],
         [row.edgeL, raiseL],
-        [row.edgeL - 0.9, crown(row.edgeL - 0.9, row.edgeL) + raiseL],
-        [row.edgeL - 0.98, crown(row.edgeL - 0.98, row.edgeL)],
-        [0, CROWN_M],
-        [-(row.edgeR - 0.98), crown(row.edgeR - 0.98, row.edgeR)],
-        [-(row.edgeR - 0.9), crown(row.edgeR - 0.9, row.edgeR) + raiseR],
+        [row.edgeL - 0.9, raiseL],
+        [row.edgeL - 0.98, 0],
+        [-(row.edgeR - 0.98), 0],
+        [-(row.edgeR - 0.9), raiseR],
         [-row.edgeR, raiseR],
         [-(row.wallR + 0.25), GUTTER_H],
       ];

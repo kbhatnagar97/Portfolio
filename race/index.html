@@ -13,6 +13,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500;600&display=swap" />
+    <!-- the rupee sign in the dossier alone would pull Geist's latin-ext file, an eleventh request (gdd 18) -->
+    <style>
+      @font-face {
+        font-family: Geist;
+        font-weight: 300 700;
+        src: local('Helvetica Neue'), local('Arial'), local('Roboto');
+        unicode-range: U+20B9;
+      }
+    </style>
 
     <title>{{RACE_TITLE}}</title>
     <meta name="description" content="{{RACE_DESCRIPTION}}" />

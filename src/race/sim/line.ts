@@ -108,7 +108,8 @@ export const createLine = (track: ITrack): ILine => {
     assistSpeed(query) {
       const { s, factor } = query;
       const brake = BRAKE_SHARE * brakeCapability(query.speed);
-      const twice = 2 * (brake < BRAKE_MIN ? BRAKE_MIN : brake > BRAKE_MAX ? BRAKE_MAX : brake);
+      // min and max, not a ternary clamp: Chrome boxed the double once a call where it merged with the constants
+      const twice = 2 * Math.min(BRAKE_MAX, Math.max(BRAKE_MIN, brake));
       const start = Math.min(n - 1, Math.floor(s));
       const from = path[start] + (path[start + 1] - path[start]) * (s - start);
       const lap = path[n];

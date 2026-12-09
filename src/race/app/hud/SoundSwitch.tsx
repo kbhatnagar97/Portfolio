@@ -9,9 +9,9 @@ interface ISwitchProps {
   readonly refocus?: boolean;
 }
 
-/** An on and off toggle: a pressed button with a sliding knob, the label always in words. */
+/** An on and off toggle: a switch button with a sliding knob, the label always in words. */
 export const Switch = ({ label, on, onClick, refocus }: ISwitchProps) => (
-  <Button className='hud-button hud-switch' aria-pressed={on} onClick={onClick} refocus={refocus}>
+  <Button className='hud-button hud-switch' role='switch' aria-checked={on} onClick={onClick} refocus={refocus}>
     <span>{label}</span>
     <i className='hud-switch__knob' aria-hidden='true' />
   </Button>

@@ -25,8 +25,8 @@ const HEIGHT = 0.7; // capture height
 const DARKNESS = 1.2;
 // gdd 13.6 blur 3.5 in the example's units (1/256 of the plane) across its width, held in metres so both axes and tiers match
 const BLUR_M = (3.5 * WIDTH) / 256;
-// the asphalt stands up to 5 cm proud of track.toWorld at the crown (world/road/layout.ts): clear it by 2 mm
-const LIFT = 0.052;
+// the asphalt is flat at track.toWorld height between the kerbs (world/road/layout.ts): clear it by 2 mm
+const LIFT = 0.002;
 
 const DEPTH_OUT = 'gl_FragColor = vec4( vec3( 1.0 - fragCoordZ ), opacity );';
 

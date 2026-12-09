@@ -1,10 +1,11 @@
 import { Color, DirectionalLight, HemisphereLight, Object3D, ShaderChunk, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { ITier } from '../contracts';
 
-// GDD 15.1: 18:30 on race weekend, azimuth 277.4 and elevation 25.7 degrees.
+// GDD 15.1: 18:30 on race weekend, azimuth 277.4 and elevation 25.7 degrees. The GDD's 3.0 was a starting point: with
+// the sky light held at half (sky.ts), 3.6 keeps sunlit ground as bright as before and puts the shade at about a third.
 export const SUN_DIRECTION = new Vector3(-0.894, 0.434, -0.116).normalize();
-export const SUN_COLOR = new Color('#ffe2c0');
-export const SUN_INTENSITY = 3;
+export const SUN_COLOR = new Color('#ffdcb2');
+export const SUN_INTENSITY = 3.6;
 export const SKY_FILL = new Color('#a9c4e8');
 export const GROUND_FILL = new Color('#6b5a48');
 const FILL_INTENSITY = 0.6; // GDD 15.1; the light patches scale it by sky visibility, so it fades in the tunnel

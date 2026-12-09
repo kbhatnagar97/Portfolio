@@ -184,10 +184,11 @@ export const parasol = (): BufferGeometry => {
   return builder.build();
 };
 
-/** Turned stone baluster, 0.72 m. */
+/** Turned stone baluster, 0.72 m: a belly and a neck, which is all that shows at speed. Three hundred stand at Portier
+ * on every tier, so each stays at 30 triangles. */
 export const baluster = (): BufferGeometry => {
   const builder = createBuilder();
-  lathe(builder, 0, 0, 0, [[0.07, 0], [0.05, 0.1], [0.1, 0.3], [0.045, 0.6], [0.075, 0.66], [0.075, 0.72]], 6, paint('#e9e4d8'));
+  lathe(builder, 0, 0, 0, [[0.07, 0], [0.1, 0.3], [0.045, 0.6], [0.075, 0.72]], 5, paint('#e9e4d8'));
   return builder.build();
 };
 
@@ -220,12 +221,13 @@ export const yachtHull = (): BufferGeometry => {
   const deck = paint('#a37c55');
   const stations = 18;
   const z = (t: number) => -HULL_LENGTH / 2 + t * HULL_LENGTH;
-  // per station: deck edge, stripe, waterline; each band built apart so the stripe stays crisp
+  // per station: deck edge, stripe, waterline; each band built apart so the stripe stays crisp. The boot top is a thin
+  // line, so from across the harbour the hull reads as one white side and not as a striped band.
   const section = (t: number) => {
     const b = halfBreadth(t);
     const h = sheer(t);
     const w = waterline(t);
-    const stripe = 0.55;
+    const stripe = 0.3;
     const bAtStripe = w + (b - w) * Math.min(1, stripe / h) * 1.6;
     return [[b, h], [Math.min(b, bAtStripe), stripe], [w, 0]] as const;
   };
@@ -281,16 +283,18 @@ export const yachtHull = (): BufferGeometry => {
   const [[b, h], [bs, hs], [w]] = section(0);
   const transom: TPoint[] = [[-b, h], [b, h], [bs, hs], [w, 0], [-w, 0], [-bs, hs]];
   const first = builder.vertexCount;
-  for (const [x, y] of transom) builder.vertex(x, y, -HULL_LENGTH / 2, 0, 0, -1, 0, 0, y > 0.55 ? topsides : boot);
+  for (const [x, y] of transom) builder.vertex(x, y, -HULL_LENGTH / 2, 0, 0, -1, 0, 0, y > 0.3 ? topsides : boot);
   for (let k = 1; k + 1 < transom.length; k++) builder.triangle(first, first + k, first + k + 1);
   return builder.build();
 };
 
-/** Decks above a 40 m hull: three raked deckhouses with dark glazing, terrace roofs and a radar arch. */
+/** Decks above a 40 m hull: three raked deckhouses, each a white band under a dark window band, terrace roofs and a
+ * radar arch. The glazing takes most of each deckhouse, as it does on a motor yacht, so the decks read as dark bands
+ * on white from across the water. */
 export const yachtCabin = (): BufferGeometry => {
   const builder = createBuilder();
   const white = paint('#f4f4f0');
-  const glass = paint('#18212b');
+  const glass = paint('#10161d');
   const house = (z0: number, z1: number, width: number, base: number, height: number, glassFrom: number, glassTo: number) => {
     const rake = 1.6;
     const lower = rectangle(0, (z0 + z1) / 2, 0, width, z1 - z0);
@@ -302,11 +306,14 @@ export const yachtCabin = (): BufferGeometry => {
     cap(builder, upper, base + height, white);
     box(builder, 0, z0 - 1.4, 0, width + 0.4, 3.2, base + height - 0.15, base + height + 0.05, white); // terrace roof aft
   };
-  house(-14, 9, 6.6, 2.8, 2.8, 0.9, 2.3);
-  house(-11, 5, 6.0, 5.6, 2.6, 0.8, 2.1);
-  house(-7, 2.5, 5.0, 8.2, 2.4, 0.8, 2.0);
+  house(-14, 9, 6.6, 2.8, 2.8, 0.7, 2.4);
+  house(-11, 5, 6.0, 5.6, 2.6, 0.6, 2.2);
+  house(-7, 2.5, 5.0, 8.2, 2.4, 0.6, 2.1);
   box(builder, 0, -3, 0, 3.4, 1.2, 10.6, 12.2, white);
   walls(builder, rectangle(0, -3, 0, 0.3, 0.3), 12.2, 14.5, white);
+  // the radar arch: two legs and a bar over the top deck, the one upright every motor yacht shows
+  for (const x of [-1.6, 1.6]) walls(builder, rectangle(x, -4.5, 0, 0.25, 0.25), 10.6, 15.2, white);
+  box(builder, 0, -4.5, 0, 3.6, 0.5, 15.2, 15.6, white);
   return builder.build();
 };
 

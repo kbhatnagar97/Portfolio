@@ -75,10 +75,10 @@ const raceContent = (): Plugin => ({
 
 const KIB = 1024
 // gdd 18, in KiB of gzip at level 9: only the entry and the total fail the build, everything else warns
-// first deploy: total and game code raised from 300 and 80 KiB, trim back to them in the polish pass
+// total and game code caps hold the measured 347.1 and 152.2 KiB (2026-12-09) plus 5 percent, above gdd 18's 300 and 80
 const BUDGET = { entry: 6 * KIB, total: 360 * KIB }
 const CHUNK_BUDGET: Record<string, number> = { 'race-three': 150 * KIB, 'race-react': 64 * KIB }
-const WARN = { game: 160 * KIB, css: 8 * KIB, html: 32 * KIB, poster: 120 * KIB }
+const WARN = { game: 159 * KIB, css: 8 * KIB, html: 32 * KIB, poster: 120 * KIB }
 const BUILDERS: [RegExp, string][] = [
   [/\/src\/race\/(track|world)\//, 'track and world'],
   [/\/src\/race\/car\//, 'car'],

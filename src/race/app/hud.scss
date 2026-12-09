@@ -86,7 +86,7 @@ $compact: '(width < 1200px)';
 
   // gdd 11.3: out in 200 ms, back the way the part came in
   [data-leaving] {
-    animation: hud-out 0.2s ease-in both;
+    animation: hud-in 0.2s ease-in reverse both;
   }
 }
 
@@ -190,7 +190,7 @@ $compact: '(width < 1200px)';
     }
   }
 
-  &[aria-pressed='true'] &__knob {
+  &[aria-checked='true'] &__knob {
     background: var(--text);
 
     &::after {
@@ -670,7 +670,9 @@ $compact: '(width < 1200px)';
     stroke: var(--ground);
   }
 
+  // two lines are reserved, so a caption that wraps never grows the panel
   &__next {
+    min-height: 2.6em;
     margin-top: 0.375rem;
     padding: 0 0.25rem;
     font-size: 0.875rem;
@@ -790,6 +792,8 @@ $compact: '(width < 1200px)';
   bottom: calc(var(--bottom) + 8.5rem);
   left: 50%;
   translate: -50% 0;
+  // an absolute box at left 50% shrinks to the half it starts in, which wrapped the hint on phones
+  width: max-content;
   max-width: calc(100% - 2 * var(--m));
   padding: 0.375rem 0.875rem;
   border-radius: 999px;
@@ -869,8 +873,11 @@ $compact: '(width < 1200px)';
   &__goal,
   &__hint,
   &__caption {
-    font-size: 0.875rem;
     color: var(--text-muted);
+  }
+
+  &__goal {
+    font-size: 0.875rem;
   }
 
   &__sound,
@@ -905,8 +912,6 @@ $compact: '(width < 1200px)';
   gap: 1.25rem;
   max-height: calc(100% - var(--top) - var(--bottom));
   overflow: auto;
-  // the frozen lap dims behind the menu, fading in with it
-  box-shadow: 0 0 0 100vmax rgb(10 18 48 / 0.55);
 
   &__actions,
   &__switches,
@@ -980,6 +985,12 @@ $compact: '(width < 1200px)';
   animation: hud-in 0.2s both;
 }
 
+// the frozen lap dims behind the menu and the notices, fading in with them
+.hud-pause,
+.hud-notice {
+  box-shadow: 0 0 0 100vmax rgb(10 18 48 / 0.55);
+}
+
 .hud-notice {
   @extend %centre;
   --w: 30rem;
@@ -999,9 +1010,8 @@ $compact: '(width < 1200px)';
 }
 // #endregion
 
-// #region Summary (gdd 8.5): the parts scroll, the action row stays stuck to the bottom
+// #region Summary (gdd 8.5): a card whose parts scroll while the action row stays stuck to the bottom
 .hud-summary {
-  @extend %panel;
   // the parts rise into place; the inner margin narrows on phones
   --shift: translateY(0.5rem);
   --pad: clamp(1rem, 4vw, 1.75rem);
@@ -1016,8 +1026,6 @@ $compact: '(width < 1200px)';
   width: min(46rem, calc(100% - 2 * var(--m)));
   padding: var(--pad) var(--pad) 0;
   overflow: auto;
-  background: rgb(17 28 66 / 0.96);
-  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.4);
   animation: hud-in 0.3s both;
 
   &__title {
@@ -1658,6 +1666,27 @@ $compact: '(width < 1200px)';
   }
 }
 
+// 360 px phones: the bottom row shares 336 px, so the minimap and the score give the gauges 1rem each
+@media (width < 380px) and (height >= 500px) {
+  .hud-map,
+  .hud-score {
+    width: 6rem;
+  }
+
+  .hud-speed {
+    left: calc(var(--left) + 6.5rem);
+    right: calc(var(--right) + 6.5rem);
+  }
+
+  .hud-gauges__speed {
+    font-size: 2.25rem;
+  }
+
+  .hud-score__bar {
+    width: 2rem;
+  }
+}
+
 @media #{$flat} {
   .hud {
     zoom: 0.8;
@@ -1674,16 +1703,9 @@ $compact: '(width < 1200px)';
 }
 // #endregion
 
-// every entrance and exit: --shift is where the part comes from or goes to, a plain fade when unset
+// every entrance, and in reverse every exit: --shift is where the part comes from or goes to, a plain fade when unset
 @keyframes hud-in {
   from {
-    opacity: 0;
-    transform: var(--shift, none);
-  }
-}
-
-@keyframes hud-out {
-  to {
     opacity: 0;
     transform: var(--shift, none);
   }

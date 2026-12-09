@@ -11,6 +11,7 @@ const FORK_OFFSET = 2.6;
 const INSIDE_REACH = 0.3; // a chip off the line stays this far inside the car's reach
 const SPARK_EVERY_MS = 500;
 const CLEAR_M = 10; // sparks and tool sparks keep this far from chips
+const GRID_CLEAR_M = 10; // no spark this close to the line on either side: the car stands on the grid there
 const TOOLS_PER_TRAIL = 8;
 const NUDGE_STEP_M = 0.5;
 
@@ -76,6 +77,7 @@ export const createLayout = (track: ITrack, line: ILine, chips: readonly IChip[]
     while (metre < count - 2 && atMs[metre + 1] < t) metre++;
     const span = atMs[metre + 1] - atMs[metre];
     const s = metre + (span > 0 ? (t - atMs[metre]) / span : 0);
+    if (s < GRID_CLEAR_M || s > track.length - GRID_CLEAR_M) continue;
     if (!clear(s, chipS) || !clear(s, tools)) continue;
     sparks.push(s);
     red.push(brakeZones.some((corner) => track.delta(corner.brakeS ?? 0, s) >= 0 && track.delta(s, corner.apexS ?? 0) >= 0) ? 1 : 0);

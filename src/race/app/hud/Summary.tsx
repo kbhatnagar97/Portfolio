@@ -128,7 +128,7 @@ export const Summary = ({ summary, celebration, hud, gold, ownerReady, afterFina
       {stage === 'full' && <i className='hud-sweep' aria-hidden='true' />}
       <section
         ref={panel}
-        className='hud-summary'
+        className='hud-summary hud-card'
         data-celebration={stage}
         data-medal={summary.medal}
         role='dialog'

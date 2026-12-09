@@ -432,6 +432,14 @@ export const createCity = (deps: ICityDeps): ICity => {
   nearGroup.add(buildingsNear.mesh, details.mesh, roofDetails.mesh);
   const farGroup = new Group();
   let farMesh: ReturnType<typeof createPackedMesh> | null = null;
+  let farFixed = 0; // the far copy's instances that stay on every tier: the near buildings, collapsed when in reach
+  let farDensity = 1;
+  // Below Medium's share the details thin faster than their buildings (balcony slabs are the city's most numerous
+  // triangles) and the blanket beyond the hills, one packed mesh, gives up its far half.
+  const thinned = (density: number) => density * Math.min(1, density / 0.6);
+  const showFar = () => {
+    if (farMesh) farMesh.count = farFixed + Math.ceil((farMesh.instanceMatrix.count - farFixed) * (farDensity < 0.5 ? 0.5 : 1));
+  };
 
   const detail = (b: IBuilding, lx: number, ly: number, lz: number, w: number, h: number, d: number, colour: Color, priority: number) => {
     const c = Math.cos(b.yaw);
@@ -493,10 +501,15 @@ export const createCity = (deps: ICityDeps): ICity => {
     }
   };
   const buildFar = () => {
+    // nearest the city first, so a tier that draws fewer gives up the far end of the blanket
+    const distance = (item: { matrix: Matrix4 }) => Math.hypot(item.matrix.elements[12] - BLANKET_CENTRE.x, item.matrix.elements[14] - BLANKET_CENTRE.z);
+    blanket.sort((a, b) => distance(a) - distance(b));
     const loose = packLoose(blanket, facadeExtras, 2);
+    farFixed = buildingsNear.packed!.count;
     farMesh = createPackedMesh(createBuildingGeometry(), facades.far, [buildingsNear.packed!, loose], facadeExtras);
     deps.band.add(farMesh);
     farGroup.add(farMesh);
+    showFar();
   };
 
   return {
@@ -518,8 +531,12 @@ export const createCity = (deps: ICityDeps): ICity => {
     ],
     show(visible, density) {
       buildingsNear.show(visible, density);
-      details.show(visible, density);
-      roofDetails.show(visible, density);
+      details.show(visible, thinned(density));
+      roofDetails.show(visible, thinned(density));
+      if (density !== farDensity) {
+        farDensity = density;
+        showFar();
+      }
     },
     dispose() {
       buildingsNear.mesh.geometry.dispose();

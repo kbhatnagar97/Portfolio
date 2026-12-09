@@ -3,7 +3,7 @@
 // jitters against the car. Springs and lags run on frame time; a cut (a new mode or shot, a seek, a portrait flip)
 // snaps them. update never allocates.
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import type { ICameraRig, ICarView, TCameraMode, TCameraShot, TCreateCameraRig } from '../contracts';
+import type { ICameraRig, ICarView, ITrackCoord, TCameraMode, TCameraShot, TCreateCameraRig } from '../contracts';
 import { ROCK, ROCK_TOP, WATER_Y } from '../world/site';
 import { clamp, lerp, smoothstep } from './geometry';
 import { DEG, MAX_ROAD_WHEEL } from './spec';
@@ -31,6 +31,9 @@ const COCKPIT = { fov: 66, widen: 6, pitch: -4 * DEG, look: 6 * DEG };
 const INTRO = { distance: 7, height: 1.2, from: 45 * DEG, orbit: 2 * DEG, seconds: 5, aim: 0.45, fov: 35 };
 const FINISH = { s: 15, height: 0.5, inside: 0.5, aim: 0.5, fov: 30 };
 const FINALE = { seconds: 2, fov: 44 };
+// the intro orbit swings 7 m out from the car, past the hairpin's barriers into the street walls; this far inside the
+// barrier faces the rails and fence posts beside the lens stay out of the frame too
+const CORRIDOR_MARGIN = 1.6;
 
 // Port Hercule's basin between the north quay pontoons and the dike (world/harbour.ts), 60 m above the water
 const HARBOUR_HIGH = new Vector3(330, WATER_Y + 60, 60);
@@ -60,6 +63,7 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
   const riseFrom = new Vector3();
   const riseAim = new Vector3();
   const turn = new Quaternion();
+  const coord: ITrackCoord = { s: 0, d: 0, height: 0 };
   const finishEye = track.toWorld(FINISH.s, FINISH.inside - track.tables.wallRight[FINISH.s], new Vector3());
   finishEye.y += FINISH.height;
 
@@ -95,6 +99,14 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
     surge = clamp(surge, SURGE.min, SURGE.max);
   };
 
+  /** Pulls the eye back between the barriers, so no building stands between the lens and the car in a narrow street. */
+  const keepInCorridor = (hintS: number) => {
+    track.project(camera.position, hintS, coord);
+    const i = Math.floor(track.wrap(coord.s));
+    const d = clamp(coord.d, CORRIDOR_MARGIN - track.tables.wallRight[i], track.tables.wallLeft[i] - CORRIDOR_MARGIN);
+    if (d !== coord.d) track.toWorld(coord.s, d, camera.position).y += coord.height;
+  };
+
   /** Places the camera for this frame and returns its target field of view. */
   const place = (view: ICarView, speedShare: number, dt: number, snap: boolean) => {
     const { pose, anchors } = view;
@@ -102,6 +114,7 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
       const angle = INTRO.from + (calm ? 0 : Math.min(shotS, INTRO.seconds) * INTRO.orbit);
       const { distance } = INTRO;
       camera.position.set(-Math.sin(angle) * distance, INTRO.height, -Math.cos(angle) * distance).applyQuaternion(pose.quaternion).add(pose.position);
+      keepInCorridor(pose.s);
       camera.lookAt(aim.set(0, INTRO.aim, 0).applyQuaternion(pose.quaternion).add(pose.position));
       return wide(INTRO.fov);
     }

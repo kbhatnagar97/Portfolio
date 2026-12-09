@@ -147,14 +147,15 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       return;
     }
     if (chip.gold) return toasts.push(fill(T.chipShort, { title: chip.title }), 'gold', false, null, null);
+    const tagged = fresh && status.lap >= 2; // gdd 11.3: "New" reads against the set, which the HUD shows from lap 2
     if (chip.placement === 'slalom') {
       let got = 0;
       for (let i = 0; i < chips.length; i++) if (chips[i].placement === 'slalom') got += state.collected[i];
-      return toasts.push(fill(T.slalom, { got, total: slalomTotal }), 'chip', fresh, null, 'slalom');
+      return toasts.push(fill(T.slalom, { got, total: slalomTotal }), 'chip', tagged, null, 'slalom');
     }
     const pair = fill(T.chip, { title: chip.title, tag: chip.tag });
     const text = words(pair) > LONG_PAIR_WORDS ? fill(T.chipShort, { title: chip.title }) : pair;
-    toasts.push(text, 'chip', fresh, sectorNames[chip.sector], null);
+    toasts.push(text, 'chip', tagged, sectorNames[chip.sector], null);
   };
 
   const sectorNote = (index: TSectorIndex) => {

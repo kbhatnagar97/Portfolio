@@ -235,7 +235,8 @@ export const createVehicle = (track: ITrack): IVehicle => {
       const k = road.curvature;
 
       // longitudinal
-      const throttle = pedals.brake > 0.05 ? 0 : pedals.throttle;
+      // a gate, not a ternary on the double: Chrome boxes a value that merges with a small integer (notes/game.md)
+      const throttle = pedals.throttle * (pedals.brake > 0.05 ? 0 : 1);
       car.throttle = throttle;
       car.brake = pedals.brake;
       let v = Math.max(0, v0 + accel(v0, throttle, pedals.brake, pedals.drive) * dt);

@@ -159,8 +159,10 @@ export const createProps = (deps: IPropsDeps): IProps => {
     parasol: kind(parasol(), matte, true),
     baluster: kind(baluster(), matte, false),
     crowd: kind(crowdCard(), crowdMaterial, false, [...sunExtra, { name: 'aCell', size: 2 }]),
-    hull: kind(yachtHull(), gloss, true),
-    cabin: kind(yachtCabin(), gloss, true),
+    // seen from the quays at a grazing angle, glossy topsides mirrored the sky and every yacht turned into a pale
+    // streak; matte gelcoat keeps the hulls white and the window bands dark
+    hull: kind(yachtHull(), matte, true),
+    cabin: kind(yachtCabin(), matte, true),
     mast: kind(mast(), gloss, true),
   };
   const pending: IPending[] = [];

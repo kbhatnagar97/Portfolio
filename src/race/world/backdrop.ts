@@ -33,7 +33,8 @@ const INNER_STEP = 10;
 const GROWTH = 1.12;
 const TWIN_TILE = 200; // metres a side of the terrain depth twin's tiles: small enough that Low's 550 m reach culls most
 const SEA_RINGS = 48;
-const SEA_SEGMENTS = 128;
+const SEA_SEGMENTS = 96;
+const SEA_INNER = 20; // radius of the first ring round the centre; the rest grow geometrically out to SPAN
 const RIPPLE_PX = 512;
 const RIPPLE_SLOPE = (3 * 28) / 255; // normal map slope per unit of wave height
 // tileable ripples: waves on whole number wave vectors, so the tile repeats without a seam
@@ -51,16 +52,22 @@ const PAVING = new Color('#857e74');
 const GARDEN = new Color('#55663f');
 const MAQUIS = new Color('#5d6644');
 const PINES = new Color('#3e4d31');
-const LIMESTONE = new Color('#b3aa98');
+const DRY_GRASS = new Color('#8a7a4c'); // summer grass and bare earth between the scrub
+const LIMESTONE = new Color('#a0957f'); // kept well below white: paler stone under the haze read as snow
+const HIGH_GROUND = new Color('#7d7660'); // thin soil and scrub over the ridge tops
 const WALLS = new Color('#b3a68f'); // retaining walls of the terraced gardens
 const BUSH = new Color('#34452a'); // holm oak and lentisk clinging to cliffs
+const CLIFF_CREAM = new Color('#c2b394'); // the Rock's and the Tete de Chien's beds, from cream to weathered grey
+const CLIFF_GREY = new Color('#8e877a');
 const SHORE = new Color('#8f877a');
 const HARBOUR_WATER = new Color('#1f5f7a');
 const OPEN_WATER = new Color('#0e3b5a');
 
 // Detail finer than the terrain grid's vertex colours can draw. Gentle ground: clumps of shrubs, trees and stone a
-// few metres across. Steep faces: limestone in strata with bushes clinging to it, more of them where the slope's
-// colour was green. Value noise, each scale fading out before a pixel spans its cells.
+// few metres across. Steep faces: limestone beds a few metres thick, a shadow line under each ledge, dark weathering
+// streaks running down the face, and small shrubs rooted on the ledges and in the gullies; far off the shrubs settle
+// into an average share, so the face reads as rock, not patches. Value noise, each scale fading out before a pixel
+// spans its cells.
 const glslColour = (colour: Color) => `vec3( ${colour.r.toFixed(4)}, ${colour.g.toFixed(4)}, ${colour.b.toFixed(4)} )`;
 const TERRAIN_DETAIL = /* glsl */ `
 varying vec3 vTerrainPoint;
@@ -79,23 +86,37 @@ float terrainNoise( vec2 p ) {
 float terrainOctave( vec2 p, vec2 cell, float blur ) {
   return ( terrainNoise( p / cell + cell.x ) - 0.5 ) * ( 1.0 - smoothstep( 0.25, 1.0, blur / min( cell.x, cell.y ) ) );
 }
+vec3 cliffSurface( vec2 across, float blur, float green ) {
+  float farness = smoothstep( 1.5, 8.0, blur );
+  // beds about 2.4 m thick, each its own tone, wandering a little along the face, with a shadow line under each
+  float bedAt = across.y / 2.4 + 0.3 * terrainOctave( across, vec2( 14.0, 60.0 ), blur );
+  float inBed = fract( bedAt );
+  float tone = mix( terrainHash( vec2( floor( bedAt ), 3.7 ) ), 0.5, farness );
+  float ledge = ( 1.0 - smoothstep( 0.0, 0.1 + 0.2 * blur, inBed ) ) * ( 1.0 - farness );
+  // weathering streaks: narrow across, tall down the face
+  float streak = max( 0.0, terrainOctave( across, vec2( 1.4, 30.0 ), blur ) + terrainOctave( across, vec2( 4.5, 90.0 ), blur ) );
+  vec3 rock = mix( ${glslColour(CLIFF_CREAM)}, ${glslColour(CLIFF_GREY)}, tone ) * ( 1.0 - 0.5 * ledge ) * ( 1.0 - 0.8 * streak );
+  // shrubs: low wide tufts rooted just above each ledge; a steady share once they are smaller than a pixel
+  float tuft = terrainOctave( across, vec2( 2.2, 0.9 ), blur ) + 0.5 * terrainOctave( across, vec2( 6.0, 2.5 ), blur );
+  float foothold = 0.3 * ( 1.0 - smoothstep( 0.05, 0.35, inBed ) ) + 0.25 * green;
+  float edge = clamp( blur / 6.0, 0.05, 0.3 );
+  float cover = mix( smoothstep( 0.4 - edge, 0.4 + edge, tuft + foothold ), 0.18 + 0.3 * green, farness );
+  return mix( rock, ${glslColour(BUSH)}, cover );
+}
 vec3 terrainSurface( vec3 albedo ) {
   vec3 n = normalize( vTerrainNormal );
   vec3 footprint = fwidth( vTerrainPoint );
   float blur = max( max( footprint.x, footprint.y ), footprint.z );
   float green = smoothstep( 0.0, 0.04, albedo.g - albedo.r );
-  float face = smoothstep( 0.3, 0.5, 1.0 - n.y );
+  // the same slopes the vertex paint turns to limestone: 29 to 48 degrees
+  float face = smoothstep( 0.12, 0.33, 1.0 - n.y );
   if ( face < 1.0 ) {
     float grain = terrainOctave( vTerrainPoint.xz, vec2( 2.5 ), blur ) + terrainOctave( vTerrainPoint.xz, vec2( 11.0 ), blur );
     albedo *= 1.0 + ( 1.0 - face ) * grain * mix( 0.3, 0.75, green );
   }
   if ( face > 0.0 ) {
     vec2 across = vec2( abs( n.x ) > abs( n.z ) ? vTerrainPoint.z : vTerrainPoint.x, vTerrainPoint.y );
-    float strata = terrainOctave( across, vec2( 7.0, 1.2 ), blur ) + terrainOctave( across, vec2( 19.0, 5.0 ), blur );
-    float bush = 0.5 + 0.6 * terrainOctave( across, vec2( 2.5, 1.6 ), blur ) + 0.4 * terrainOctave( across, vec2( 7.0, 4.0 ), blur );
-    float edge = clamp( blur / 6.0, 0.04, 0.3 );
-    vec3 cliff = mix( ${glslColour(LIMESTONE)} * ( 1.0 + 0.35 * strata ), ${glslColour(BUSH)}, smoothstep( -edge, edge, bush - mix( 0.62, 0.42, green ) ) );
-    albedo = mix( albedo, cliff, face );
+    albedo = mix( albedo, cliffSurface( across, blur, green ), face );
   }
   return albedo;
 }
@@ -176,9 +197,11 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
       return colour.lerp(terraced, smoothstep(0.3, 0.7, steep));
     }
     colour.copy(MAQUIS).lerp(PINES, smoothstep(0.4, 0.65, fbm2(x / 180, z / 180, 3)));
-    // bare limestone on cliffs and high ground: the Tete de Chien, the La Turbie ridge, the Rock's faces
-    const rock = Math.max(smoothstep(0.55, 1.1, steep), smoothstep(380, 700, h) * 0.6) * (0.5 + fbm2(x / 30, z / 30, 2));
-    return colour.lerp(LIMESTONE, Math.min(1, rock));
+    colour.lerp(DRY_GRASS, 0.55 * smoothstep(0.5, 0.75, fbm2(x / 90 + 7, z / 90, 3)));
+    // bare limestone where it is steep (the Tete de Chien, the Rock's faces), evenly: noise here, interpolated across
+    // 10 m triangles, was the camouflage; the detail shader draws the beds and shrubs. The ridge tops thin out to scrub.
+    colour.lerp(LIMESTONE, smoothstep(0.55, 1.1, steep));
+    return colour.lerp(HIGH_GROUND, 0.5 * smoothstep(450, 800, h) * (0.6 + fbm2(x / 60, z / 60, 2)));
   };
 
   const fillRows = (from: number, to: number) => {
@@ -285,6 +308,7 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
   const terrain: BufferGeometry[] = []; // the band's meshes, then the twin's tiles
   const land: Mesh[] = []; // fine, then coarse
   let coarse = false;
+  let twinFar = SPAN; // setTier narrows it to the tier's far plane
   const showTier = () => land.forEach((mesh, k) => (mesh.visible = (k === 1) === coarse));
   const buildTerrain = () => {
     const attributes = {
@@ -376,7 +400,7 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
   const seaUvs = new Float32Array(seaVertices * 2);
   const fillRings = (from: number, to: number) => {
     for (let r = from; r < to; r++) {
-      const radius = r === 0 ? 0 : 20 * Math.pow(SPAN / 20, (r - 1) / (SEA_RINGS - 1));
+      const radius = r === 0 ? 0 : SEA_INNER * Math.pow(SPAN / SEA_INNER, (r - 1) / (SEA_RINGS - 1));
       for (let k = 0; k < SEA_SEGMENTS; k++) {
         const v = r * SEA_SEGMENTS + k;
         const a = (k / SEA_SEGMENTS) * Math.PI * 2;
@@ -397,6 +421,10 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
     rippleHeights = new Float32Array(0);
   };
   let sea: Mesh | null = null;
+  let seaTwin: BufferGeometry | null = null;
+  // the depth twin only matters inside the tier's far plane: rings beyond it are never tested against
+  const ringsWithin = (far: number) => Math.min(SEA_RINGS, Math.ceil(1 + ((SEA_RINGS - 1) * Math.log(far / SEA_INNER)) / Math.log(SPAN / SEA_INNER)) + 1);
+  const trimTwin = () => seaTwin?.setDrawRange(0, ringsWithin(twinFar) * SEA_SEGMENTS * 6);
   const buildSea = () => {
     const index = new Uint32Array(SEA_RINGS * SEA_SEGMENTS * 6);
     for (let r = 0; r < SEA_RINGS; r++) {
@@ -416,8 +444,14 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
     rings.setIndex(new BufferAttribute(index, 1));
     sea = new Mesh(rings, seaMaterial);
     band.add(sea);
-    // in depth too, so nothing in the track world shows through the water from below it
-    root.add(sea, band.depthTwin(rings));
+    // in depth too, so nothing in the track world shows through the water from below it; its own index, so the
+    // tier can trim it without touching the band's rings
+    seaTwin = new BufferGeometry();
+    for (const name of ['position', 'normal', 'uv', 'color']) seaTwin.setAttribute(name, rings.getAttribute(name));
+    seaTwin.setIndex(rings.getIndex());
+    seaTwin.boundingSphere = new Sphere(new Vector3(centreX, WATER_Y, centreZ), SPAN);
+    trimTwin();
+    root.add(sea, band.depthTwin(seaTwin));
   };
 
   return {
@@ -442,11 +476,14 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
     setTier(tier) {
       coarse = tier.name === 'low';
       showTier();
+      twinFar = tier.far;
+      trimTwin();
     },
     dispose() {
       for (const geometry of terrain) geometry.dispose();
       terrainMaterial.dispose();
       sea?.geometry.dispose();
+      seaTwin?.dispose();
       seaMaterial.dispose();
       ripples.dispose();
     },

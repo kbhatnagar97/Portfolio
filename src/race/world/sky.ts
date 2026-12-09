@@ -41,6 +41,9 @@ const LAMPS = 12;
 const LAMP_STEP = (Math.PI * 2) / LAMPS;
 const LAMP_SPACING = 6; // GDD 14.4: one reflection per light pool on the road
 const ENV_FLOOR = 0.08; // reflections at the swap, half way through each portal
+// Sky light on surfaces in the open. The capture's hazy sky is as bright as the sun on a horizontal, which lit every
+// face alike; held at half, the sun's side of a building and the shade under a ledge read apart.
+const OPEN_ENV = 0.5;
 
 export interface ISky extends IGpuResident {
   readonly horizon: Color; // linear radiance just above the horizon, averaged round the compass: the fog colour
@@ -295,7 +298,7 @@ export const createSky = (deps: ISkyDeps): ISky => {
       const inside = tunnel01 >= 0.5;
       const target = inside ? tunnel : city;
       if (target) scene.environment = target.texture;
-      scene.environmentIntensity = inside ? ENV_FLOOR + (1 - ENV_FLOOR) * (2 * tunnel01 - 1) : 1 - (1 - ENV_FLOOR) * 2 * tunnel01;
+      scene.environmentIntensity = inside ? ENV_FLOOR + (1 - ENV_FLOOR) * (2 * tunnel01 - 1) : OPEN_ENV - (OPEN_ENV - ENV_FLOOR) * 2 * tunnel01;
       // tilt the lamp ring back as the car moves, then turn the tube onto the road's heading
       if (inside) scene.environmentRotation.set((((s % (2 * LAMP_SPACING)) / (2 * LAMP_SPACING)) * 2 * LAMP_STEP), heading, 0, 'XYZ');
       else scene.environmentRotation.set(0, 0, 0);

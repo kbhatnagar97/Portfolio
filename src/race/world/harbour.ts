@@ -10,7 +10,8 @@ const DECK = '#b3ada2';
 const PONTOON = '#8d8880';
 const WHITE = '#f4f3ee';
 const LANTERN = '#2c3d33';
-const HULLS = ['#f6f6f2', '#f6f6f2', '#f6f6f2', '#f6f6f2', '#f6f6f2', '#1c2a44', '#2b2f35', '#8d949b', '#c9ced3', '#101418'];
+// white hulls, as nearly every yacht in the basin has, with one navy and one pale grey in ten for variety
+const HULLS = ['#f6f6f2', '#f6f6f2', '#f6f6f2', '#f6f6f2', '#f6f6f2', '#f6f6f2', '#f1f1ec', '#f6f6f2', '#1c2a44', '#d9dcdf'];
 const BEAM = 0.21; // the hull's beam over its length (shapes.ts)
 const MOORING = 1.4; // stern to quay
 const SPACING = 1.8; // between hulls
