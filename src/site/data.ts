@@ -148,15 +148,9 @@ export const AWARDS = achievementsData;
 export const STORY = claudeStoryData;
 
 export const FEATURED = PROJECTS.filter((p) => p.featured);
-export const LIVE_COUNT = PROJECTS.filter((p) => p.live).length;
+export { AWARD_COUNT, LIVE_COUNT, PROJECT_COUNT, YEARS_EXPERIENCE } from './stats';
 export const CATEGORIES = [...new Set(PROJECTS.map((p) => p.category))];
 export const projectById = (id: string) => PROJECTS.find((p) => p.id === id);
-
-export const YEARS_EXPERIENCE = (() => {
-  const [y, m] = PROFILE.careerStart.split('-').map(Number);
-  const now = new Date();
-  return Math.floor((now.getFullYear() - y) + (now.getMonth() + 1 - m) / 12);
-})();
 
 export const monogram = (name: string) => {
   const caps = name.match(/[A-Z]/g) ?? [];

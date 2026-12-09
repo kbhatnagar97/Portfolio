@@ -1,0 +1,81 @@
+import type { IAudio, IAudioFrame, TCue } from '../contracts';
+import { createSynth, type ISynth } from './synth';
+import { guarded } from './util';
+
+type TNav = Navigator & { audioSession?: { type: string } };
+
+// iPhone silent mode mutes Web Audio unless the session plays; that also pauses the visitor's music, so only while sound is on
+const session = (type: 'playback' | 'auto') => {
+  const audioSession = (navigator as TNav).audioSession;
+  if (audioSession) audioSession.type = type;
+};
+
+const FADE_OUT_MS = 250;
+
+/**
+ * Sound for the lap, off until the visitor turns it on (gdd 16). The AudioContext is created or resumed only inside
+ * enable(), which the caller runs inside a click, tap or key handler.
+ */
+export const createAudio = (): IAudio => {
+  let ctx: AudioContext | null = null;
+  let synth: ISynth | null = null;
+  let enabled = false;
+
+  const safe = guarded({
+    enable() {
+      session('playback');
+      if (!ctx) {
+        ctx = new AudioContext({ latencyHint: 'interactive' });
+        // one silent sample wakes iOS below 17
+        const wake = ctx.createBufferSource();
+        wake.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        wake.connect(ctx.destination);
+        wake.start();
+        synth = createSynth(ctx);
+      }
+      void ctx.resume();
+      synth?.fade(true);
+      enabled = true;
+    },
+    disable() {
+      enabled = false;
+      session('auto');
+      synth?.fade(false);
+      window.setTimeout(() => {
+        if (!enabled) void ctx?.suspend();
+      }, FADE_OUT_MS);
+    },
+    cue(cue: TCue, strength = 1) {
+      if (enabled) synth?.cue(cue, strength);
+    },
+    suspend() {
+      void ctx?.suspend();
+    },
+    resume() {
+      if (enabled) void ctx?.resume();
+    },
+    dispose() {
+      enabled = false;
+      session('auto');
+      void ctx?.close();
+      ctx = null;
+      synth = null;
+    },
+  });
+
+  return {
+    get enabled() {
+      return enabled;
+    },
+    // 30 times a second: kept out of guarded, which allocates an argument array per call
+    update(frame: Readonly<IAudioFrame>) {
+      if (!enabled || !synth) return;
+      try {
+        synth.update(frame);
+      } catch {
+        enabled = false;
+      }
+    },
+    ...safe,
+  };
+};

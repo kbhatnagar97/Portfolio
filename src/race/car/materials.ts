@@ -1,0 +1,438 @@
+// Car materials (gdd 13.3, car-realism 6). Every lit material carries the car light patch: direct sun scaled by the
+// smoothed sun visibility, sky light (ambient and hemisphere) by the sky visibility. The paint, carbon, wheels,
+// brakes, lights and steering wheel trim also read their own vertex attributes through small shader patches.
+// Uniform values change per frame; no setting ever forces a recompile.
+import { Color, Matrix4, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeverDepth, ShaderChunk, Vector2 } from 'three';
+import type { IUniform, Material } from 'three';
+import { PART } from './parts';
+import { COLOURS } from './spec';
+import { DECAL_NAME, DECAL_NUMBER, WHEEL_BANDS, WHEEL_PAD } from './textures';
+import type { ICarTextures } from './textures';
+import { SURFACE } from './wheels';
+
+/** Values the car view writes every frame; shared by reference with every program that reads them. */
+export interface ICarUniforms {
+  readonly sun: IUniform<number>; // smoothed sun visibility, 0 in shade or the tunnel
+  readonly sky: IUniform<number>; // sky visibility, 0.12 deep in the tunnel
+  readonly flake: IUniform<number>; // metallic flake strength: 1 on the High tier, 0 elsewhere
+  readonly suspension: IUniform<Matrix4[]>; // 8: each upright seen from the body, then the same with steering
+  readonly corners: IUniform<Matrix4[]>; // 4: steering about each hub, identity at the rear
+  readonly spin: IUniform<Float32Array>; // 4: wheel turns as a share of one revolution
+  readonly blur: IUniform<number>; // wheel atlas band, 0 sharp to 2 ring blur
+  readonly glow: IUniform<Float32Array>; // 4: brake disc glow
+  readonly lights: IUniform<Vector2>; // rain light and amber mirror strips, 0..1
+  readonly leds: IUniform<Float32Array>; // 15 rev lights as linear rgb triples
+}
+
+export interface ICarMaterials {
+  readonly paint: MeshPhysicalMaterial;
+  readonly carbon: MeshPhysicalMaterial;
+  readonly glass: MeshStandardMaterial;
+  readonly lights: MeshStandardMaterial;
+  readonly exhaust: MeshPhysicalMaterial;
+  readonly wheels: MeshStandardMaterial;
+  readonly brakes: MeshStandardMaterial;
+  readonly helmet: MeshPhysicalMaterial;
+  readonly visor: MeshPhysicalMaterial;
+  readonly trim: MeshStandardMaterial; // steering wheel, gloves and sleeves, coloured per vertex
+  readonly face: MeshStandardMaterial;
+  readonly display: MeshBasicMaterial;
+  readonly proxy: MeshBasicMaterial; // draws nothing in the main pass; the shadow pass uses its own depth material
+  readonly uniforms: ICarUniforms;
+  dispose(): void;
+}
+
+const f = (x: number) => x.toFixed(5);
+/** sRGB hex as a GLSL linear colour, the space the shaders light in. */
+const linear = (hex: number, scale = 1) => {
+  const c = new Color(hex);
+  return `vec3( ${f(c.r * scale)}, ${f(c.g * scale)}, ${f(c.b * scale)} )`;
+};
+const cell = (rect: readonly number[]) => `vec4( ${rect.map(f).join(', ')} )`;
+
+type TEdit = readonly [include: string, code: string];
+
+interface IPatch {
+  readonly uniforms?: Record<string, IUniform>;
+  readonly vertexHead?: string; // declarations
+  readonly vertex?: readonly TEdit[]; // code placed after the named include
+  readonly fragmentHead?: string;
+  readonly fragment?: readonly TEdit[];
+}
+
+/** The light patch: one smoothed sun factor and one sky factor, written once a frame for every car material. */
+interface ILight {
+  readonly sun: IUniform<number>;
+  readonly sky: IUniform<number>;
+}
+
+// The sun is scaled where three reads the directional light, before RE_Direct splits it into diffuse, specular and
+// the clear coat's own specular, so all three darken together in shade.
+const DIRECT = 'getDirectionalLightInfo( directionalLight, directLight );';
+const SUN_LIGHTS = ShaderChunk.lights_fragment_begin.replace(DIRECT, `${DIRECT}\n\t\tdirectLight.color *= uSun;`);
+// sky light here is ambient plus hemisphere; reflections follow the environment map, which the world swaps in the tunnel
+const SKY_LIGHT = '#if defined( RE_IndirectDiffuse )\n\tirradiance *= uSky;\n#endif\n#include <lights_fragment_end>';
+const LIGHT_KEY = 'car-light-v1';
+
+// a three upgrade that moves an anchor would silently drop a patch; development stops on it instead
+const anchorIn = (source: string, include: string) => {
+  const anchor = `#include <${include}>`;
+  if (import.meta.env.DEV && !source.includes(anchor)) throw new Error(`car shader patch: ${anchor} not found`);
+  return anchor;
+};
+const after = (source: string, include: string, code: string) => {
+  const anchor = anchorIn(source, include);
+  return source.replace(anchor, `${anchor}\n${code}`);
+};
+const swap = (source: string, include: string, code: string) => source.replace(anchorIn(source, include), code);
+
+/**
+ * Installs the car light patch plus a material's own edits. Every distinct patch needs its own program key, or three
+ * would hand one material's program to another of the same kind; the key is 'car-light-v1' plus the patch name.
+ */
+const patch = <T extends Material>(material: T, name: string, light: ILight, p: IPatch): T => {
+  if (import.meta.env.DEV && !ShaderChunk.lights_fragment_begin.includes(DIRECT)) throw new Error('car shader patch: sun anchor not found');
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, p.uniforms, { uSun: light.sun, uSky: light.sky });
+    // edits go in last first, so two edits after one include keep their written order
+    let vertex = after(shader.vertexShader, 'common', p.vertexHead ?? '');
+    for (const [include, code] of [...(p.vertex ?? [])].reverse()) vertex = after(vertex, include, code);
+    let fragment = after(shader.fragmentShader, 'common', `uniform float uSun;\nuniform float uSky;\n${p.fragmentHead ?? ''}`);
+    for (const [include, code] of [...(p.fragment ?? [])].reverse()) fragment = after(fragment, include, code);
+    fragment = swap(fragment, 'lights_fragment_begin', SUN_LIGHTS);
+    shader.vertexShader = vertex;
+    shader.fragmentShader = swap(fragment, 'lights_fragment_end', SKY_LIGHT);
+  };
+  material.customProgramCacheKey = () => (name ? `${LIGHT_KEY} ${name}` : LIGHT_KEY);
+  return material;
+};
+
+// Baked occlusion darkens sky light only; specular keeps half of it so recesses still catch reflections.
+const OCCLUSION: TEdit = [
+  'aomap_fragment',
+  `reflectedLight.indirectDiffuse *= vAO;
+reflectedLight.indirectSpecular *= mix( 1.0, vAO, 0.5 );
+#ifdef USE_CLEARCOAT
+	clearcoatSpecularIndirect *= mix( 1.0, vAO, 0.5 );
+#endif`,
+];
+
+const WEAVE_REPEAT = 31.25; // one twill tile per 32 mm: 2 mm tows (car-realism 6.2)
+
+const CARBON_WEAVE = /* glsl */ `
+vec3 carbonWeave( vec3 p, vec3 n ) {
+	vec3 w = pow( abs( n ), vec3( 4.0 ) );
+	w /= w.x + w.y + w.z;
+	return texture( uWeave, p.zy * ${f(WEAVE_REPEAT)} ).rgb * w.x
+		+ texture( uWeave, p.xz * ${f(WEAVE_REPEAT)} ).rgb * w.y
+		+ texture( uWeave, p.xy * ${f(WEAVE_REPEAT)} ).rgb * w.z;
+}`;
+
+// Paint: the livery is drawn from car space position, normal and each piece's own coordinates (car-realism 5.9 and 12.3).
+const PAINT_HEAD = /* glsl */ `
+uniform sampler2D uDecals;
+uniform sampler2D uWeave;
+uniform float uFlake;
+varying float vPart;
+varying vec2 vLivery;
+varying float vAO;
+varying vec3 vCarPos;
+varying vec3 vCarNormal;
+
+struct Finish { vec3 colour; float rough; float metal; float coat; float coatRough; float flake; float glow; };
+
+Finish finishMix( Finish a, Finish b, float t ) {
+	return Finish( mix( a.colour, b.colour, t ), mix( a.rough, b.rough, t ), mix( a.metal, b.metal, t ), mix( a.coat, b.coat, t ),
+		mix( a.coatRough, b.coatRough, t ), mix( a.flake, b.flake, t ), mix( a.glow, b.glow, t ) );
+}
+
+// 1 between lo and hi; edges soften over the pixel footprint, so thin lines fade instead of crawling
+float band( float x, float lo, float hi ) {
+	float w = 0.75 * fwidth( x ) + 1e-5;
+	return max( 0.0, smoothstep( lo - w, lo + w, x ) - smoothstep( hi - w, hi + w, x ) );
+}
+
+float above( float x, float edge ) {
+	float w = 0.75 * fwidth( x ) + 1e-5;
+	return smoothstep( edge - w, edge + w, x );
+}
+${CARBON_WEAVE}
+
+// premultiplied decal from an atlas cell; transparent outside its unit square
+vec4 decal( vec4 rect, vec2 uv, float mask ) {
+	vec2 inside = step( vec2( 0.0 ), uv ) * step( uv, vec2( 1.0 ) );
+	return texture( uDecals, rect.xy + clamp( uv, 0.0, 1.0 ) * rect.zw ) * ( inside.x * inside.y * mask );
+}
+
+uvec3 pcg3( uvec3 v ) {
+	v = v * 1664525u + 1013904223u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	v ^= v >> 16u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	return v;
+}
+
+Finish livery() {
+	vec3 n = normalize( vCarNormal );
+	vec3 p = vCarPos;
+	float ax = abs( p.x );
+	float outward = n.x * sign( p.x );
+	Finish navy = Finish( ${linear(COLOURS.navy)}, 0.34, 0.3, 1.0, 0.0, 1.0, 0.0 );
+	Finish red = Finish( ${linear(COLOURS.red)}, 0.38, 0.0, 1.0, 0.0, 0.0, 0.0 );
+	Finish yellow = Finish( ${linear(COLOURS.yellow)}, 0.4, 0.0, 1.0, 0.0, 0.0, 0.0 );
+	Finish carbon = Finish( carbonWeave( p, n ), 0.5, 0.0, 0.6, 0.22, 0.0, 0.0 );
+
+	// every mask is computed before the part is chosen, so derivatives and texture reads stay in uniform control flow
+	float tip = above( -p.z, 2.5 + 1.43 * ax );
+	float zr = p.z + 0.3;
+	float centre = 0.5 - ( zr < 0.0 ? 0.25 / 1.69 : 0.42 / 1.96 ) * zr * zr;
+	float halfWidth = 0.045 * smoothstep( -1.6, -1.1, p.z ) * ( 1.0 - smoothstep( 0.7, 1.1, p.z ) );
+	float flank = smoothstep( 0.45, 0.6, abs( n.x ) ) * step( 0.12, ax );
+	float rise = p.y - centre;
+	float sweep = band( rise, -halfWidth, halfWidth ) * flank;
+	float pin = band( rise, halfWidth, halfWidth + 0.006 ) * flank * smoothstep( 0.0, 0.01, halfWidth );
+	float spine = band( p.x, -0.02, 0.02 ) * band( p.z, 0.8, 2.0 ) * step( 0.3, n.y );
+	float seam = band( p.z, -1.752, -1.748 );
+	vec4 marks = decal( ${cell(DECAL_NUMBER)}, vec2( ( 0.08 - p.x ) / 0.16, ( p.z + 2.2 ) / 0.12 ), step( 0.4, n.y ) )
+		+ decal( ${cell(DECAL_NUMBER)}, vec2( p.x > 0.0 ? ( 1.122 - p.z ) / 0.147 : ( p.z - 0.975 ) / 0.147, ( p.y - 0.762 ) / 0.11 ),
+			step( ax, 0.01 ) * step( 0.8, abs( n.x ) ) )
+		+ decal( ${cell(DECAL_NAME)}, vec2( p.x > 0.0 ? ( -0.164 - p.z ) / 0.272 : ( p.z + 0.436 ) / 0.272, ( p.y - 0.618 ) / 0.034 ),
+			step( 0.2, ax ) * step( 0.3, outward ) );
+
+	Finish body = finishMix( navy, red, max( tip, max( sweep, spine ) ) );
+	body = finishMix( body, yellow, pin );
+	body.colour = body.colour * ( 1.0 - marks.a ) + marks.rgb;
+	body.rough = mix( body.rough, 0.36, marks.a );
+	body.metal *= 1.0 - marks.a;
+	body.flake *= 1.0 - marks.a;
+	body.colour *= 1.0 - 0.6 * seam;
+
+	Finish wing = finishMix( carbon, navy, smoothstep( -0.15, 0.15, n.y ) );
+	float outer = smoothstep( 0.1, 0.3, outward );
+	float trailing = 1.0 - above( vLivery.y, 0.015 );
+	float plateTop = 1.0 - above( vLivery.y, 0.06 );
+	float platePin = band( vLivery.y, 0.06, 0.066 );
+	float foot = above( p.y, 0.1 );
+	float rearTop = 1.0 - above( vLivery.y, 0.1 );
+	float rearPin = band( vLivery.y, 0.1, 0.108 );
+	float haloLine = band( vLivery.x, 0.2335, 0.2665 );
+
+	int part = int( vPart + 0.5 );
+	if ( part == ${PART.carbon} ) return carbon;
+	if ( part == ${PART.halo} ) return finishMix( navy, yellow, haloLine );
+	if ( part == ${PART.wing} ) return wing;
+	if ( part == ${PART.wingStripe} ) return finishMix( wing, red, trailing );
+	if ( part == ${PART.frontPlate} ) return finishMix( carbon, finishMix( finishMix( navy, red, plateTop ), yellow, platePin ), outer * foot );
+	if ( part == ${PART.rearPlate} ) return finishMix( carbon, finishMix( finishMix( navy, red, rearTop ), yellow, rearPin ), outer );
+	if ( part == ${PART.lip} ) return red;
+	if ( part == ${PART.tcam} ) return Finish( ${linear(COLOURS.tcam)}, 0.42, 0.0, 1.0, 0.0, 0.0, 0.15 );
+	if ( part == ${PART.interior} ) return Finish( ${linear(COLOURS.interior)}, 0.85, 0.0, 0.0, 0.0, 0.0, 0.0 );
+	if ( part == ${PART.navy} ) return navy;
+	if ( part == ${PART.suit} ) return Finish( ${linear(COLOURS.navy, 0.8)}, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0 );
+	return body;
+}`;
+
+const FLAKE_CELLS = 1500; // per metre: flakes about 0.7 mm, far below a pixel beyond arm's length (car-realism 6.1)
+// dark gloss under the bright city sky reads silver at the chase camera's grazing angles; keeping 60 percent of the
+// sky reflection lets navy read navy in shade and blue in reflections (gdd 13.7 item 6)
+const PAINT_REFLECTION = 0.6;
+
+const PAINT_FRAGMENT: readonly TEdit[] = [
+  ['color_fragment', 'Finish finish = livery();\ndiffuseColor.rgb = finish.colour;'],
+  ['roughnessmap_fragment', 'roughnessFactor = finish.rough;'],
+  ['metalnessmap_fragment', 'metalnessFactor = finish.metal;'],
+  [
+    'normal_fragment_maps',
+    `{
+	vec3 flakeCell = floor( vCarPos * ${f(FLAKE_CELLS)} );
+	vec3 jitter = vec3( pcg3( uvec3( ivec3( flakeCell ) + 32768 ) ) ) * ( 1.0 / 4294967295.0 ) - 0.5;
+	float footprint = length( fwidth( vCarPos ) ) * ${f(FLAKE_CELLS)};
+	normal = normalize( normal + jitter * ( 0.18 * uFlake * finish.flake * ( 1.0 - smoothstep( 0.4, 1.2, footprint ) ) ) );
+}`,
+  ],
+  ['emissivemap_fragment', 'totalEmissiveRadiance += finish.colour * finish.glow;'],
+  [
+    'lights_physical_fragment',
+    `#ifdef USE_CLEARCOAT
+	material.clearcoat *= finish.coat;
+	material.clearcoatRoughness = min( material.clearcoatRoughness + finish.coatRough, 1.0 );
+#endif`,
+  ],
+  [
+    'lights_fragment_maps',
+    `#if defined( RE_IndirectSpecular )
+	radiance *= ${f(PAINT_REFLECTION)};
+	clearcoatRadiance *= ${f(PAINT_REFLECTION)};
+#endif`,
+  ],
+  OCCLUSION,
+];
+
+const CAR_VARYINGS = 'varying float vAO;\nvarying vec3 vCarPos;\nvarying vec3 vCarNormal;';
+
+// Wheels and brakes turn about each hub's vertical axis; the atlas scrolls by the wheel's own turn.
+const STEERED_VERTEX: readonly TEdit[] = [
+  ['beginnormal_vertex', 'int corner = int( aCorner + 0.5 );\nmat4 steering = uCorner[ corner ];\nobjectNormal = mat3( steering ) * objectNormal;'],
+  ['begin_vertex', 'transformed = ( steering * vec4( transformed, 1.0 ) ).xyz;'],
+];
+
+const atlasRow = (band: string) =>
+  `( ${band} + ${f(WHEEL_PAD)} + vWheel.y * ${f(1 - 2 * WHEEL_PAD)} ) / ${f(WHEEL_BANDS)}`;
+
+export const createMaterials = (textures: ICarTextures): ICarMaterials => {
+  const uniforms: ICarUniforms = {
+    sun: { value: 1 },
+    sky: { value: 1 },
+    flake: { value: 0 },
+    suspension: { value: Array.from({ length: 8 }, () => new Matrix4()) },
+    corners: { value: Array.from({ length: 4 }, () => new Matrix4()) },
+    spin: { value: new Float32Array(4) },
+    blur: { value: 0 },
+    glow: { value: new Float32Array(4) },
+    lights: { value: new Vector2() },
+    leds: { value: new Float32Array(45) },
+  };
+  const light: ILight = uniforms;
+
+  const paint = patch(
+    new MeshPhysicalMaterial({ roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.035 }),
+    'paint',
+    light,
+    {
+      uniforms: { uDecals: { value: textures.decals }, uWeave: { value: textures.weave }, uFlake: uniforms.flake },
+      vertexHead: `attribute float aPart;\nattribute vec2 aLivery;\nattribute float aAO;\nvarying float vPart;\nvarying vec2 vLivery;\n${CAR_VARYINGS}`,
+      vertex: [['begin_vertex', 'vPart = aPart;\nvLivery = aLivery;\nvAO = aAO;\nvCarPos = position;\nvCarNormal = normal;']],
+      fragmentHead: PAINT_HEAD,
+      fragment: PAINT_FRAGMENT,
+    },
+  );
+
+  // satin carbon: a soft clear coat over the weave; suspension ends follow the uprights by their weight aT
+  const carbon = patch(
+    new MeshPhysicalMaterial({ roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.32 }),
+    'carbon',
+    light,
+    {
+      uniforms: { uWeave: { value: textures.weave }, uSusp: uniforms.suspension },
+      vertexHead: `uniform mat4 uSusp[ 8 ];\nattribute float aCorner;\nattribute float aT;\nattribute float aAO;\n${CAR_VARYINGS}`,
+      vertex: [
+        [
+          'beginnormal_vertex',
+          'mat4 suspension = uSusp[ int( aCorner + 0.5 ) ];\nobjectNormal = normalize( mix( objectNormal, mat3( suspension ) * objectNormal, aT ) );',
+        ],
+        [
+          'begin_vertex',
+          'transformed = mix( transformed, ( suspension * vec4( transformed, 1.0 ) ).xyz, aT );\nvAO = aAO;\nvCarPos = position;\nvCarNormal = normal;',
+        ],
+      ],
+      fragmentHead: `uniform sampler2D uWeave;\n${CAR_VARYINGS}\n${CARBON_WEAVE}`,
+      fragment: [['color_fragment', 'diffuseColor.rgb = carbonWeave( vCarPos, normalize( vCarNormal ) );'], OCCLUSION],
+    },
+  );
+
+  const lit = <T extends Material>(material: T) => patch(material, '', light, {});
+
+  const wheels = patch(new MeshStandardMaterial({ roughness: 0.8 }), 'wheel', light, {
+    uniforms: { uCorner: uniforms.corners, uSpin: uniforms.spin, uAtlas: { value: textures.wheel }, uBlur: uniforms.blur },
+    vertexHead: 'uniform mat4 uCorner[ 4 ];\nuniform float uSpin[ 4 ];\nattribute float aCorner;\nattribute float aTag;\nvarying float vTag;\nvarying vec2 vWheel;',
+    vertex: [
+      ...STEERED_VERTEX,
+      ['begin_vertex', 'vTag = aTag;\nvWheel = vec2( uv.x + uSpin[ corner ], uv.y );'],
+    ],
+    fragmentHead: `uniform sampler2D uAtlas;\nuniform float uBlur;\nvarying float vTag;\nvarying vec2 vWheel;
+vec3 atlas( float band ) {
+	return texture( uAtlas, vec2( vWheel.x, ${atlasRow('band')} ) ).rgb;
+}`,
+    fragment: [
+      [
+        'color_fragment',
+        `float lowerBand = min( floor( uBlur ), 1.0 );
+vec3 printed = mix( atlas( lowerBand ), atlas( lowerBand + 1.0 ), uBlur - lowerBand );
+int tag = int( vTag + 0.5 );
+diffuseColor.rgb = tag == ${SURFACE.rim} ? ${linear(0x3a3f47)} : printed;
+// a glossy cover turns into a white disc at grazing angles under the bright sky; the real carbon covers are satin
+float wheelRough = tag == ${SURFACE.rubber} ? mix( 0.86, 0.78, step( 0.5, vWheel.y ) ) : tag == ${SURFACE.rim} ? 0.3 : tag == ${SURFACE.cover} ? 0.55 : 0.25;
+float wheelMetal = tag == ${SURFACE.rubber} ? 0.0 : tag == ${SURFACE.cover} ? 0.15 : 1.0;`,
+      ],
+      ['roughnessmap_fragment', 'roughnessFactor = wheelRough;'],
+      ['metalnessmap_fragment', 'metalnessFactor = wheelMetal;'],
+    ],
+  });
+
+  // carbon ceramic discs glow from #5a0a00 to #ff6a1a at 6 glow squared (gdd 13.5)
+  const brakes = patch(new MeshStandardMaterial({ color: 0x2b2a28, roughness: 0.7 }), 'brake', light, {
+    uniforms: { uCorner: uniforms.corners, uGlow: uniforms.glow },
+    vertexHead: 'uniform mat4 uCorner[ 4 ];\nuniform float uGlow[ 4 ];\nattribute float aCorner;\nattribute float aGlow;\nvarying float vGlow;',
+    vertex: [...STEERED_VERTEX, ['begin_vertex', 'vGlow = aGlow * uGlow[ corner ];']],
+    fragmentHead: 'varying float vGlow;',
+    fragment: [
+      ['emissivemap_fragment', `totalEmissiveRadiance += mix( ${linear(0x5a0a00)}, ${linear(0xff6a1a)}, vGlow ) * ( 6.0 * vGlow * vGlow );`],
+    ],
+  });
+
+  // dark lenses that reflect the sky when off and bloom when lit (car-realism 6.8)
+  const lights = patch(new MeshStandardMaterial({ roughness: 0.2 }), 'lamp', light, {
+    uniforms: { uLights: uniforms.lights },
+    vertexHead: 'attribute float aLight;\nvarying float vLight;',
+    vertex: [['begin_vertex', 'vLight = aLight;']],
+    fragmentHead: 'uniform vec2 uLights;\nvarying float vLight;',
+    fragment: [
+      ['color_fragment', `bool amber = vLight > 0.5;\ndiffuseColor.rgb = amber ? ${linear(0x3a2400)} : ${linear(0x3a0a0c)};`],
+      ['emissivemap_fragment', `totalEmissiveRadiance += amber ? ${linear(COLOURS.amber, 4)} * uLights.y : ${linear(COLOURS.lamp, 6)} * uLights.x;`],
+    ],
+  });
+
+  const trim = patch(new MeshStandardMaterial({ vertexColors: true }), 'trim', light, {
+    uniforms: { uLeds: uniforms.leds },
+    vertexHead: 'attribute vec2 aSurface;\nattribute float aLed;\nvarying vec2 vSurface;\nvarying float vLed;',
+    vertex: [['begin_vertex', 'vSurface = aSurface;\nvLed = aLed;']],
+    fragmentHead: 'uniform vec3 uLeds[ 15 ];\nvarying vec2 vSurface;\nvarying float vLed;',
+    fragment: [
+      ['roughnessmap_fragment', 'roughnessFactor = vSurface.x;'],
+      ['metalnessmap_fragment', 'metalnessFactor = vSurface.y;'],
+      ['emissivemap_fragment', 'if ( vLed > -0.5 ) totalEmissiveRadiance += uLeds[ int( vLed + 0.5 ) ];'],
+    ],
+  });
+
+  const materials = {
+    paint,
+    carbon,
+    glass: lit(new MeshStandardMaterial({ color: 0xd9dce0, metalness: 1, roughness: 0.03 })),
+    lights,
+    exhaust: lit(
+      new MeshPhysicalMaterial({
+        color: 0x8d9096,
+        metalness: 1,
+        roughness: 0.32,
+        iridescence: 0.5,
+        iridescenceIOR: 1.8,
+        iridescenceThicknessRange: [250, 450],
+      }),
+    ),
+    wheels,
+    brakes,
+    helmet: lit(new MeshPhysicalMaterial({ map: textures.helmet, roughness: 0.3, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03 })),
+    visor: lit(
+      new MeshPhysicalMaterial({
+        color: 0x08090b,
+        roughness: 0.05,
+        clearcoat: 1,
+        iridescence: 0.8,
+        iridescenceIOR: 1.6,
+        iridescenceThicknessRange: [250, 650],
+      }),
+    ),
+    trim,
+    face: lit(new MeshStandardMaterial({ map: textures.face, roughness: 0.55 })),
+    // a lit screen: brighter than paper white so it holds up after tone mapping
+    display: new MeshBasicMaterial({ map: textures.display.texture, color: new Color(1.6, 1.6, 1.6) }),
+    proxy: new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthFunc: NeverDepth }),
+  };
+  return {
+    ...materials,
+    uniforms,
+    dispose() {
+      for (const material of Object.values(materials)) material.dispose();
+    },
+  };
+};

@@ -253,5 +253,38 @@ const portraits = files.filter((f) => /images[/\\]kshitij-bhatnagar[^/\\]*\.jpg$
 const exif = portraits.filter((f) => readFileSync(f).includes('Exif')).map((f) => relative(dist, f))
 check(portraits.length > 0 && exif.length === 0, `portraits carry no Exif (${portraits.length} checked)`, exif.join(', '))
 
+// /race/ is its own build: it must exist, carry its own head, name the Person, stay out of the home and name no brand
+const raceFile = join(dist, 'race', 'index.html')
+const race = existsSync(raceFile) ? read(raceFile) : ''
+check(!!race, 'race/index.html exists (the race build ran after the site build)')
+check(home.includes('href="/race/"'), 'home links /race/')
+check(!/\/assets\/race-/.test(home), 'the home loads no race asset')
+const raceDesc = decode(race.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '')
+check(raceDesc.length > 0 && raceDesc.length <= 160, `race description is 160 chars or less (${raceDesc.length})`)
+const raceNodes = [...race.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(([, body]) => {
+  try {
+    return nodes(JSON.parse(body))
+  } catch {
+    return []
+  }
+})
+check(raceNodes.some((n) => n['@type'] === 'Person' && n['@id'] === `${SITE}/#person`), 'race JSON-LD names the site Person id')
+const raceOg = race.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? ''
+check(raceOg.startsWith(SITE) && existsSync(join(dist, raceOg.slice(SITE.length))), 'race og:image exists in dist')
+check((race.match(/<script type="module"/g) ?? []).length === 1, 'race loads one module script')
+check(/<h1[^>]*>/.test(race) && race.includes('id="dossier"') && /href="\/about\/(#[^"]*)?"/.test(race), 'race has an h1, the dossier and an /about/ link')
+// gdd 19.3 for the page: its visible text, the templates main.ts shows, the attributes people read and the JSON-LD
+const blocklist = JSON.parse(readFileSync(new URL('./race-blocklist.json', import.meta.url), 'utf8'))
+const blocked = [...blocklist.caseSensitive.map((p) => new RegExp(p)), ...blocklist.caseInsensitive.map((p) => new RegExp(p, 'i'))]
+const raceShown = [
+  visible(race),
+  // visible() drops noscript, which is what a visitor without JavaScript reads
+  ...[...race.matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => visible(m[1])),
+  ...[...race.matchAll(/\s(?:alt|title|aria-label|content|placeholder)="([^"]*)"/g)].map((m) => decode(m[1])),
+  JSON.stringify(raceNodes),
+]
+const leaks = blocked.filter((p) => raceShown.some((s) => p.test(s))).map((p) => p.source)
+check(!!race && leaks.length === 0, 'race page names no series, team, hotel, casino or sponsor', leaks.join(', '))
+
 console.log(`\n${failed ? `${failed} check(s) failed` : 'all checks passed'}`)
 process.exit(failed ? 1 : 0)

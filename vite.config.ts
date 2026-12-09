@@ -15,6 +15,7 @@ import { withSsr } from './src/html/ssr'
 import { caseCards, caseChunks, caseInputs, emitCasePages } from './src/cases/build/plugin'
 import { assertBuildable, LISTED, SELECTED } from './src/cases/build/select'
 import { caseLlms, caseLlmsFull, caseSitemapUrls } from './src/cases/build/seo'
+import { RACE_IMAGE, RACE_PATH } from './src/race/meta'
 
 // the first commit; git history is shallow on Vercel, so it cannot be read at build time
 const SITE_CREATED = '2025-08-10'
@@ -682,6 +683,7 @@ const sitemap = (today: string) => {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
     entry(HOME, me),
     entry(ABOUT, me),
+    entry(SITE + RACE_PATH, { src: abs(RACE_IMAGE), title: 'One lap of Monaco' }),
     ...PROJECTS.map((p) => entry(SITE + pagePath(p), p.poster ? { src: abs(p.poster), title: p.name } : undefined)),
     ...caseSitemapUrls(SELECTED).map((u) => entry(u.loc, u.image)),
     '</urlset>',

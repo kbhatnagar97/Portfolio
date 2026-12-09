@@ -1,0 +1,6 @@
+[
+  {"id":"interfaces","skill":"Interfaces that feel effortless","short":"Interfaces","sector":0,"from":238,"to":628,"endsAt":"skill-interfaces","tools":["React","TypeScript","Next.js","Web Components","SCSS","Tailwind","Jest","Accessibility"]},
+  {"id":"3d-data","skill":"3D and data you can touch","short":"3D and data","sector":1,"from":1071,"to":1360,"endsAt":"skill-3d-data","tools":["three.js","React Three Fiber","GLSL shaders","GSAP","d3","Chart.js","SVG","Canvas"]},
+  {"id":"ai","skill":"AI that does real work","short":"AI","sector":1,"from":1451,"to":2081,"endsAt":"skill-ai","tools":["Claude","MCP","RAG","Embeddings","Ollama","Whisper","Gemini","n8n"]},
+  {"id":"shipping","skill":"Shipped, secured and paid for","short":"Shipping","sector":1,"from":2141,"to":2401,"endsAt":"skill-shipping","tools":["Node","Python","Firebase","Cloud Run","Postgres","Redis","Cloudflare","Vercel"]}
+]
