@@ -1,5 +1,5 @@
 import profileJson from '../content/profile.json';
-import { esc, ld, SITE } from './core';
+import { analyticsHead, esc, ld, SITE } from './core';
 
 // Build time only: the shell every static page shares (head, header, main, foot), used by vite.config.ts and the case pages.
 
@@ -96,6 +96,8 @@ html:not(.js) .play,html:not(.js) .play-band{display:none}
 .pill span{overflow:hidden;text-overflow:ellipsis}
 .pill--out::after{content:"\\2197";content:"\\2197"/"";flex:none}
 .pill--solid{background:var(--text);border-color:var(--text);color:var(--bg)}
+button.pill{background:none;cursor:pointer}
+.pill[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 @media (hover:hover) and (pointer:fine){
 .pill:hover{color:var(--gold);border-color:var(--gold)}
 .pill--solid:hover{background:var(--gold);border-color:var(--gold);color:var(--bg)}
@@ -271,7 +273,7 @@ export const page = (o: IPage) => `<!DOCTYPE html>
   <head>
     <script>document.documentElement.classList.add('js')</script>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />${analyticsHead()}
     <title>${esc(o.title)}</title>
     <meta name="description" content="${esc(o.description)}" />
     <link rel="canonical" href="${SITE}${o.path}" />
@@ -324,7 +326,9 @@ ${o.foot}
 export const crumbs = (trail: [label: string, href?: string][]) =>
   `<ol class="crumbs">${trail.map(([label, href]) => (href ? `<li><a href="${esc(href)}">${esc(label)}</a></li>` : `<li aria-current="page">${esc(label)}</li>`)).join('')}</ol>`;
 
+export const updated = (today: string) => `<p class="updated">Updated ${today}. <a href="/privacy/">Privacy</a></p>`;
+
 export const siteFoot = (today: string) => `<p>Built by <a href="/about/">${esc(P.name)}</a></p>
 <ul class="links" aria-label="${esc(P.name)} online">${P.links.map((l) => `<li><a class="pill" href="${esc(l.href)}" rel="me noopener">${esc(l.label)}</a></li>`).join('')}</ul>
-<p class="updated">Updated ${today}</p>`;
+${updated(today)}`;
 // #endregion

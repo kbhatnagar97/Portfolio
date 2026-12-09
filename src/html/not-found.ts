@@ -1,8 +1,12 @@
-<!DOCTYPE html>
+import { analyticsHead } from './core';
+
+// Build time only: the 404 page Vercel serves for any unknown path, emitted as 404.html.
+
+export const notFound = () => `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />${analyticsHead()}
     <title>Page not found | Kshitij Bhatnagar</title>
     <meta name="description" content="This page does not exist. Find Kshitij Bhatnagar's work, products and contact details on the home and about pages." />
     <meta name="robots" content="noindex" />
@@ -45,3 +49,4 @@
     </main>
   </body>
 </html>
+`;

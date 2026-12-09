@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import blocklist from './scripts/seo/race-blocklist.json'
-import { abs, esc, HOME, ld, PERSON_ID, personRef, SITE, WEBSITE_ID } from './src/html/core'
+import { abs, analyticsHead, esc, HOME, ld, PERSON_ID, personRef, SITE, WEBSITE_ID } from './src/html/core'
 import { checkContent } from './src/race/content/check'
 import { renderDossier, renderFooter, renderIntro, renderTemplates } from './src/race/content/render'
 import { RACE_DESCRIPTION, RACE_IMAGE, RACE_IMAGE_ALT, RACE_PATH, RACE_TITLE } from './src/race/meta'
@@ -50,6 +50,7 @@ const raceHead = (): Plugin => ({
         .replaceAll('{{RACE_DESCRIPTION}}', esc(RACE_DESCRIPTION))
         .replaceAll('{{RACE_IMAGE}}', esc(abs(RACE_IMAGE)))
         .replaceAll('{{RACE_IMAGE_ALT}}', esc(RACE_IMAGE_ALT))
+        .replace('<!--analytics-->', analyticsHead())
         .replace('<!--race-jsonld-->', raceJsonLd()),
   },
 })

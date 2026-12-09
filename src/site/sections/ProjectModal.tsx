@@ -88,17 +88,17 @@ const ProjectModal = ({ project, onClose, onNavigate }: IProjectModalProps) => {
           </div>
           <div className='modal__links'>
             {project.url && (
-              <a className='btn btn--solid' href={project.url} target='_blank' rel='noopener noreferrer'>
+              <a className='btn btn--solid' href={project.url} target='_blank' rel='noopener noreferrer' data-track={project.id} data-track-type='project_live'>
                 Visit site<span className='sr-only'> {project.name}</span> <span aria-hidden='true'>↗</span>
               </a>
             )}
             {project.repo && (
-              <a className='btn btn--ghost' href={project.repo} target='_blank' rel='noopener noreferrer'>
+              <a className='btn btn--ghost' href={project.repo} target='_blank' rel='noopener noreferrer' data-track={project.id} data-track-type='project_source'>
                 Source <span aria-hidden='true'>↗</span>
               </a>
             )}
             {project.writeup && (
-              <a className='btn btn--ghost' href={project.writeup} target='_blank' rel='noopener noreferrer'>
+              <a className='btn btn--ghost' href={project.writeup} target='_blank' rel='noopener noreferrer' data-track={project.id} data-track-type='project_writeup'>
                 How it works <span aria-hidden='true'>↗</span>
               </a>
             )}
