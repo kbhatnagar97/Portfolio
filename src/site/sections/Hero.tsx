@@ -73,7 +73,7 @@ const Hero = () => {
           <a className='btn btn--ghost' href='/about/' data-track='hero_about'>
             Who I am
           </a>
-          <a className='btn btn--ghost' href='/race/'>
+          <a className='btn btn--ghost' href='/race/' data-track='hero_race'>
             Drive one lap of Monaco
           </a>
         </div>
