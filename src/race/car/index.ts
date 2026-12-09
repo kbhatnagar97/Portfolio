@@ -1,3 +1,3 @@
 export { createCameraRig } from './camera';
 export { createCar } from './car';
-export { createGhostCar } from './ghost';
+export { createRivals } from './rivals';

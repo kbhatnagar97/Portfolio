@@ -1,43 +1,27 @@
 #!/usr/bin/env node
-// Turns the circuit centreline GeoJSON into src/race/track/centreline.json (gdd 14.1, research/monaco.md 1.3).
-// Source: github.com/bacinger/f1-circuits, circuits/mc-1929.geojson, MIT licence, Copyright (c) 2019-2025 Tomislav Bacinger.
-// Every property of the source is dropped; only our own fields are written.
-//
-//   node scripts/race/centreline.mjs <path to monaco.geojson> > src/race/track/centreline.json
-//
-// Steps: drop the repeated closing point, insert the control line and start there, project to local metres (x east,
-// z minus north) rounded to 0.1 m, keep clockwise race order. The hand trace then goes through a spline, a 1 m
-// resample and a Gaussian smoothing of the positions (monaco.md 1.3 step 7): without it the spline kinks to 6 to 9 m
-// radius at trace points where the corners measure 15 to 20 m, and the inside barriers fold over. The smoothed loop
-// is resampled every 5 m and written in centimetres as the runtime spline's control points.
-//
-// Racing line (gdd 14.1 asks for an elastic band, ±6 m stencil, 600 iterations, then a 15 m moving average, inside
-// bounds of the edge half width less 1.4 m). Measured on this trace, that band settles on the shortest path, which
-// hugs every inside edge tighter than the centreline itself; pulled on curvature instead it never reached an apex
-// (Sainte Dévote's stayed 2.9 m off the inside bound), and the moving average cut apexes by up to 2.6 m more. So the
-// line is Rémi Coulom's K1999 relaxation (the TORCS robot, 2000) inside the same bounds: each point moves sideways
-// until its curvature is the distance weighted mean of its neighbours', from 128 m spacing down to 2 m, which gives
-// the outside, apex, outside shape with curvature that ramps instead of steps. The car starts on the line (gdd 8.1),
-// so it is pinned through the pole slot for 4 m either side of s 0.
-//
-// Output: length (the trace's metres, the s frame of all design data), points [x, z], and the racing line as lateral
-// offsets in centimetres (positive left) at N equal steps of about 2 m. The spline maths mirror three.js
-// CatmullRomCurve3 ('centripetal', closed) and Curve.getUtoTmapping with 8000 arc length divisions, so a step here
-// lands on the same s as the runtime tables.
+// Source: Tomislav Bacinger's open circuit data (github.com/bacinger), file us-2023.geojson, MIT licence, Copyright (c) 2019-2025 Tomislav Bacinger.
 
 import { readFileSync } from 'node:fs';
-import { GRID, roadWidth } from '../../src/race/track/data.ts';
+import { roadWidth } from '../../src/race/track/data.ts';
 
-const CONTROL = { lon: 7.421238, lat: 43.735245 };
-const M_PER_DEG = { lon: 80562.0, lat: 111107.1 };
+const CONTROL = { lon: -115.162284, lat: 36.108916 }; // the timing line, on the trace
 const ARC_DIVISIONS = 8000;
-const SMOOTH = { denseM: 1, sigmaM: 8, controlM: 5, hairpin: { from: 1225, to: 1290, blendM: 20, sigmaM: 3 } };
+// the sparse trace kinks at its vertices without the smoothing; the slow corners keep a lighter touch so they stay tight
+const SMOOTH = { denseM: 1, sigmaM: 8, controlM: 5, blendM: 20, zones: [] };
 const LINE_STEP_M = 2;
 const LINE = { margin: 1.4, coarsestStep: 64, sweeps: 100, securityRadiusM: 100 };
-const GRID_PIN_M = 4;
 
 const round1 = (v) => Math.round(v * 10) / 10 + 0; // + 0 turns -0 into 0
 const round2 = (v) => Math.round(v * 100) / 100 + 0;
+
+/** Metres per degree on the WGS84 ellipsoid at a latitude, rounded to 0.1 m like the research frame. */
+const metresPerDegree = (latDeg) => {
+  const p = (latDeg * Math.PI) / 180;
+  const lat = 111132.954 - 559.822 * Math.cos(2 * p) + 1.175 * Math.cos(4 * p);
+  const lon = 111412.84 * Math.cos(p) - 93.5 * Math.cos(3 * p) + 0.118 * Math.cos(5 * p);
+  return { lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10 };
+};
+const M_PER_DEG = metresPerDegree(CONTROL.lat);
 
 const readPolyline = (path) => {
   const geo = JSON.parse(readFileSync(path, 'utf8'));
@@ -80,7 +64,7 @@ const centripetal = (x0, x1, x2, x3, dt0, dt1, dt2, w) => {
   return x1 + t1 * w + c2 * w * w + c3 * w * w * w;
 };
 
-/** Closed centripetal Catmull Rom over [x, z] points, parameterised like CatmullRomCurve3.getPoint(t). */
+/** Closed centripetal Catmull Rom like CatmullRomCurve3 with 8000 arc length divisions, so a step here is the runtime's s. */
 const makeSpline = (points) => {
   const l = points.length;
   const pointAt = (t) => {
@@ -127,12 +111,15 @@ const makeSpline = (points) => {
   return { pointAt, uToT, tangentAt, length: lengths[ARC_DIVISIONS] };
 };
 
-/** Smoothing width at s: the hairpin keeps a light touch so its round 11 m radius does not shrink. */
+/** Smoothing width at s: a zone's own sigma inside it, blended to the default over blendM either side. */
 const sigmaAt = (s) => {
-  const { from, to, blendM } = SMOOTH.hairpin;
-  const outside = Math.max(from - s, s - to, 0);
-  const w = Math.max(0, 1 - outside / blendM);
-  return SMOOTH.sigmaM + (SMOOTH.hairpin.sigmaM - SMOOTH.sigmaM) * w;
+  let sigma = SMOOTH.sigmaM;
+  for (const zone of SMOOTH.zones) {
+    const outside = Math.max(zone.from - s, s - zone.to, 0);
+    const w = Math.max(0, 1 - outside / SMOOTH.blendM);
+    sigma += (zone.sigmaM - SMOOTH.sigmaM) * w;
+  }
+  return sigma;
 };
 
 /** Resamples the trace's spline every metre, smooths the positions with a Gaussian, then resamples every 5 m. */
@@ -176,20 +163,17 @@ const inverseRadius = (ax, az, bx, bz, cx, cz) => {
   return (2 * det) / Math.sqrt((x1 * x1 + z1 * z1) * (x2 * x2 + z2 * z2) * (x3 * x3 + z3 * z3));
 };
 
-/** K1999 relaxation inside the edges less 1.4 m (see the header); lateral offsets in metres, positive left. */
+/** Rémi Coulom's K1999 relaxation (TORCS, 2000), 128 m down to 2 m spacing: outside, apex, outside with curvature that ramps. */
 const racingLine = (spline, length, count) => {
   const nodes = Array.from({ length: count }, (_, k) => {
     const t = spline.uToT(k / count);
     const [x, z] = spline.pointAt(t);
     const [tx, tz] = spline.tangentAt(t);
-    const s = (k * length) / count;
-    const half = roadWidth(s, length) / 2;
-    // the car starts on the line, so the line runs straight through the pole slot on the left
-    const pin = Math.min(s, length - s) <= GRID_PIN_M ? 0.5 - GRID.columnD / (2 * half) : null;
+    const half = roadWidth((k * length) / count, length) / 2;
     // lane 0 is the left edge and lane 1 the right; left = up x tangent = (tz, -tx)
-    return { lx: x + tz * half, lz: z - tx * half, ex: -2 * tz * half, ez: 2 * tx * half, width: 2 * half, pin };
+    return { lx: x + tz * half, lz: z - tx * half, ex: -2 * tz * half, ez: 2 * tx * half, width: 2 * half };
   });
-  const lane = Float64Array.from(nodes, (n) => n.pin ?? 0.5);
+  const lane = new Float64Array(count).fill(0.5);
   const px = new Float64Array(count);
   const pz = new Float64Array(count);
   const place = (i) => {
@@ -203,7 +187,6 @@ const racingLine = (spline, length, count) => {
   /** Puts point i on the chord from prev to next, takes one Newton step to the target curvature, then keeps the margins. */
   const adjust = (prev, i, next, target, security) => {
     const n = nodes[i];
-    if (n.pin !== null) return;
     const [cx, cz] = [px[next] - px[prev], pz[next] - pz[prev]];
     const onChord = -((n.lx - px[prev]) * cz - (n.lz - pz[prev]) * cx) / (n.ex * cz - n.ez * cx);
     lane[i] = Math.max(-0.2, Math.min(1.2, onChord));
@@ -259,12 +242,11 @@ const format = (out) => {
 
 const main = () => {
   const path = process.argv[2];
-  if (!path) throw new Error('usage: node scripts/race/centreline.mjs <monaco.geojson> > src/race/track/centreline.json');
+  if (!path) throw new Error('usage: node scripts/race/centreline.mjs <us-2023.geojson> > src/race/track/centreline.json');
   const start = startAtControlLine(readPolyline(path));
-  // clockwise seen from above is the race direction: negative signed area with x east and n north
-  const ordered = signedArea(start.pts) < 0 ? start.pts : [start.pts[0], ...start.pts.slice(1).reverse()];
-  // s is measured on the unrounded trace, the frame every s in the design data was taken in; truncated, it reads
-  // 3,327.1 m (3,327.185) as in the research and the design
+  // anticlockwise seen from above is the race direction here: positive signed area with x east and n north
+  const ordered = signedArea(start.pts) > 0 ? start.pts : [start.pts[0], ...start.pts.slice(1).reverse()];
+  // s is measured on the unrounded trace, the frame every s in the design data was taken in
   const measured = ordered.reduce((sum, p, i) => {
     const q = ordered[(i + 1) % ordered.length];
     return sum + Math.hypot(q.x - p.x, q.n - p.n);

@@ -272,7 +272,7 @@ check(raceNodes.some((n) => n['@type'] === 'Person' && n['@id'] === `${SITE}/#pe
 const raceOg = race.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? ''
 check(raceOg.startsWith(SITE) && existsSync(join(dist, raceOg.slice(SITE.length))), 'race og:image exists in dist')
 check((race.match(/<script type="module"/g) ?? []).length === 1, 'race loads one module script')
-check(/<h1[^>]*>/.test(race) && race.includes('id="dossier"') && /href="\/about\/(#[^"]*)?"/.test(race), 'race has an h1, the dossier and an /about/ link')
+check(/<h1[^>]*>/.test(race) && race.includes('id="race-debrief"') && race.includes('id="dossier"') && /href="\/about\/(#[^"]*)?"/.test(race), 'race has an h1, the debrief section, the dossier and an /about/ link')
 // gdd 19.3 for the page: its visible text, the templates main.ts shows, the attributes people read and the JSON-LD
 const blocklist = JSON.parse(readFileSync(new URL('./race-blocklist.json', import.meta.url), 'utf8'))
 const blocked = [...blocklist.caseSensitive.map((p) => new RegExp(p)), ...blocklist.caseInsensitive.map((p) => new RegExp(p, 'i'))]

@@ -1,459 +1,289 @@
-// Development only: the snapshots the overlay lab shows, one patch per ?state. Every string is built from the content
-// the way the game builds it, so the lab shows what a visitor reads.
-import { Vector3 } from 'three';
-import { BOARDS, CHIPS, COPY, fill, TRAILS } from '../../content';
+// Development only: the snapshots the overlay lab shows, one patch per ?state= over the store defaults. Every string
+// comes from the content the way the game builds it, so the lab shows what a visitor reads.
+import { CAREER, COPY, fill, RIVALS } from '../../content';
+import { raceClock } from './format';
 import type {
-  IFinaleView,
+  IBoardRow,
+  IBoardView,
+  IChapterCard,
+  IDebriefView,
   IHudSnapshot,
   IMinimapData,
-  IRadioCard,
-  ISectorCard,
-  ISummaryView,
-  IToast,
-  ITrack,
+  IRivalInfo,
+  ITowerRow,
   IUiSnapshot,
-  TAssistMode,
-  TSectorState,
 } from '../../contracts';
-import { seconds3, splitTime, wholeTime } from '../../game/format';
-import { medalFor, medalThresholds } from '../../game/medals';
-import { buildSummary } from '../../game/summary';
 
 export const LAB_STATES = [
-  'intro',
-  'grid',
-  'lights',
   'running',
-  'radio',
-  'lap2',
-  'sector',
+  'hero',
+  'start',
+  'lights',
+  'hint',
+  'message',
+  'chapter',
+  'boosting',
+  'overtake',
+  'towing',
+  'autodrive',
+  'leading',
   'paused',
-  'notice',
+  'ready',
   'lost',
+  'slow',
   'finish',
-  'summary',
-  'fullset',
-  'finale',
-  'dossier',
-  'reduced',
-  'play',
+  'debrief',
+  'board',
+  'signin',
 ] as const;
-export type TLabState = (typeof LAB_STATES)[number];
 
 export interface ILabPatch {
-  readonly ui: Partial<IUiSnapshot>;
-  readonly hud: Partial<IHudSnapshot>;
+  readonly ui?: Partial<IUiSnapshot>;
+  readonly hud?: Partial<IHudSnapshot>;
 }
 
-const TARGET = 'the reference lap';
-const TOAST_MS = 1500;
-const SECTOR_CARD_MS = 2500;
-const REFERENCE_MS = 79_000;
-const REFERENCE_SECTORS_MS = [23_100, 35_600, 20_300] as const;
-export const LAUNCH = fill(COPY.start.reaction, { time: seconds3(214) });
+const G = COPY.game;
+const MINUS = '−';
+// the player sits P7, between rival 5 ahead and rival 6, just passed
+const AHEAD = RIVALS[5];
+const BEHIND = RIVALS[6];
 
-const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
-
-/** Sums f over the chips of each sector. */
-const perSector = (f: (i: number) => number): [number, number, number] => {
-  const sums: [number, number, number] = [0, 0, 0];
-  CHIPS.forEach((chip, i) => (sums[chip.sector] += f(i)));
-  return sums;
-};
-
-const byId = (...ids: string[]) => ids.map((id) => CHIPS.findIndex((chip) => chip.id === id));
-const forkSide = (second: boolean) =>
-  CHIPS.flatMap((chip, i) => (chip.fork !== null && (CHIPS.findIndex((other) => other.fork === chip.fork) !== i) === second ? [i] : []));
-export const ALL_CHIPS = CHIPS.map((_, i) => i);
-const FORK_FIRST = forkSide(false);
-export const FORK_SECOND = forkSide(true);
-const SLALOM = CHIPS.flatMap((chip, i) => (chip.placement === 'slalom' ? [i] : []));
-const SECTOR_TOTALS = perSector(() => 1);
-const LAP_MAXIMA = perSector((i) => (FORK_SECOND.includes(i) ? 0 : 1));
-
-// the session the states tell: lap 1 leaves eight chips and the fork partners; lap 2 misses the fork partners and two
-// automations; lap 3 takes the other side of each fork and completes the set
-const LAP1_LEFT = [
-  ...FORK_SECOND,
-  ...byId('early-gov-india', 'cert-six-sigma', 'build-jetstream', 'build-jarvis', 'build-farsight', 'build-hackerman', 'auto-linkedin-newsroom', 'auto-first-to-apply'),
-];
-const LAP2_MISSED = [...FORK_SECOND, ...byId('auto-linkedin-newsroom', 'auto-first-to-apply')];
-
-const BOARD_ORDER = [...BOARDS].sort((a, b) => a.s - b.s);
-
-/** The Next caption at distance s, as the presenter writes it: the board ahead, both of its lines. */
-const nextBoard = (s: number) => {
-  const board = BOARD_ORDER.find((candidate) => candidate.s > s) ?? BOARD_ORDER[0];
-  return `${board.lines[0]} · ${board.lines[1]}`;
-};
-
-/** The index of the first chip ahead of distance s. */
-const chipAhead = (s: number) => CHIPS.findIndex((chip) => chip.s > s);
-
-/**
- * The hud's chip, trail and position fields at distance s: every chip behind the car is caught except `skipped`;
- * `before` were missing from the set when the lap began.
- */
-export const lapAt = (track: ITrack, s: number, before: readonly number[], skipped: readonly number[] = FORK_SECOND) => {
-  const caught = (i: number) => CHIPS[i].s <= s && !skipped.includes(i);
-  const pips = CHIPS.map((_, i) => (caught(i) ? (before.includes(i) ? 'n' : 'c') : before.includes(i) ? 'o' : 's')).join('');
-  const lapBySector = perSector((i) => (caught(i) ? 1 : 0));
-  const setBySector = perSector((i) => (pips[i] === 'o' ? 0 : 1));
-  const set = setBySector[0] + setBySector[1] + setBySector[2];
-  const trail = TRAILS.find((candidate) => s >= candidate.from && s <= candidate.to);
-  return {
-    sector: s >= track.sectors[2].from ? 2 : s >= track.sectors[1].from ? 1 : 0,
-    chips: lapBySector[0] + lapBySector[1] + lapBySector[2],
-    set,
-    newThisLap: pips.split('n').length - 1,
-    setFull: set === CHIPS.length,
-    pips,
-    lapBySector,
-    setBySector,
-    trail: trail ? trail.short : null,
-    trailGot: trail ? Math.floor(((s - trail.from) / (trail.to - trail.from)) * trail.tools.length) : 0,
-    progress: Math.round((s / track.length) * 1000) / 1000,
-    next: nextBoard(s),
-  } satisfies Partial<IHudSnapshot>;
-};
-
-/** The toast of a caught chip that brings no radio card, as game/presenter.ts writes it. */
-export const chipToast = (index: number, id: number, fresh: boolean): IToast => {
-  const chip = CHIPS[index];
-  const toast = (text: string, kind: IToast['kind']): IToast => ({ id, text, kind, fresh, ms: TOAST_MS });
-  if (chip.gold) return { ...toast(fill(COPY.toast.chipShort, { title: chip.title }), 'gold'), fresh: false };
-  if (chip.placement === 'slalom') return toast(fill(COPY.toast.slalom, { got: SLALOM.indexOf(index) + 1, total: SLALOM.length }), 'chip');
-  const pair = fill(COPY.toast.chip, { title: chip.title, tag: chip.tag });
-  return toast(words(pair) > 6 ? fill(COPY.toast.chipShort, { title: chip.title }) : pair, 'chip');
-};
-
-/** The radio card of a gold chip new to the set, as game/presenter.ts writes it. */
-export const radioFor = (index: number, id: number): IRadioCard => {
-  const chip = CHIPS[index];
-  const ms = Math.min(5, Math.max(3, words(chip.radio) / 3 + 1)) * 1000;
-  return { id, header: COPY.radio.header, title: chip.title, line: chip.radio, label: chip.label, footer: COPY.radio.logged, ms };
-};
-
-/** The card at the end of sector 1 or 2, as game/presenter.ts writes it. */
-export const sectorCardFor = (track: ITrack, index: 0 | 1, got: number, splitMs: number, state: TSectorState, id: number): ISectorCard => {
-  const badges: string[] = [];
-  if (state === 'purple') badges.push(fill(COPY.sectorCard.purple, { owner: TARGET }));
-  if (state === 'green') badges.push(COPY.sectorCard.personalBest);
-  if (got === LAP_MAXIMA[index]) badges.push(COPY.sectorCard.clean);
-  return {
-    id,
-    title: fill(COPY.sectorCard.title, { n: index + 1, name: track.sectors[index].name }),
-    count: fill(COPY.sectorCard.count, { got, total: SECTOR_TOTALS[index] }),
-    split: fill(COPY.sectorCard.split, { time: splitTime(splitMs) }),
-    state,
-    badges,
-    ms: SECTOR_CARD_MS,
-  };
-};
-
-/** The minimap as game/index.ts builds it: a point every 10 m, north up, fitted into a unit box with 4 percent margins. */
-export const labMap = (track: ITrack): IMinimapData => {
-  const every = 10;
-  const margin = 0.04;
-  const p = new Vector3();
-  const world = (s: number) => {
-    track.toWorld(s, 0, p);
-    return [p.x, p.z] as const;
-  };
-  const raw = Array.from({ length: Math.floor(track.length / every) + 1 }, (_, i) => world(Math.min(i * every, track.length - 0.01)));
-  const xs = raw.map(([x]) => x);
-  const ys = raw.map(([, y]) => y);
-  const [minX, minY] = [Math.min(...xs), Math.min(...ys)];
-  const [width, height] = [Math.max(...xs) - minX, Math.max(...ys) - minY];
-  const box = 1 - 2 * margin;
-  const scale = box / Math.max(width, height);
-  const fit = ([x, y]: readonly [number, number]) =>
-    [margin + (box - width * scale) / 2 + (x - minX) * scale, margin + (box - height * scale) / 2 + (y - minY) * scale] as const;
-  const at = (s: number) => Math.round(s / every);
-  return {
-    points: Float32Array.from(raw.flatMap((point) => fit(point))),
-    sectorStarts: [0, at(track.sectors[1].from), at(track.sectors[2].from)],
-    chips: CHIPS.map((chip, index) => {
-      const [x, y] = fit(world(chip.s));
-      return { index, x, y, gold: chip.gold };
-    }),
-  };
-};
-
-export const BASE_HUD: IHudSnapshot = {
-  speedKmh: 0,
-  gear: 0,
-  lapMs: 0,
-  bestMs: null,
-  deltaMs: null,
-  deltaState: 'none',
-  sector: 0,
-  sectorStates: ['none', 'none', 'none'],
-  sectorMs: [null, null, null],
-  chips: 0,
-  chipsTotal: CHIPS.length,
-  set: 0,
-  newThisLap: 0,
-  setFull: false,
-  pips: 'o'.repeat(CHIPS.length),
-  lapBySector: [0, 0, 0],
-  setBySector: [0, 0, 0],
-  sectorTotals: SECTOR_TOTALS,
-  trail: null,
-  trailGot: 0,
-  score: 0,
-  multiplier: 1,
-  chain01: 0,
-  pending: 0,
-  progress: 0,
-  ghostProgress: null,
-  next: nextBoard(0),
-  pushing: false,
-  medalTarget: null,
-};
-
-export const baseUi = (touch: boolean): IUiSnapshot => ({
-  mode: '3d',
-  notice: null,
-  loading01: 1,
-  phase: 'running',
-  pauseReason: null,
-  device: touch ? 'touch' : 'desktop',
-  lastSource: touch ? 'touch' : 'wheel',
-  lap: 1,
-  lights: -1,
-  assist: 'cruise',
-  autodrive: false,
-  camera: 'chase',
-  ghost: 'off',
-  ghostOwnerReady: false,
-  sound: false,
-  reducedMotion: false,
-  calm: false,
-  quality: 'auto',
-  tier: 'high',
-  celebration: 'none',
-  hint: null,
-  launch: null,
-  toasts: [],
-  radio: null,
-  sectorCard: null,
-  summary: null,
-  finale: null,
-  map: null,
-  announce: '',
+const row = (rival: IRivalInfo, gap: string): ITowerRow => ({
+  car: rival.index + 1,
+  number: rival.number,
+  short: rival.chapter.short,
+  colour: rival.livery.base,
+  gap,
 });
 
-interface ILabLap {
-  readonly id: number;
-  readonly before: readonly number[];
-  readonly skipped: readonly number[];
-  readonly splitsMs: readonly [number, number, number];
-  readonly splitStates: readonly [TSectorState, TSectorState, TSectorState];
-  readonly bestSectorsMs: readonly [number, number, number];
-  readonly assist: TAssistMode;
-}
-
-// lap 2 is a silver 1.4 s off gold that leaves the set at 45; lap 3 is a gold in Assisted at the maximum haul that
-// completes the set
-const LAP2: ILabLap = {
-  id: 2,
-  before: LAP1_LEFT,
-  skipped: LAP2_MISSED,
-  splitsMs: [24_512, 38_204, 21_696],
-  splitStates: ['green', 'green', 'yellow'],
-  bestSectorsMs: [24_512, 38_204, 21_600],
-  assist: 'cruise',
-};
-const LAP3: ILabLap = {
-  id: 3,
-  before: LAP2_MISSED,
-  skipped: FORK_FIRST,
-  splitsMs: [23_046, 37_810, 21_548],
-  splitStates: ['purple', 'green', 'green'],
-  bestSectorsMs: [23_046, 37_810, 21_548],
-  assist: 'assisted',
+const RACING: Partial<IHudSnapshot> = {
+  speedKmh: 287,
+  gear: 7,
+  raceMs: 62_400,
+  position: 7,
+  ahead: row(AHEAD, '+0.8'),
+  behind: row(BEHIND, `${MINUS}1.2`),
+  energy01: 0.62,
+  progress: 0.46,
+  points: 1_250,
 };
 
-/** The finish of a sample lap through the game's own summary builder. */
-const labSummary = (track: ITrack, lap: ILabLap): ISummaryView => {
-  const lapMs = lap.splitsMs[0] + lap.splitsMs[1] + lap.splitsMs[2];
-  const collected = Uint8Array.from(CHIPS, (_, i) => (lap.skipped.includes(i) ? 0 : 1));
-  const set = Uint8Array.from(CHIPS, (_, i) => (lap.before.includes(i) && lap.skipped.includes(i) ? 0 : 1));
-  const order = Int16Array.from(ALL_CHIPS.filter((i) => collected[i] === 1));
-  const medalsMs = medalThresholds(REFERENCE_MS);
-  return buildSummary({
-    id: lap.id,
-    chips: CHIPS,
-    sectorNames: track.sectors.map((sector) => sector.name),
-    sectorTotals: SECTOR_TOTALS,
-    lapMaxima: LAP_MAXIMA,
-    lapMs,
-    medal: medalFor(lapMs, medalsMs),
-    medalsMs,
-    reference: { lapMs: REFERENCE_MS, sectorsMs: REFERENCE_SECTORS_MS, medalsMs, ownerMs: null, ownerSectorsMs: null, targetLabel: TARGET },
-    autodrive: false,
-    assist: lap.assist,
+const card = (rival: IRivalInfo, position: number, fresh: boolean): IChapterCard => ({
+  id: rival.index,
+  position: `P${position}`,
+  number: rival.number,
+  colour: rival.livery.base,
+  title: rival.chapter.title,
+  years: rival.chapter.years,
+  line: rival.chapter.line,
+  items: rival.chapter.items.slice(0, 3).map((item) => item.title),
+  anchor: rival.chapter.anchor,
+  fresh,
+  ms: 5_000,
+});
+
+/** A loop shaped like the circuit: the pit straight, the hairpin, the long north run, the orb, then the boulevard. */
+const CORNERS: readonly (readonly [number, number])[] = [
+  [0.6, 0.8], [0.8, 0.81], [0.88, 0.88], [0.8, 0.95], [0.7, 0.9], [0.68, 0.72], [0.72, 0.32], [0.76, 0.2], [0.68, 0.13],
+  [0.4, 0.11], [0.18, 0.08], [0.1, 0.14], [0.13, 0.62], [0.18, 0.8], [0.25, 0.86], [0.32, 0.8], [0.4, 0.85], [0.5, 0.8],
+];
+
+/** Chaikin smoothing of the closed corner list, then one point per entry: enough for a lab map. */
+const loop = (): Float32Array => {
+  let points = CORNERS.map(([x, y]) => [x, y]);
+  for (let pass = 0; pass < 4; pass++) {
+    points = points.flatMap(([x0, y0], i) => {
+      const [x1, y1] = points[(i + 1) % points.length];
+      return [
+        [0.75 * x0 + 0.25 * x1, 0.75 * y0 + 0.25 * y1],
+        [0.25 * x0 + 0.75 * x1, 0.25 * y0 + 0.75 * y1],
+      ];
+    });
+  }
+  return new Float32Array(points.flat());
+};
+
+const labMap = (): IMinimapData => {
+  const points = loop();
+  const count = points.length / 2;
+  const at = (share: number) => {
+    const i = Math.floor(share * count) * 2;
+    return { x: points[i], y: points[i + 1] };
+  };
+  const overtakes = [0.05, 0.12, 0.2, 0.33, 0.48, 0.55, 0.71, 0.86].map((share) => ({ ...at(share), kind: 'overtake' as const }));
+  return {
+    points,
+    sectorStarts: [0, Math.round(count * 0.31), Math.round(count * 0.66)],
+    marks: [...overtakes, { ...at(0.4), kind: 'lost' }, { ...at(0.62), kind: 'bump' }],
+  };
+};
+
+/** P4 of 12 after passing rivals 10 down to 3, losing a place once on the way. */
+const labDebrief = (): IDebriefView => {
+  const finishOrder = [RIVALS[0], RIVALS[1], RIVALS[2], null, ...RIVALS.slice(3)];
+  const gaps = ['', '+1.204', '+2.871', '+3.412', '+4.950', '+6.118', '+7.402', '+9.077', '+10.513', '+12.840', '+14.226', '+17.905'];
+  const passed = RIVALS.slice(3).reverse();
+  const where = ['T1', 'T4', 'T5', 'the orb', 'T12', 'the boulevard', 'T14', 'T17'];
+  const positions = Array.from({ length: 63 }, (_, i) => Math.max(4, 12 - Math.floor((i + 2) / 7.5) + (i >= 26 && i < 30 ? 1 : 0)));
+  return {
+    id: 1,
+    title: 'P4 of 12',
+    position: 4,
+    fieldSize: 12,
+    gained: 8,
+    raceTime: '1:47.318',
+    gap: '+3.412',
     isBest: true,
-    bestMs: lapMs,
-    full: true,
-    sectorMs: Float64Array.from(lap.splitsMs),
-    splitStates: lap.splitStates,
-    lapBySector: Int16Array.from(perSector((i) => collected[i])),
-    collected,
-    set,
-    order,
-    orderCount: order.length,
-    tools: 27,
-    toolsTotal: TRAILS.length * 8,
-    sparks: 212,
-    sparksTotal: 260,
-    perfect: 9,
-    good: 4,
-    reactionMs: 214,
-    bestSectorsMs: Float64Array.from(lap.bestSectorsMs),
-    score: 48_210,
-    fullSet: lap.before.length > 0 && set.every((inSet) => inSet === 1),
-    devOwnerLap: null,
-  });
+    bestTime: null,
+    points: 1_515,
+    pointsLines: [
+      { label: fill(G.lines.finish, { position: 4 }), points: 240 },
+      { label: fill(G.lines.overtakes, { n: 8 }), points: 800 },
+      { label: fill(G.lines.clean, { n: 6 }), points: 300 },
+      { label: fill(G.lines.late, { n: 2 }), points: 100 },
+      { label: fill(G.lines.tow, { n: 3 }), points: 75 },
+      { label: G.lines.purpleOne, points: 50 },
+      { label: G.lines.contactsOne, points: -50 },
+    ],
+    overtakes: passed.map((rival, i) => ({
+      rival: rival.chapter.short,
+      number: rival.number,
+      colour: rival.livery.base,
+      where: where[i],
+      at: raceClock(8_000 + i * 11_300),
+      clean: i !== 3 && i !== 6,
+      late: i === 1 || i === 6,
+      tow: i % 3 === 2,
+      points: 100 + (i !== 3 && i !== 6 ? 50 : 0) + (i === 1 || i === 6 ? 50 : 0) + (i % 3 === 2 ? 25 : 0),
+    })),
+    positions,
+    sectors: [
+      { name: 'Sector 1', split: '33.105', state: 'purple', letter: 'P' },
+      { name: 'Sector 2', split: '38.977', state: 'green', letter: 'G' },
+      { name: 'Sector 3', split: '35.236', state: 'yellow', letter: 'Y' },
+    ],
+    topKmh: 343,
+    avgKmh: 208,
+    reaction: '0.214 s',
+    contacts: 1,
+    towS: 9.4,
+    boostS: 6.2,
+    chapters: CAREER.map((chapter) => ({
+      title: chapter.title,
+      years: chapter.years,
+      reached: passed.some((rival) => rival.chapter === chapter),
+      anchor: chapter.anchor,
+    })),
+    classification: finishOrder.map((rival, i) => ({
+      position: i + 1,
+      car: rival ? rival.index + 1 : 0,
+      number: rival ? rival.number : 0,
+      short: rival ? rival.chapter.short : COPY.debrief.you,
+      colour: rival ? rival.livery.base : 0x0d1a3f,
+      gap: gaps[i],
+      passed: rival !== null && passed.includes(rival),
+      anchor: rival ? rival.chapter.anchor : null,
+      you: rival === null,
+    })),
+    map: labMap(),
+    nextGoal: fill(G.goals.pass, { short: RIVALS[2].chapter.short, where: 'the boulevard' }),
+    share: fill(G.share, { position: 4, field: 12, time: '1:47.318', points: '1,515' }),
+    autodrive: false,
+    devOwnerRace: null,
+  };
 };
 
-/** A sample lap as it crosses the line: the hud then and the summary the game builds. */
-const finished = (track: ITrack, lap: ILabLap) => {
-  const summary = labSummary(track, lap);
-  const hud: Partial<IHudSnapshot> = {
-    ...lapAt(track, track.length, lap.before, lap.skipped),
-    lapMs: lap.splitsMs[0] + lap.splitsMs[1] + lap.splitsMs[2],
-    sectorStates: lap.splitStates,
-    sectorMs: lap.splitsMs,
-    speedKmh: 262,
-    gear: 7,
-  };
-  return { summary, hud };
-};
+const boardRow = (rank: number, name: string, points: number, time: string, position: number, you = false): IBoardRow => ({
+  rank,
+  name,
+  points,
+  time,
+  position,
+  you,
+});
 
-/** The finale view exactly as game/index.ts fills it. */
-export const LAB_FINALE: IFinaleView = {
-  title: fill(COPY.finale.title, { total: CHIPS.length }),
-  body: COPY.finale.body,
-  tiles: CHIPS.map((chip) => chip.title),
-};
+const LOCAL: readonly IBoardRow[] = [
+  boardRow(1, '9 Dec', 1_515, '1:47.318', 4, true),
+  boardRow(2, '8 Dec', 1_120, '1:49.802', 6),
+  boardRow(3, '8 Dec', 640, '1:53.410', 9),
+];
 
-/** The patch over the base snapshots for one state. */
-export const labState = (state: TLabState, base: IUiSnapshot, track: ITrack): ILabPatch => {
-  const map = labMap(track);
-  const touch = base.device === 'touch';
-  // lap 1 up the climb, the two latest chips still on screen
-  const climb: Partial<IHudSnapshot> = {
-    ...lapAt(track, 470, ALL_CHIPS),
-    speedKmh: 221,
-    gear: 6,
-    lapMs: 14_200,
-    sectorStates: ['live', 'none', 'none'],
-    score: 3150,
-    chain01: 0.6,
-    pending: 120,
-  };
-  // lap 2 into the hairpin in Assisted: ahead of the best lap's ghost, three chips new to the set so far
-  const hairpin: Partial<IHudSnapshot> = {
-    ...lapAt(track, 1131, LAP2.before, LAP2.skipped),
-    speedKmh: 112,
-    gear: 3,
-    lapMs: 26_900,
-    bestMs: 86_904,
-    deltaMs: -420,
-    deltaState: 'green',
-    sectorStates: ['green', 'live', 'none'],
-    sectorMs: [LAP2.splitsMs[0], null, null],
-    ghostProgress: 0.337,
-    score: 21_950,
-    multiplier: 3,
-    chain01: 0.7,
-  };
-  const lap2Ui: Partial<IUiSnapshot> = { map, lap: 2, ghost: 'best', ghostOwnerReady: true, assist: 'assisted' };
-  switch (state) {
-    case 'intro':
-      return { ui: { phase: 'intro', lap: 0, map }, hud: {} };
-    case 'grid':
-      return { ui: { phase: 'grid', lights: 0, map, hint: touch ? COPY.sound.hintTouch : COPY.sound.hintDesktop }, hud: {} };
+const board = (status: IBoardView['status']): IBoardView => ({
+  status,
+  scope: 'week',
+  rows:
+    status === 'off'
+      ? []
+      : [
+          boardRow(1, 'Driver 7731', 2_480, '1:43.905', 1),
+          boardRow(2, 'Night Owl', 2_215, '1:44.312', 1),
+          boardRow(3, 'Driver 0412', 1_990, '1:45.870', 2),
+          boardRow(4, 'Driver 4821', 1_515, '1:47.318', 4, status === 'ready'),
+          boardRow(5, 'Apex Hunter', 1_340, '1:48.054', 5),
+        ],
+  me: null,
+  account: status === 'ready' ? 'Driver 4821' : null,
+  local: LOCAL,
+  note: status === 'ready' ? 'Saved to the board' : null,
+});
+
+/** The patch for one state, over store.ts's HUD_START and uiStart(). */
+export const labState = (name: string, touch: boolean): ILabPatch => {
+  const device = touch ? 'touch' : 'desktop';
+  const racing = { phase: 'running', device, mode: '3d', intro01: 1 } as const;
+  const grid: Partial<IHudSnapshot> = { ahead: row(RIVALS[10], '+0.3') };
+  switch (name) {
+    case 'hero':
+      return { ui: { mode: '3d' } };
+    case 'start':
+      return { ui: { phase: 'grid', device, mode: '3d', intro01: 1 }, hud: grid };
     case 'lights':
-      return { ui: { phase: 'lights', lights: 3, map, hint: COPY.start.revHint }, hud: { gear: 1 } };
-    case 'running':
-      return { ui: { map, toasts: [chipToast(chipAhead(470) - 2, 1, true), chipToast(chipAhead(470) - 1, 2, true)] }, hud: climb };
-    case 'radio': {
-      const gold = chipAhead(565) - 1;
+      return { ui: { phase: 'lights', device, mode: '3d', intro01: 1, lights: 3 }, hud: { ...grid, gear: 1 } };
+    case 'hint':
       return {
-        ui: { map, toasts: [chipToast(gold - 1, 3, true)], radio: radioFor(gold, 1) },
-        hud: { ...climb, ...lapAt(track, 565, ALL_CHIPS), speedKmh: 236, gear: 7, lapMs: 16_000 },
+        ui: { ...racing, hint: touch ? G.hintTouch : G.hintDesktop },
+        hud: { ...RACING, speedKmh: 142, gear: 4, raceMs: 3_400, position: 12, ahead: row(RIVALS[10], '+0.6'), behind: null, points: 0, progress: 0.02 },
       };
-    }
-    case 'lap2':
-      return { ui: { ...lap2Ui, toasts: [chipToast(chipAhead(1131) - 2, 4, false), chipToast(chipAhead(1131) - 1, 5, true)] }, hud: hairpin };
-    case 'sector': {
-      // lap 4 with the set complete, just past the line of sector 2: the counter and every pip in gold
-      const s = track.sectors[1].from + 5;
+    case 'message':
+      return { ui: { ...racing, message: { id: 1, text: fill(G.overtake, { points: 175 }), kind: 'overtake', ms: 1_500 } }, hud: RACING };
+    case 'chapter':
       return {
-        ui: { map, lap: 4, ghost: 'best', ghostOwnerReady: true, sectorCard: sectorCardFor(track, 0, LAP_MAXIMA[0], 22_980, 'purple', 1) },
-        hud: {
-          ...lapAt(track, s, []),
-          speedKmh: 189,
-          gear: 5,
-          lapMs: 23_100,
-          bestMs: 82_404,
-          deltaMs: -70,
-          deltaState: 'green',
-          sectorStates: ['purple', 'live', 'none'],
-          sectorMs: [22_980, null, null],
-          ghostProgress: Math.round((s / track.length) * 1000 - 1) / 1000,
-          score: 9800,
-        },
+        ui: { ...racing, message: { id: 2, text: fill(G.overtake, { points: 150 }), kind: 'overtake', ms: 1_500 }, chapter: card(BEHIND, 7, true) },
+        hud: RACING,
       };
-    }
+    case 'boosting':
+      return { ui: racing, hud: { ...RACING, speedKmh: 336, gear: 8, boosting: true, aeroOpen: true, energy01: 0.44 } };
+    case 'overtake':
+      return { ui: racing, hud: { ...RACING, speedKmh: 318, gear: 8, overtakeReady: true, aeroOpen: true } };
+    case 'towing':
+      return { ui: racing, hud: { ...RACING, speedKmh: 305, gear: 8, towing: true, aeroOpen: true } };
+    case 'autodrive':
+      return { ui: { ...racing, autodrive: true }, hud: RACING };
+    case 'leading':
+      return {
+        ui: { ...racing, message: { id: 3, text: fill(G.lead, { points: 100 }), kind: 'overtake', ms: 1_500 } },
+        hud: { ...RACING, position: 1, ahead: null, behind: row(RIVALS[0], `${MINUS}0.4`), progress: 0.93, points: 2_310 },
+      };
     case 'paused':
-      return { ui: { ...lap2Ui, phase: 'paused', pauseReason: 'menu' }, hud: hairpin };
-    case 'notice':
-      return { ui: { map, phase: 'paused', pauseReason: 'menu', notice: 'slow' }, hud: climb };
+      return { ui: { ...racing, phase: 'paused', pauseReason: 'menu' }, hud: RACING };
+    case 'ready':
+      return { ui: { ...racing, phase: 'paused', pauseReason: null }, hud: RACING };
     case 'lost':
-      return { ui: { map, phase: 'paused', pauseReason: 'lost', notice: 'lost' }, hud: climb };
-    case 'finish': {
-      const { summary, hud } = finished(track, LAP2);
-      return { ui: { map, lap: 2, phase: 'finish', celebration: 'full', summary }, hud };
-    }
-    case 'summary': {
-      const { summary, hud } = finished(track, LAP2);
-      return { ui: { map, lap: 2, phase: 'summary', celebration: 'done', summary, ghostOwnerReady: true }, hud };
-    }
-    case 'fullset': {
-      const { summary, hud } = finished(track, LAP3);
-      return { ui: { map, lap: 3, phase: 'summary', celebration: 'done', summary, ghostOwnerReady: true, assist: 'assisted' }, hud };
-    }
-    case 'finale': {
-      const { summary, hud } = finished(track, LAP3);
-      return { ui: { map, lap: 3, phase: 'finale', celebration: 'done', summary, finale: LAB_FINALE }, hud };
-    }
-    case 'dossier':
-      return { ui: { map, phase: 'paused', pauseReason: 'dossier' }, hud: climb };
-    case 'reduced': {
-      // lap 2 in the last sector: gold in reach, the Pushing and Calm tags under the speed, a corner graded
-      const corner = [...track.corners].reverse().find((candidate) => candidate.markerS <= 2900) ?? track.corners[0];
-      const style: IToast = { id: 6, text: fill(COPY.toast.perfect, { corner: corner.name }), kind: 'style', fresh: false, ms: 1200 };
+      return { ui: { ...racing, phase: 'paused', pauseReason: 'lost', notice: 'lost' }, hud: RACING };
+    case 'slow':
+      return { ui: { ...racing, notice: 'slow' }, hud: RACING };
+    case 'finish':
       return {
-        ui: { ...lap2Ui, reducedMotion: true, calm: true, toasts: [style] },
-        hud: {
-          ...hairpin,
-          ...lapAt(track, 2900, LAP2.before, LAP2.skipped),
-          speedKmh: 128,
-          gear: 4,
-          lapMs: 74_800,
-          sectorStates: ['green', 'green', 'live'],
-          sectorMs: [LAP2.splitsMs[0], LAP2.splitsMs[1], null],
-          ghostProgress: 0.868,
-          pushing: true,
-          medalTarget: fill(COPY.hud.medalTarget, { medal: COPY.summary.medals.gold, time: wholeTime(medalThresholds(REFERENCE_MS)[2]) }),
-        },
+        ui: { ...racing, phase: 'finish', celebration: 'full', chapter: card(RIVALS[3], 4, false) },
+        hud: { ...RACING, speedKmh: 211, raceMs: 107_318, position: 4, ahead: row(RIVALS[2], '+0.5'), behind: row(RIVALS[3], `${MINUS}1.5`), progress: 1, points: 1_515 },
       };
-    }
-    case 'play':
-      return { ui: { map }, hud: lapAt(track, 0, ALL_CHIPS) };
+    case 'debrief':
+      return { ui: { ...racing, phase: 'summary', celebration: 'done', debrief: labDebrief(), board: board('off') } };
+    case 'board':
+      return { ui: { ...racing, phase: 'summary', celebration: 'done', debrief: labDebrief(), board: board('ready') } };
+    case 'signin':
+      return { ui: { ...racing, phase: 'summary', celebration: 'done', debrief: labDebrief(), board: board('signed-out') } };
+    default:
+      return { ui: racing, hud: RACING };
   }
 };

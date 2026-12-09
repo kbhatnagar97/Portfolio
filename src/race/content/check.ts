@@ -1,47 +1,100 @@
-// The content checks of gdd 9.2, run by the Vite config in buildStart: any message fails the build. Spacing is measured
-// on the real simulation, never on a model. Node safe: JSON, the DOM free track and sim modules, and render.ts.
-import type { IChip, ITrack } from '../contracts';
+// The content rules of gdd v3 section 0, run by the Vite config in buildStart: any message fails the build. Node safe:
+// JSON, the chapters and render.ts only.
 import blocklist from '../../../scripts/seo/race-blocklist.json';
-import { ASSIST_FACTORS } from '../sim/driver';
-import { driveLap } from '../sim/lap';
-import { createLine, type ILine } from '../sim/line';
-import { createTrack } from '../track';
-import boards from './boards.json';
-import chipsJson from './chips.json';
+import buskers from '../../content/cases/buskers.json';
+import drawingTransmittal from '../../content/cases/drawing-transmittal.json';
+import flippTripp from '../../content/cases/flipp-tripp.json';
+import postAura from '../../content/cases/post-aura.json';
+import therapyPractice from '../../content/cases/therapy-practice.json';
+import projects from '../../content/projects.json';
+import type { IChapter } from '../contracts';
+import chips from './chips.json';
 import copy from './copy.json';
-import { renderDossier, renderFooter, renderIntro, renderTemplates } from './render';
-import { checkSources } from './sources';
-import trails from './trails.json';
+import { renderDebrief, renderDossier, renderFooter, renderIntro, renderTemplates } from './render';
+import { CHAPTERS, PLAYER, RIVALS } from './rivals';
+import { checkSources, numbersIn } from './sources';
 
-const chips = chipsJson as readonly IChip[];
-const COUNTS = { chips: 50, gold: 10, line: 36, slalom: 8, fork: 6, trails: 4, tools: 8 } as const;
-const CRUISE_GAP_S = 1.2;
-const SLALOM_GAP_S = 0.95;
-const GOLD_MARGIN_S = 1;
-const PRO_PACE = 1.03; // the quickest a visitor is likely to drive (gdd 9.2)
-const RADIO_WORDS = 18;
-const GOLD_WORDS = 12;
+const RIVAL_COUNT = 11;
+const ITEMS = { min: 1, max: 12 };
+const SHORT_CHARS = 14;
+const LINE_WORDS = 18;
+// one line on the HUD: the message slot, the hint, a next goal, the start card's controls
+const LIMITS: readonly (readonly [path: string, words: number])[] = [
+  ['intro.title', 6],
+  ['intro.lede', 24],
+  ['start.desktop', 14],
+  ['start.touch', 14],
+  ['game.overtake', 4],
+  ['game.lead', 4],
+  ['game.retake', 4],
+  ['game.lost', 4],
+  ['game.contact', 4],
+  ['game.spin', 4],
+  ['game.wall', 4],
+  ['game.purple', 4],
+  ['game.boost', 4],
+  ['game.overtakeReady', 4],
+  ['game.tow', 4],
+  ['game.perfectLaunch', 4],
+  ['game.hintDesktop', 10],
+  ['game.hintTouch', 10],
+  ['game.hintKeys', 10],
+  ['game.goals.pass', 10],
+  ['game.goals.win', 10],
+];
 const DASHES = /[–—]|\s-\s/;
 const EMOJI = /\p{Extended_Pictographic}/u;
 const BANNED = [
   ...blocklist.caseSensitive.map((pattern) => new RegExp(pattern)),
   ...blocklist.caseInsensitive.map((pattern) => new RegExp(pattern, 'i')),
 ];
+// ids the site build writes on these pages (vite.config.ts and src/site/sections); a link to another id lands at the top
+const ANCHORS: Readonly<Record<string, readonly string[]>> = {
+  '/': ['top', 'work', 'journey', 'skills', 'process', 'case-studies', 'automations', 'contact'],
+  '/about/': ['profile', 'builds', 'how', 'skills', 'experience', 'education', 'leadership', 'awards', 'before-software'],
+};
 
-const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
+// the same rule as slugOf in site/data.ts, which Node cannot import
+const slugOf = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
-/** gdd 9.5: how long a gold chip's radio card stays up. */
-export const cardSeconds = (radio: string) => Math.min(5, Math.max(3, words(radio) / 3 + 1));
+const PAGES: ReadonlySet<string> = new Set([
+  '/',
+  '/about/',
+  '/privacy/',
+  '/case-studies/',
+  ...projects.map((project) => `/projects/${slugOf(project.name)}/`),
+  ...[buskers, drawingTransmittal, flippTripp, postAura, therapyPractice].filter((study) => !study.draft).map((study) => `/case-studies/${study.slug}/`),
+]);
+
+const words = (text: string) => text.split(/\s+/).filter((word) => word && word !== '·').length;
 
 /** Every string inside a JSON value. */
 const strings = (value: unknown): string[] =>
-  typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : typeof value === 'object' && value ? Object.values(value).flatMap(strings) : [];
+  typeof value === 'string'
+    ? [value]
+    : Array.isArray(value)
+      ? value.flatMap(strings)
+      : typeof value === 'object' && value
+        ? Object.values(value).flatMap(strings)
+        : [];
 
-const visibleText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&');
+const at = (root: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined), root);
+
+const visibleText = (html: string) =>
+  html
+    .replace(/<template[^>]*>|<\/template>/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"');
 
 const textProblems = (where: string, text: string) => {
   const problems: string[] = [];
-  if (DASHES.test(text)) problems.push(`${where}: a dash or a hyphen used as a separator in "${text}"`);
+  if (DASHES.test(text)) problems.push(`${where}: a dash used as punctuation in "${text}"`);
   if (EMOJI.test(text)) problems.push(`${where}: an emoji in "${text}"`);
   for (const pattern of BANNED) if (pattern.test(text)) problems.push(`${where}: the banned name ${pattern} in "${text}"`);
   for (const match of text.matchAll(/hashed\s*-?\s*in(?:\s+by\s+deloitte)?/gi))
@@ -50,112 +103,77 @@ const textProblems = (where: string, text: string) => {
   return problems;
 };
 
-const atTime = (atMetre: Float64Array | Float32Array, s: number) => {
-  const i = Math.min(atMetre.length - 2, Math.floor(s));
-  return atMetre[i] + (atMetre[i + 1] - atMetre[i]) * (s - i);
+const hrefProblem = (where: string, href: string): string | null => {
+  if (!href.startsWith('/') || href.startsWith('//')) return `${where}: "${href}" is not a site path`;
+  const [path, hash] = href.split('#');
+  if (!PAGES.has(path)) return `${where}: "${href}" leads to no page the site builds`;
+  const ids = ANCHORS[path];
+  if (hash !== undefined && ids && !ids.includes(hash)) return `${where}: "${href}" names an id that ${path} does not have`;
+  return null;
 };
 
-/** gdd 9.2 spacing on the real simulation: report lines for ?tune, and the rules that fail. */
-export const spacingReport = (track: ITrack, line: ILine) => {
-  const cruise = driveLap(track, line, ASSIST_FACTORS.cruise?.[1] ?? 1, 1).atMetre;
-  const pro = driveLap(track, line, PRO_PACE, 1).atMetre;
-  const rows: string[] = [];
-  const problems: string[] = [];
-  // a fork pair is one stop: both chips share an s
-  const stops = chips.filter((chip, i) => chip.fork === null || chips.findIndex((other) => other.fork === chip.fork) === i);
-  let closest = Infinity;
-  for (let k = 1; k < stops.length; k++) {
-    // two tunnel chips in a row follow the slalom rule below (gdd 25, item 1)
-    if (stops[k].placement === 'slalom' && stops[k - 1].placement === 'slalom') continue;
-    const gap = atTime(cruise, stops[k].s) - atTime(cruise, stops[k - 1].s);
-    closest = Math.min(closest, gap);
-    if (gap < CRUISE_GAP_S) problems.push(`${stops[k - 1].id} to ${stops[k].id}: ${gap.toFixed(2)} s at Cruise Push pace, under ${CRUISE_GAP_S} s`);
+/** A chapter's own numbers must be in its chips, or be a count of its items or of one of their tags. */
+const numberProblems = (chapter: IChapter) => {
+  const held = new Set<number>([chapter.items.length]);
+  const tags = new Map<string, number>();
+  for (const { title, tag, line } of chapter.items) {
+    for (const { value } of numbersIn(`${title} ${tag} ${line}`)) held.add(value);
+    tags.set(tag, (tags.get(tag) ?? 0) + 1);
   }
-  rows.push(`closest chips at Cruise Push pace: ${closest.toFixed(2)} s (at least ${CRUISE_GAP_S})`);
-  const slalom = chips.filter((chip) => chip.placement === 'slalom');
-  let slalomClosest = Infinity;
-  for (let k = 1; k < slalom.length; k++) {
-    const gap = atTime(pro, slalom[k].s) - atTime(pro, slalom[k - 1].s);
-    slalomClosest = Math.min(slalomClosest, gap);
-    if (gap < SLALOM_GAP_S) problems.push(`${slalom[k - 1].id} to ${slalom[k].id}: ${gap.toFixed(2)} s at Pro pace, under ${SLALOM_GAP_S} s`);
-  }
-  rows.push(`closest slalom chips at Pro pace: ${slalomClosest.toFixed(2)} s (at least ${SLALOM_GAP_S})`);
-  const golds = chips.filter((chip) => chip.gold);
-  let goldSlack = Infinity;
-  for (let k = 1; k < golds.length; k++) {
-    const gap = atTime(pro, golds[k].s) - atTime(pro, golds[k - 1].s);
-    const needed = cardSeconds(golds[k - 1].radio) + GOLD_MARGIN_S;
-    goldSlack = Math.min(goldSlack, gap - needed);
-    if (gap < needed) problems.push(`${golds[k - 1].id} to ${golds[k].id}: ${gap.toFixed(2)} s at Pro pace, under its card time plus 1 s (${needed.toFixed(2)} s)`);
-  }
-  rows.push(`gold chips at Pro pace: the tightest pair has ${goldSlack.toFixed(2)} s to spare after card time plus 1 s`);
-  return { rows, problems };
+  for (const count of tags.values()) held.add(count);
+  return numbersIn(`${chapter.title} ${chapter.years} ${chapter.line}`)
+    .filter(({ value }) => !held.has(value))
+    .map(({ written }) => `chapter ${chapter.id}: the number "${written}" is in none of its chips`);
 };
 
-const countProblems = () => {
+const chapterProblems = () => {
   const problems: string[] = [];
-  const count = (test: (chip: IChip) => boolean) => chips.filter(test).length;
-  const expect = (what: string, got: number, want: number) => got !== want && problems.push(`${what}: ${got}, expected ${want}`);
-  expect('chips', chips.length, COUNTS.chips);
-  expect('unique chip ids', new Set(chips.map((chip) => chip.id)).size, COUNTS.chips);
-  expect('gold chips', count((chip) => chip.gold), COUNTS.gold);
-  expect('line chips', count((chip) => chip.placement === 'line'), COUNTS.line);
-  expect('slalom chips', count((chip) => chip.placement === 'slalom'), COUNTS.slalom);
-  expect('fork chips', count((chip) => chip.placement === 'fork'), COUNTS.fork);
-  const forks = new Map<string, number>();
-  for (const chip of chips) if (chip.fork) forks.set(chip.fork, (forks.get(chip.fork) ?? 0) + 1);
-  for (const [fork, n] of forks) expect(`chips in fork ${fork}`, n, 2);
-  expect('fork pairs', forks.size, COUNTS.fork / 2);
-  expect('trails', trails.length, COUNTS.trails);
+  if (RIVALS.length !== RIVAL_COUNT) problems.push(`rivals: ${RIVALS.length}, expected ${RIVAL_COUNT}`);
+  if (new Set(RIVALS.map((rival) => rival.number)).size !== RIVALS.length) problems.push('rivals: two cars share a number');
+  if (new Set(RIVALS.map((rival) => rival.livery.base)).size !== RIVALS.length) problems.push('rivals: two liveries share a base colour');
+  if (new Set(CHAPTERS.map((chapter) => chapter.anchor)).size !== CHAPTERS.length) problems.push('chapters: two share an anchor');
+  const placed = new Map<string, string>();
+  for (const chapter of CHAPTERS) {
+    const where = `chapter ${chapter.id}`;
+    if (chapter.items.length < ITEMS.min || chapter.items.length > ITEMS.max)
+      problems.push(`${where}: ${chapter.items.length} items, expected ${ITEMS.min} to ${ITEMS.max}`);
+    if (chapter.short.length > SHORT_CHARS) problems.push(`${where}: the short name "${chapter.short}" is over ${SHORT_CHARS} characters`);
+    if (words(chapter.line) > LINE_WORDS) problems.push(`${where}: the line has ${words(chapter.line)} words, more than ${LINE_WORDS}`);
+    for (const text of [chapter.title, chapter.short, chapter.years, chapter.line]) problems.push(...textProblems(where, text));
+    problems.push(...numberProblems(chapter));
+    for (const item of chapter.items) {
+      const owner = placed.get(item.id);
+      if (owner) problems.push(`chip ${item.id}: in both ${owner} and ${chapter.id}`);
+      placed.set(item.id, chapter.id);
+      if (words(item.line) > LINE_WORDS) problems.push(`chip ${item.id}: the line has ${words(item.line)} words, more than ${LINE_WORDS}`);
+      const bad = hrefProblem(`chip ${item.id}`, item.href);
+      if (bad) problems.push(bad);
+    }
+  }
+  for (const chip of chips) if (chip.id !== 'profile' && !placed.has(chip.id)) problems.push(`chip ${chip.id}: in no chapter`);
+  const bad = hrefProblem('the profile', PLAYER.href);
+  if (bad) problems.push(bad);
   return problems;
 };
 
-const placementProblems = (track: ITrack) => {
-  const problems: string[] = [];
-  for (const chip of chips) {
-    const sector = track.sectors[chip.sector];
-    if (chip.s < sector.from || chip.s >= sector.to) problems.push(`${chip.id}: s ${chip.s} lies outside ${sector.name} (${sector.from} to ${sector.to})`);
-    if (chip.gold && chip.placement !== 'line') problems.push(`${chip.id}: a gold chip must sit on the line`);
-    const limit = chip.gold ? GOLD_WORDS : RADIO_WORDS;
-    if (words(chip.radio) > limit) problems.push(`${chip.id}: the radio line has ${words(chip.radio)} words, more than ${limit}`);
-  }
-  for (const trail of trails) {
-    const end = chips.find((chip) => chip.id === trail.endsAt);
-    if (!end || end.kind !== 'skill') problems.push(`trail ${trail.id}: ends at ${trail.endsAt}, which is not a skill chip`);
-    if (trail.tools.length !== COUNTS.tools) problems.push(`trail ${trail.id}: ${trail.tools.length} tools, expected ${COUNTS.tools}`);
-  }
-  for (const board of boards) {
-    if (board.lines.length !== 2) problems.push(`board ${board.id}: ${board.lines.length} lines, expected 2`);
-    if (board.fork && !chips.some((chip) => chip.fork === board.fork)) problems.push(`board ${board.id}: no fork named ${board.fork}`);
-  }
-  return problems;
-};
+const copyProblems = () => [
+  ...strings(copy).flatMap((text) => textProblems('copy.json', text)),
+  ...strings(chips).flatMap((text) => textProblems('chips.json', text)),
+  ...LIMITS.flatMap(([path, limit]) => {
+    const text = at(copy, path);
+    if (typeof text !== 'string') return [`copy.json: no string at ${path}`];
+    return words(text) > limit ? [`copy.json ${path}: ${words(text)} words, more than ${limit}`] : [];
+  }),
+];
 
 const renderProblems = () => {
-  const problems: string[] = [];
   try {
-    const dossier = renderDossier();
-    const rows = [...dossier.matchAll(/data-chip="([^"]+)"/g)].map((match) => match[1]);
-    if (rows.length !== chips.length || new Set(rows).size !== chips.length) problems.push(`dossier: ${rows.length} chip rows, expected one per chip (${chips.length})`);
-    const pages = { intro: renderIntro(), dossier, footer: renderFooter(), templates: renderTemplates() };
-    for (const [name, html] of Object.entries(pages)) problems.push(...textProblems(`render ${name}`, visibleText(html)));
+    const pages = { intro: renderIntro(), debrief: renderDebrief(), dossier: renderDossier(), footer: renderFooter(), templates: renderTemplates() };
+    return Object.entries(pages).flatMap(([name, html]) => textProblems(`render ${name}`, visibleText(html)));
   } catch (error) {
-    problems.push(`render: ${error instanceof Error ? error.message : String(error)}`);
+    return [`render: ${error instanceof Error ? error.message : String(error)}`];
   }
-  return problems;
 };
 
-/** Every rule of gdd 9.2; empty when all hold. */
-export const checkContent = (): string[] => {
-  const track = createTrack();
-  const line = createLine(track);
-  const content = { chips: chipsJson, trails, boards, copy };
-  return [
-    ...countProblems(),
-    ...placementProblems(track),
-    ...Object.entries(content).flatMap(([file, value]) => strings(value).flatMap((text) => textProblems(`${file}.json`, text))),
-    ...spacingReport(track, line).problems,
-    ...checkSources(),
-    ...renderProblems(),
-  ];
-};
+/** Every rule; empty when all hold. */
+export const checkContent = (): string[] => [...chapterProblems(), ...copyProblems(), ...checkSources(), ...renderProblems()];

@@ -70,7 +70,7 @@ const DIGITS = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 const WORDS = new RegExp(`(?<![\\w.])(?:${NUMBER_WORDS.join('|')})(?!\\w|\\.\\w)`, 'gi');
 
 /** Every number in a text: digits in any format ("1,000", "5+", "40%", "$12", "3D") and counts written as words. */
-const numbersIn = (text: string): INumber[] => [
+export const numbersIn = (text: string): INumber[] => [
   ...(text.match(DIGITS) ?? []).map((written) => ({ written, value: Number(written.replaceAll(',', '')) })),
   ...(text.match(WORDS) ?? []).map((written) => ({ written, value: NUMBER_WORDS.indexOf(written.toLowerCase()) })),
 ];

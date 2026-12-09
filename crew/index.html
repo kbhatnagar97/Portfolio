@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--analytics-->
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="canonical" href="https://kshitijbhatnagar.com/crew/" />
+    <meta name="theme-color" content="#0a1230" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500;600&display=swap" />
+    <script>
+      // decided before first paint, so the page never shows finished and then blanks; a crew that never arrives gives
+      // the finished page back. Reduced motion, forced colours, automation, crawlers, Save-Data and short landscape
+      // phones get the finished page; ?crew=1 forces the build and ?crew=0 turns it off.
+      (function (d) {
+        var q = new URLSearchParams(location.search).get('crew');
+        var m = function (s) {
+          return matchMedia(s).matches;
+        };
+        var c = navigator.connection;
+        var off =
+          q === '0' ||
+          m('(prefers-reduced-motion: reduce)') ||
+          m('(forced-colors: active)') ||
+          navigator.webdriver ||
+          /bot|crawl|spider|slurp|lighthouse|headless|inspectiontool/i.test(navigator.userAgent) ||
+          (c && c.saveData) ||
+          (m('(pointer: coarse)') && innerHeight < 500);
+        if (q === '1' || !off) {
+          d.classList.add('crew-build');
+          setTimeout(function () {
+            if (!d.classList.contains('crew-live')) d.classList.remove('crew-build');
+          }, 4000);
+        }
+      })(document.documentElement);
+    </script>
+
+    <title>{{CREW_TITLE}}</title>
+    <meta name="description" content="{{CREW_DESCRIPTION}}" />
+    <meta name="author" content="Kshitij Bhatnagar" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kshitij Bhatnagar" />
+    <meta property="og:url" content="https://kshitijbhatnagar.com/crew/" />
+    <meta property="og:title" content="{{CREW_TITLE}}" />
+    <meta property="og:description" content="{{CREW_DESCRIPTION}}" />
+    <meta property="og:image" content="{{CREW_IMAGE}}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="{{CREW_IMAGE_ALT}}" />
+    <meta property="og:locale" content="en_IN" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{CREW_TITLE}}" />
+    <meta name="twitter:description" content="{{CREW_DESCRIPTION}}" />
+    <meta name="twitter:image" content="{{CREW_IMAGE}}" />
+    <meta name="twitter:image:alt" content="{{CREW_IMAGE_ALT}}" />
+
+    <!--crew-jsonld-->
+  </head>
+  <body class="crew">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="bar" role="group" aria-label="Page build" data-bar hidden>
+      <span class="bar__lamps" aria-hidden="true" data-lamps><i></i><i></i><i></i><i></i><i></i></span>
+      <p class="bar__status" data-bar-text>The crew is arriving</p>
+      <button class="bar__button bar__button--quiet" type="button" data-act="pause" aria-pressed="false">Pause</button>
+      <button class="bar__button" type="button" data-act="skip" aria-keyshortcuts="Escape">Skip<span class="bar__more"> to the finished page</span></button>
+      <button class="bar__button" type="button" data-act="replay" hidden>Replay</button>
+    </div>
+    <!--crew-body-->
+    <p class="sr-only" aria-live="polite" data-announce></p>
+    <script type="module" src="/src/crew/main.ts"></script>
+  </body>
+</html>

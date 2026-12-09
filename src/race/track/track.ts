@@ -1,8 +1,7 @@
-// ITrack: the circuit as per metre tables plus the queries every module shares. sample, toWorld and project never
-// allocate; they run every fixed step.
-import type { ICorner, ISector, ITrack, ITrackSample, ITrackSection, TCreateTrack } from '../contracts';
+// sample, toWorld and project never allocate: they run every fixed step.
+import type { ICorner, ISector, IStraight, ITrack, ITrackSample, ITrackSection, TCreateTrack } from '../contracts';
 import { buildCorners } from './corners';
-import { SECTIONS, SECTORS } from './data';
+import { GRID, SECTIONS, SECTORS, STRAIGHTS } from './data';
 import { buildTables, LAP_LENGTH } from './tables';
 
 const PROJECT_WINDOW_M = 25;
@@ -22,6 +21,7 @@ export const createTrack: TCreateTrack = () => {
     { index: 2, name: SECTORS[2].name, from: SECTORS[2].from, to: length },
   ];
   const sections: readonly ITrackSection[] = SECTIONS.map(({ id, from, to }) => ({ id, from, to }));
+  const straights: readonly IStraight[] = STRAIGHTS.map(({ id, name, from, to, overtake }) => ({ id, name, from, to, overtake }));
 
   const wrap = (s: number) => {
     const w = ((s % length) + length) % length;
@@ -31,9 +31,10 @@ export const createTrack: TCreateTrack = () => {
     const d = wrap(to - from);
     return d > length / 2 ? d - length : d;
   };
+  const grid = Array.from({ length: GRID.slots }, (_, i) => wrap(GRID.poleS - i * GRID.spacing));
+  const gridD = Array.from({ length: GRID.slots }, (_, i) => (i % 2 === 0 ? GRID.columnD : -GRID.columnD));
 
-  // the cell under s: index, next index and fraction, kept in typed arrays because a closure variable holding a
-  // double is boxed by V8 on every write, which would allocate in the hot path
+  // typed arrays, because V8 boxes a double held in a closure variable on every write
   const cell = new Int32Array(2);
   const frac = new Float64Array(1);
   const locate = (s: number) => {
@@ -53,8 +54,7 @@ export const createTrack: TCreateTrack = () => {
     return a + d * frac[0];
   };
 
-  // written out longhand: in a function this size V8 stops inlining helpers, and every double passed to or returned
-  // from a call that is not inlined is boxed on the heap
+  // longhand: V8 stops inlining helpers in a function this size, and boxes every double crossing a call it did not inline
   const sample = (s: number, out: ITrackSample) => {
     const w = wrap(s);
     const i = Math.min(Math.floor(w), last);
@@ -157,5 +157,5 @@ export const createTrack: TCreateTrack = () => {
     return best;
   };
 
-  return { length, tables, sectors, corners, sections, wrap, delta, sample, toWorld, project, cornerAt, nextCorner };
+  return { length, tables, sectors, corners, sections, straights, grid, gridD, wrap, delta, sample, toWorld, project, cornerAt, nextCorner };
 };

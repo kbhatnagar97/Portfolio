@@ -1,15 +1,19 @@
+// The desert night over the city: a dome in the far band, deep blue black overhead, the city's glow on the horizon,
+// the mountain ring as a dark silhouette band and a few stars. A capture of the same night with floodlight heads,
+// lit towers and neon around it is filtered once at load into the environment the cars and glass reflect.
 import {
+  BackSide,
   BoxGeometry,
   BufferAttribute,
   CircleGeometry,
   Color,
   CubeCamera,
-  Group,
   HalfFloatType,
   Mesh,
-  MeshBasicMaterial,
   PMREMGenerator,
+  RawShaderMaterial,
   Scene,
+  ShaderMaterial,
   SphereGeometry,
   Vector3,
   WebGLCoordinateSystem,
@@ -17,213 +21,240 @@ import {
   type BufferGeometry,
   type Object3D,
   type PerspectiveCamera,
-  type ShaderMaterial,
+  type Texture,
   type WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { IBuildJob, IGpuResident, ILoadQuality } from '../contracts';
+import type { IFarBand } from './far';
 import { createRandom } from './random';
-import { GROUND_FILL, SKY_FILL, SUN_COLOR, SUN_DIRECTION, SUN_INTENSITY } from './sun';
 
-// GDD 15.1: Preetham sky tuned for 18:30 haze.
-const TURBIDITY = 6;
-const RAYLEIGH = 1.6;
-const MIE_COEFFICIENT = 0.004;
-const MIE_G = 0.85;
-const SKY_SCALE = 3000; // the cube camera's far plane must reach the corners of this box
+const DOME_RADIUS = 8000; // inside the band's 9 km far plane
+const IN_VIEW = 0.95; // without a band the dome shrinks to this share of the camera's far plane
 const CAPTURE_FAR = 10000;
-const CAPTURE_FILL = 0.6; // sky light on the capture scene's facades, which have no image based light of their own
-// Tunnel reflections: 12 lamps on a ring round the car's lateral axis, warm and cool in turn, so turning the map
-// by two lamp steps gives the same picture and the slide can wrap without a jump.
-const LAMPS = 12;
-const LAMP_STEP = (Math.PI * 2) / LAMPS;
-const LAMP_SPACING = 6; // GDD 14.4: one reflection per light pool on the road
-const ENV_FLOOR = 0.08; // reflections at the swap, half way through each portal
-// Sky light on surfaces in the open. The capture's hazy sky is as bright as the sun on a horizontal, which lit every
-// face alike; held at half, the sun's side of a building and the shade under a ledge read apart.
-const OPEN_ENV = 0.5;
+const ENVIRONMENT = 1; // the capture is already a night: its own levels are the reflections' levels
+const SKY_ORDER = -9; // after the rest of the band, so only open sky is shaded
+const BLUR_SPLIT = 2; // the filter's blur steps before this run in one job, the rest in the next
+
+// three's own pole axes for the filter's blur, in its order (PMREMGenerator 0.179 keeps them private)
+const PHI = (1 + Math.sqrt(5)) / 2;
+const POLE_AXES = [
+  new Vector3(-PHI, 1 / PHI, 0), new Vector3(PHI, 1 / PHI, 0), new Vector3(-1 / PHI, 0, PHI), new Vector3(1 / PHI, 0, PHI),
+  new Vector3(0, PHI, -1 / PHI), new Vector3(0, PHI, 1 / PHI), new Vector3(-1, 1, -1), new Vector3(1, 1, -1),
+  new Vector3(-1, 1, 1), new Vector3(1, 1, 1),
+];
+
+// linear radiance; the glow is the city's light scattered in the desert air
+const ZENITH = new Color(0.0014, 0.002, 0.0058);
+const HIGH = new Color(0.0032, 0.0042, 0.0115);
+const GLOW_WARM = new Color(0.05, 0.03, 0.03);
+const GLOW_COOL = new Color(0.022, 0.017, 0.036);
+const MOUNTAIN = new Color(0.0055, 0.0052, 0.0072);
+
+/** The haze colour: far ground and towers fade toward the dark ranges, so the glow above them stays the bright part. */
+export const HORIZON = MOUNTAIN.clone().multiplyScalar(1.6).add(GLOW_WARM.clone().lerp(GLOW_COOL, 0.5).multiplyScalar(0.15));
+
+const vec3 = (c: Color) => `vec3( ${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)} )`;
+
+// shared by the dome and its capture: radiance for a view direction, mountains and stars included
+const SKY_GLSL = /* glsl */ `
+float skyHash( vec3 p ) {
+  p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
+  p += dot( p, p.yxz + 33.33 );
+  return fract( ( p.x + p.y ) * p.z );
+}
+// pow is undefined for a negative base, so squares are written out
+float skyBump( float x ) {
+  return exp( -x * x );
+}
+// the ring of ranges round the valley, in radians of elevation by bearing: high to the west, a near ridge east
+float skyRidge( float bearing ) {
+  float r = 0.032;
+  r += 0.016 * skyBump( ( bearing - 4.55 ) / 0.55 );
+  r += 0.02 * skyBump( ( bearing - 1.35 ) / 0.22 );
+  r += 0.008 * skyBump( ( bearing - 3.1 ) / 0.4 );
+  r += 0.006 * sin( bearing * 7.0 + 1.3 ) + 0.004 * sin( bearing * 17.0 + 0.4 ) + 0.0025 * sin( bearing * 41.0 + 2.1 );
+  r += 0.0012 * sin( bearing * 97.0 );
+  return r;
+}
+vec3 skyRadiance( vec3 dir ) {
+  float e = asin( clamp( dir.y, -1.0, 1.0 ) );
+  float bearing = atan( dir.x, -dir.z ) + 3.14159265;
+  float warmth = 0.55 + 0.45 * sin( bearing + 2.2 );
+  vec3 glow = mix( ${vec3(GLOW_COOL)}, ${vec3(GLOW_WARM)}, warmth );
+  float lift = max( e, 0.0 );
+  vec3 sky = mix( ${vec3(HIGH)}, ${vec3(ZENITH)}, smoothstep( 0.15, 1.2, lift ) );
+  sky += glow * ( exp( -lift / 0.07 ) + 0.28 * exp( -lift / 0.32 ) );
+  // stars, few and faint over a lit city
+  vec3 p = dir * 180.0;
+  vec3 cell = floor( p );
+  if ( skyHash( cell ) > 0.996 ) {
+    vec3 star = cell + 0.5 + 0.3 * ( vec3( skyHash( cell + 7.1 ), skyHash( cell + 3.7 ), skyHash( cell + 1.3 ) ) - 0.5 );
+    float d = length( p - star * ( length( p ) / length( star ) ) );
+    float width = max( fwidth( p.x ) + fwidth( p.y ) + fwidth( p.z ), 0.02 ) * 0.6;
+    sky += vec3( 0.9, 0.92, 1.0 ) * ( 0.08 + 0.3 * skyHash( cell + 9.0 ) ) * ( 1.0 - smoothstep( 0.0, width, d ) ) * smoothstep( 0.12, 0.4, lift );
+  }
+  float ridge = skyRidge( bearing );
+  float edge = max( fwidth( e ), 1e-4 );
+  float land = 1.0 - smoothstep( ridge - edge, ridge + edge, e );
+  return mix( sky, ${vec3(MOUNTAIN)} + glow * 0.12, land );
+}
+`;
+
+const VERTEX = /* glsl */ `
+#include <common>
+varying vec3 vSkyDir;
+void main() {
+  vSkyDir = normalize( position );
+  #include <begin_vertex>
+  #include <project_vertex>
+}
+`;
+
+const FRAGMENT = /* glsl */ `
+varying vec3 vSkyDir;
+${SKY_GLSL}
+void main() {
+  gl_FragColor = vec4( skyRadiance( normalize( vSkyDir ) ), 1.0 );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+// Raw GLSL for the capture's city, as the built in unlit material costs milliseconds of shader assembly on the main thread.
+const CAPTURE_VERTEX = /* glsl */ `
+precision highp float;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+attribute vec3 position;
+attribute vec3 color;
+varying vec3 vColour;
+void main() {
+  vColour = color;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+}
+`;
+
+const CAPTURE_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vColour;
+void main() {
+  gl_FragColor = vec4( vColour, 1.0 );
+}
+`;
+
+const createSkyMaterial = () =>
+  new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, side: BackSide, depthWrite: false, fog: false });
+
+/** Bakes a colour into every vertex, so the capture scene draws unlit with one program. */
+const painted = (geometry: BufferGeometry, colour: Color) => {
+  const count = geometry.getAttribute('position').count;
+  const colours = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) colour.toArray(colours, i * 3);
+  return geometry.setAttribute('color', new BufferAttribute(colours, 3));
+};
+
+/** A block at a bearing from the origin, its broad face turned to the origin, standing on base. */
+const standing = (bearing: number, radius: number, width: number, height: number, depth: number, base: number) =>
+  new BoxGeometry(1, 1, 1)
+    .translate(0, 0.5, 0)
+    .scale(width, height, depth)
+    .rotateY(-bearing)
+    .translate(Math.sin(bearing) * radius, base, -Math.cos(bearing) * radius);
+
+// What a car on the track sees round it at night: the dark road, the heads of the masts, neon and screens at street
+// level, lit towers further out. Colours are linear radiance, many above 1 for the highlights.
+const createCaptureGeometry = () => {
+  const random = createRandom(97);
+  const parts: BufferGeometry[] = [];
+  parts.push(painted(new CircleGeometry(14, 32).rotateX(-Math.PI / 2).translate(0, -0.55, 0), new Color(0.05, 0.05, 0.056)));
+  parts.push(painted(new CircleGeometry(4000, 48).rotateX(-Math.PI / 2).translate(0, -0.6, 0), new Color(0.006, 0.0055, 0.005)));
+  for (let i = 0; i < 14; i++) {
+    const bearing = (i / 14) * Math.PI * 2 + random() * 0.2;
+    parts.push(painted(standing(bearing, 22 + random() * 26, 2.4, 0.7, 0.5, 14 + random() * 3), new Color(14, 14.5, 16)));
+  }
+  const neon = [new Color(2.4, 0.25, 1.6), new Color(0.2, 1.8, 2.4), new Color(2.6, 1.6, 0.35), new Color(0.6, 0.4, 2.6)];
+  for (let i = 0; i < 16; i++) {
+    const bearing = random() * Math.PI * 2;
+    parts.push(painted(standing(bearing, 70 + random() * 90, 10 + random() * 16, 2 + random() * 6, 0.5, 4 + random() * 14), neon[i % neon.length]));
+  }
+  const windows = [new Color(0.16, 0.11, 0.065), new Color(0.12, 0.1, 0.085), new Color(0.2, 0.13, 0.07)];
+  const crowns = [new Color(1.2, 1.15, 1.1), new Color(0.3, 1.1, 1.3), new Color(1.3, 0.35, 1.0), new Color(1.4, 0.95, 0.4)];
+  for (let i = 0; i < 34; i++) {
+    const bearing = (i / 34) * Math.PI * 2 + random() * 0.15;
+    const radius = 220 + random() * 520;
+    const height = 50 + random() * 170;
+    const width = 40 + random() * 60;
+    parts.push(painted(standing(bearing, radius, width, height, 30, -1), windows[i % windows.length]));
+    if (random() < 0.4) parts.push(painted(standing(bearing, radius - 1, width + 2, 5, 32, height - 6), crowns[i % crowns.length]));
+  }
+  const geometry = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  return geometry;
+};
+
+/** PMREMGenerator steps that three 0.179 keeps private, run here one job at a time. */
+interface IFilterInternals {
+  _setSize(cubeSize: number): void;
+  _allocateTargets(): WebGLRenderTarget;
+  _textureToCubeUV(texture: Texture, target: WebGLRenderTarget): void;
+  _blur(target: WebGLRenderTarget, lodIn: number, lodOut: number, sigma: number, poleAxis: Vector3): void;
+  readonly _blurMaterial: ShaderMaterial;
+  readonly _lodPlanes: readonly BufferGeometry[];
+  readonly _sigmas: readonly number[];
+}
 
 export interface ISky extends IGpuResident {
-  readonly horizon: Color; // linear radiance just above the horizon, averaged round the compass: the fog colour
-  jobs(): IBuildJob[];
-  /** Crossfades city and tunnel reflections through a dark midpoint and slides the tunnel lamps past the car. */
-  setTunnel(tunnel01: number, heading: number, s: number): void;
+  readonly dome: Mesh; // added to the scene; in the far band when there is one
+  readonly horizon: Color; // the haze colour, linear
+  // allocation and compiles first; the capture later, when the GPU has worked through them and its first draw is cheap
+  jobs(): { readonly prepare: IBuildJob[]; readonly capture: IBuildJob[] };
+  follow(camera: PerspectiveCamera): void;
 }
 
 export interface ISkyDeps {
   readonly renderer: WebGLRenderer;
   readonly load: ILoadQuality;
   readonly scene: Scene;
-}
-
-// Sky.js constants, so the fog colour matches the background exactly.
-const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
-const MIE_CONST = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
-const CUTOFF_ANGLE = 1.6110731556870734;
-
-/** CPU copy of the Sky.js shader for one view direction. */
-const skyRadiance = (direction: Vector3, out: Color) => {
-  const sun = SUN_DIRECTION;
-  const sunE = 1000 * Math.max(0, 1 - Math.exp(-((CUTOFF_ANGLE - Math.acos(Math.min(1, Math.max(-1, sun.y)))) / 1.5)));
-  const mie = 0.434 * (0.2 * TURBIDITY * 10e-18);
-  const zenith = Math.acos(Math.max(0, direction.y));
-  const inverse = 1 / (Math.cos(zenith) + 0.15 * Math.pow(93.885 - (zenith * 180) / Math.PI, -1.253));
-  const cosTheta = direction.dot(sun);
-  const rPhase = 0.05968310365946075 * (1 + Math.pow(cosTheta * 0.5 + 0.5, 2));
-  const g2 = MIE_G * MIE_G;
-  const mPhase = (0.07957747154594767 * (1 - g2)) / Math.pow(1 - 2 * MIE_G * cosTheta + g2, 1.5);
-  const horizonBlend = Math.min(1, Math.max(0, Math.pow(1 - sun.y, 5)));
-  const channel = (i: number) => {
-    const betaR = TOTAL_RAYLEIGH[i] * RAYLEIGH;
-    const betaM = mie * MIE_CONST[i] * MIE_COEFFICIENT;
-    const fex = Math.exp(-(betaR * 8400 * inverse + betaM * 1250 * inverse));
-    const ratio = (betaR * rPhase + betaM * mPhase) / (betaR + betaM);
-    let lin = Math.pow(sunE * ratio * (1 - fex), 1.5);
-    lin *= 1 + (Math.pow(sunE * ratio * fex, 0.5) - 1) * horizonBlend;
-    const tex = (lin + 0.1 * fex) * 0.04 + [0, 0.0003, 0.00075][i];
-    return Math.pow(tex, 1 / 2.4);
-  };
-  return out.setRGB(channel(0), channel(1), channel(2));
-};
-
-const createSkyMesh = () => {
-  const sky = new Sky();
-  sky.scale.setScalar(SKY_SCALE);
-  const u = sky.material.uniforms;
-  u.turbidity.value = TURBIDITY;
-  u.rayleigh.value = RAYLEIGH;
-  u.mieCoefficient.value = MIE_COEFFICIENT;
-  u.mieDirectionalG.value = MIE_G;
-  u.sunPosition.value.copy(SUN_DIRECTION);
-  return sky;
-};
-
-const sunLight = new Color();
-/** What three's Lambert material shows on a matte face lit by the sun and the capture's sky fill. */
-const litBy = (albedo: Color) => (normal: Vector3, out: Color) =>
-  out
-    .lerpColors(GROUND_FILL, SKY_FILL, 0.5 + 0.5 * normal.y)
-    .multiplyScalar(CAPTURE_FILL)
-    .add(sunLight.copy(SUN_COLOR).multiplyScalar(SUN_INTENSITY * Math.max(0, normal.dot(SUN_DIRECTION))))
-    .multiply(albedo)
-    .multiplyScalar(1 / Math.PI);
-const flat = (colour: Color) => () => colour;
-
-/** Bakes a colour into every vertex from its normal, so the capture scenes draw unlit with one program. */
-const painted = (geometry: BufferGeometry, colourAt: (normal: Vector3, out: Color) => Color) => {
-  const normals = geometry.getAttribute('normal');
-  const colours = new Float32Array(normals.count * 3);
-  const normal = new Vector3();
-  const colour = new Color();
-  for (let i = 0; i < normals.count; i++) colourAt(normal.fromBufferAttribute(normals, i), colour).toArray(colours, i * 3);
-  return geometry.setAttribute('color', new BufferAttribute(colours, 3));
-};
-
-/** A block standing on y -1 at a compass bearing from the origin, its broad face turned to the origin. */
-const standing = (bearingDeg: number, radius: number, width: number, height: number, depth: number) => {
-  const bearing = (bearingDeg * Math.PI) / 180;
-  return new BoxGeometry(1, 1, 1)
-    .translate(0, 0.5, 0)
-    .scale(width, height, depth)
-    .rotateY(-bearing)
-    .translate(Math.sin(bearing) * radius, -1, -Math.cos(bearing) * radius);
-};
-
-const merged = (parts: BufferGeometry[]) => {
-  const geometry = mergeGeometries(parts);
-  for (const part of parts) part.dispose();
-  return geometry;
-};
-
-// Spike recipe: sky, a dark ground, and lit facades on the land side so paint reflects a city, not a void.
-const createCityReflection = () => {
-  const random = createRandom(97);
-  const parts: BufferGeometry[] = [];
-  // the coast runs along bearing 58 to 238: sea on the south east half, land on the north west half
-  for (const [start, colour] of [[Math.PI, new Color(0.012, 0.03, 0.045)], [0, new Color(0.035, 0.032, 0.028)]] as const) {
-    const half = new CircleGeometry(5000, 48, start, Math.PI).rotateZ(Math.PI * 0.18).rotateX(-Math.PI / 2).translate(0, -1, 0);
-    parts.push(painted(half, flat(colour)));
-  }
-  const tints = ['#e9dcc0', '#d9b36c', '#e3a58e', '#f1efe9', '#d8c7a4', '#c46b4b'].map((tint) => new Color(tint));
-  for (let i = 0; i < 28; i++) {
-    // compass bearing 200 through west and north to 60: Monaco's land side
-    const radius = 260 + random() * 120;
-    const block = standing(200 + (i / 27) * 220, radius, 40 + random() * 50, 18 + random() * 45, 20 + random() * 20);
-    parts.push(painted(block, litBy(tints[i % tints.length])));
-  }
-  const hills = new Color(0.03, 0.036, 0.026);
-  for (let i = 0; i < 14; i++) parts.push(painted(standing(205 + (i / 13) * 215, 2200, 900, 180 + random() * 360, 300), flat(hills)));
-  return merged(parts);
-};
-
-// GDD 15.1: a dim shell with floodlights high on the right, warm and cool in turn, and a fainter row on the left.
-const createTunnelReflection = () => {
-  const warm = new Color(2.6, 1.7, 0.85);
-  const cool = new Color(1.5, 1.8, 2.3);
-  const faint = new Color(0.35, 0.38, 0.42);
-  // mirrored so its inside faces the camera, as the city scene's faces do, and both share one program
-  const parts = [painted(new SphereGeometry(30, 24, 12).scale(-1, 1, 1), flat(new Color(0.05, 0.045, 0.04)))];
-  for (let i = 0; i < LAMPS; i++) {
-    const angle = i * LAMP_STEP;
-    for (const [x, colour] of [[3.5, i % 2 ? warm : cool], [-4.5, faint]] as const) {
-      const lamp = new BoxGeometry(0.4, 0.3, 1.1).rotateX(-angle).translate(x, Math.sin(angle) * 4.5, -Math.cos(angle) * 4.5);
-      parts.push(painted(lamp, flat(colour)));
-    }
-  }
-  return merged(parts);
-};
-
-/** PMREMGenerator steps that three 0.179 keeps private. */
-interface IFilterInternals {
-  _setSize(cubeSize: number): void;
-  _allocateTargets(): WebGLRenderTarget;
-  readonly _blurMaterial: ShaderMaterial;
-  readonly _cubemapMaterial: ShaderMaterial;
+  readonly band?: IFarBand; // without one (the track lab) the dome stays inside the camera's own far plane
 }
 
 export const createSky = (deps: ISkyDeps): ISky => {
-  const { load, scene } = deps;
-  const sky = createSkyMesh();
-  const skyOnly = new Scene().add(sky);
-  const captureMaterial = new MeshBasicMaterial({ vertexColors: true });
-  const cityGeometry = createCityReflection();
-  const tunnelGeometry = createTunnelReflection();
-  const citySky = new Mesh(sky.geometry, sky.material);
-  citySky.scale.copy(sky.scale);
-  const cityBlocks = new Mesh(cityGeometry, captureMaterial);
-  const tunnelLamps = new Mesh(tunnelGeometry, captureMaterial);
+  const { load, scene, band } = deps;
+  const domeGeometry = new SphereGeometry(DOME_RADIUS, 48, 24);
+  const domeMaterial = createSkyMaterial();
+  if (band) {
+    domeMaterial.onBeforeCompile = (shader) => band.patch(shader);
+    domeMaterial.customProgramCacheKey = () => 'world-sky-band';
+  }
+  const dome = new Mesh(domeGeometry, domeMaterial);
+  dome.name = 'sky';
+  band?.add(dome);
+  dome.frustumCulled = false;
+  dome.renderOrder = SKY_ORDER;
+  scene.add(dome);
+
+  const captureSky = new Mesh(domeGeometry, createSkyMaterial());
+  const captureMaterial = new RawShaderMaterial({ vertexShader: CAPTURE_VERTEX, fragmentShader: CAPTURE_FRAGMENT });
+  const captureGeometry = createCaptureGeometry();
+  const captureCity = new Mesh(captureGeometry, captureMaterial);
   // a cube capture looks every way, so culling would only cost bounding spheres
-  for (const mesh of [sky, citySky, cityBlocks, tunnelLamps]) mesh.frustumCulled = false;
-  const cityScene = new Scene().add(cityBlocks, citySky);
-  const tunnelScene = new Scene().add(tunnelLamps);
-  const background = new WebGLCubeRenderTarget(load.backgroundSize, { type: HalfFloatType, generateMipmaps: false });
-  scene.background = background.texture;
-  // each reflection scene is drawn into this cube, then filtered into its map; freed once both maps exist
+  for (const mesh of [captureSky, captureCity]) mesh.frustumCulled = false;
+  // drawn apart, the city first so the sky behind it is skipped
+  const cityScene = new Scene().add(captureCity);
+  const skyScene = new Scene().add(captureSky);
+  const nothing = new Scene();
   const capture = new WebGLCubeRenderTarget(load.envSize, { type: HalfFloatType, generateMipmaps: false });
-  const cameras = new CubeCamera(1, CAPTURE_FAR, background); // only its six face cameras are used
+  const cameras = new CubeCamera(1, CAPTURE_FAR, capture); // only its six face cameras are used
   cameras.coordinateSystem = WebGLCoordinateSystem;
   cameras.updateCoordinateSystem();
   const faceCamera = (face: number) => cameras.children[face] as PerspectiveCamera;
   let pmrem: PMREMGenerator | null = null;
-  // filtered into again after a context loss, so the scene's environment keeps the same textures
-  let city: WebGLRenderTarget | null = null;
-  let tunnel: WebGLRenderTarget | null = null;
+  // filtered into again after a context loss, so the scene's environment keeps the same texture
+  let environment: WebGLRenderTarget | null = null;
 
-  const horizon = new Color();
-  const probe = new Vector3();
-  const sample = new Color();
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
-    probe.set(Math.cos(a), 0.035, Math.sin(a)).normalize();
-    horizon.add(skyRadiance(probe, sample));
-  }
-  horizon.multiplyScalar(1 / 72);
-
-  /** Calls draw while a capture target is bound: programs drawn there differ from the screen's, without tone mapping
-   * and with linear output. */
-  const into = <T>(renderer: WebGLRenderer, target: WebGLCubeRenderTarget, draw: () => T, face = 0) => {
+  const into = <T>(renderer: WebGLRenderer, target: WebGLRenderTarget, draw: () => T, face = 0) => {
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(target, face);
     const result = draw();
@@ -231,94 +262,136 @@ export const createSky = (deps: ISkyDeps): ISky => {
     return result;
   };
 
-  // GDD 15.1: both maps from the same size of capture through the same filter, so swapping them at a portal reuses
-  // the compiled programs. GDD 18: a program, a cube face or a filtering per job, each about 4 ms at most on a mid phone.
-  const captureJobs = (renderer: WebGLRenderer): IBuildJob[] => {
+  // One program, one face or one filter step per job: a program's first draw reads its uniforms back from the GPU,
+  // the costly part, so no job holds two first draws.
+  const captureJobs = (renderer: WebGLRenderer): { prepare: IBuildJob[]; capture: IBuildJob[] } => {
+    // without float colour buffers neither the capture nor the filter can render; the hemisphere fill lights alone
+    if (!renderer.extensions.has('EXT_color_buffer_float')) return { prepare: [], capture: [] };
     pmrem?.dispose();
     const filter = new PMREMGenerator(renderer);
     pmrem = filter;
-    // every program compiles in parallel, and the first draw waits for them all, so no draw stalls on the driver
+    const internals = filter as unknown as IFilterInternals;
     const compiling: Promise<unknown>[] = [];
     const compile = (from: Object3D) => {
       compiling.push(into(renderer, capture, () => renderer.compileAsync(from, faceCamera(0))));
     };
-    // Three creates the filter's blur shader once the filter has sized its targets, and compiles it at the first
-    // filtering, a quarter second stall on ANGLE; taking that first step early lets it compile with the rest.
-    const filterPrograms = () => {
-      const internals = filter as unknown as IFilterInternals;
-      internals._setSize(load.envSize);
-      internals._allocateTargets().dispose();
-      into(renderer, capture, () => filter.compileCubemapShader());
-      return new Group().add(new Mesh(undefined, internals._cubemapMaterial), new Mesh(undefined, internals._blurMaterial));
+    const draw = (from: Scene, face: number, clear: boolean) =>
+      into(
+        renderer,
+        capture,
+        () => {
+          const autoClear = renderer.autoClear;
+          renderer.autoClear = clear;
+          renderer.render(from, faceCamera(face));
+          renderer.autoClear = autoClear;
+        },
+        face,
+      );
+    let target: WebGLRenderTarget | null = null;
+    // three's own filtering loop, cut into a range of its blur steps
+    const blur = (from: number, to: number) => {
+      const out = target;
+      if (!out) return;
+      const steps = internals._lodPlanes.length;
+      const sigmas = internals._sigmas;
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
+      into(renderer, out, () => {
+        for (let i = Math.max(1, from); i < Math.min(steps, to); i++) {
+          const sigma = Math.sqrt(sigmas[i] * sigmas[i] - sigmas[i - 1] * sigmas[i - 1]);
+          internals._blur(out, i - 1, i, sigma, POLE_AXES[(steps - i - 1) % POLE_AXES.length]);
+        }
+      });
+      renderer.autoClear = autoClear;
     };
-    const faces = (label: string, target: WebGLCubeRenderTarget, from: Scene): IBuildJob[] =>
-      Array.from({ length: 6 }, (_, face) => ({
-        label,
-        weight: 1,
-        run: () => into(renderer, target, () => renderer.render(from, faceCamera(face)), face),
-      }));
-    return [
-      { label: 'sky', weight: 1, run: () => compile(skyOnly) },
-      { label: 'reflections', weight: 1, run: () => compile(cityScene) },
-      { label: 'reflections', weight: 1, run: () => compile(filterPrograms()) },
+    const preparing: IBuildJob[] = [
+      // binding the cube target the first time allocates its six faces
+      { label: 'sky', weight: 1, run: () => into(renderer, capture, () => undefined) },
+      { label: 'sky', weight: 1, run: () => compile(cityScene) },
+      { label: 'sky', weight: 1, run: () => compile(skyScene) },
       {
         label: 'sky',
         weight: 1,
-        run: async () => {
-          await Promise.all(compiling);
+        // three compiles the filter's shaders at the first filtering; sizing the filter first lets them compile now
+        run: () => {
+          internals._setSize(load.envSize);
+          // allocating also makes the blur's own target and material; after a context loss the old output is kept
+          const fresh = internals._allocateTargets();
+          if (environment) fresh.dispose();
+          target = environment ?? fresh;
+          into(renderer, capture, () => filter.compileCubemapShader());
         },
       },
-      ...faces('sky', background, skyOnly),
-      ...faces('reflections', capture, cityScene),
+      { label: 'sky', weight: 1, run: () => compile(new Mesh(undefined, internals._blurMaterial)) },
+      { label: 'sky', weight: 1, run: () => Promise.all(compiling).then(() => {}) },
+    ];
+    const capturing: IBuildJob[] = [
+      // the page's first render compiles three's render path; an empty pass first takes part of that off the first draw
+      { label: 'reflections', weight: 1, run: () => draw(nothing, 0, true) },
+      { label: 'reflections', weight: 1, run: () => draw(cityScene, 0, false) },
+      { label: 'reflections', weight: 1, run: () => draw(skyScene, 0, false) },
+      ...[1, 2, 3, 4, 5].map((face) => ({
+        label: 'reflections',
+        weight: 1,
+        run: () => {
+          draw(cityScene, face, true);
+          draw(skyScene, face, false);
+        },
+      })),
       {
         label: 'reflections',
         weight: 1,
         run: () => {
-          city = filter.fromCubemap(capture.texture, city);
-          scene.environment ??= city.texture;
+          const out = target;
+          if (out) into(renderer, out, () => internals._textureToCubeUV(capture.texture, out));
         },
       },
-      ...faces('tunnel reflections', capture, tunnelScene),
+      { label: 'reflections', weight: 1, run: () => blur(1, BLUR_SPLIT) },
       {
-        label: 'tunnel reflections',
+        label: 'reflections',
         weight: 1,
         run: () => {
-          tunnel = filter.fromCubemap(capture.texture, tunnel);
+          if (!target) return;
+          const filtered = target;
+          blur(BLUR_SPLIT, Infinity);
+          // what three's own filtering leaves behind
+          filtered.scissorTest = false;
+          filtered.viewport.set(0, 0, filtered.width, filtered.height);
+          environment = filtered;
+          scene.environment = filtered.texture;
+          scene.environmentIntensity = ENVIRONMENT;
           filter.dispose();
+          // the filtered target keeps what the capture saw; a rebuild after a context loss allocates the capture again
           capture.dispose();
         },
       },
     ];
+    return { prepare: preparing, capture: capturing };
   };
 
   return {
-    horizon,
+    dome,
+    horizon: HORIZON,
     jobs: () => captureJobs(deps.renderer),
-    setTunnel(tunnel01, heading, s) {
-      const inside = tunnel01 >= 0.5;
-      const target = inside ? tunnel : city;
-      if (target) scene.environment = target.texture;
-      scene.environmentIntensity = inside ? ENV_FLOOR + (1 - ENV_FLOOR) * (2 * tunnel01 - 1) : OPEN_ENV - (OPEN_ENV - ENV_FLOOR) * 2 * tunnel01;
-      // tilt the lamp ring back as the car moves, then turn the tube onto the road's heading
-      if (inside) scene.environmentRotation.set((((s % (2 * LAMP_SPACING)) / (2 * LAMP_SPACING)) * 2 * LAMP_STEP), heading, 0, 'XYZ');
-      else scene.environmentRotation.set(0, 0, 0);
+    follow(camera) {
+      dome.position.copy(camera.position);
+      if (!band) dome.scale.setScalar((camera.far * IN_VIEW) / DOME_RADIUS);
     },
     async rebuildGpu(renderer) {
-      for (const job of captureJobs(renderer)) await job.run();
+      const { prepare, capture } = captureJobs(renderer);
+      for (const job of [...prepare, ...capture]) await job.run();
     },
     dispose() {
       pmrem?.dispose();
       capture.dispose();
-      background.dispose();
-      city?.dispose();
-      tunnel?.dispose();
-      sky.geometry.dispose();
-      sky.material.dispose();
-      cityGeometry.dispose();
-      tunnelGeometry.dispose();
+      environment?.dispose();
+      domeGeometry.dispose();
+      domeMaterial.dispose();
+      captureSky.material.dispose();
+      captureGeometry.dispose();
       captureMaterial.dispose();
+      scene.remove(dome);
       scene.environment = null;
-      scene.background = null;
     },
   };
 };

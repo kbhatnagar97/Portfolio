@@ -4,6 +4,15 @@ import { guarded } from './util';
 
 type TNav = Navigator & { audioSession?: { type: string } };
 
+/** The contract's frame plus the slipstream the loop reads from the car, which IAudioFrame does not carry. */
+export interface ISoundFrame extends IAudioFrame {
+  tow01: number;
+}
+
+export interface IRaceAudio extends IAudio {
+  update(frame: Readonly<ISoundFrame>): void;
+}
+
 // iPhone silent mode mutes Web Audio unless the session plays; that also pauses the visitor's music, so only while sound is on
 const session = (type: 'playback' | 'auto') => {
   const audioSession = (navigator as TNav).audioSession;
@@ -13,10 +22,10 @@ const session = (type: 'playback' | 'auto') => {
 const FADE_OUT_MS = 250;
 
 /**
- * Sound for the lap, off until the visitor turns it on (gdd 16). The AudioContext is created or resumed only inside
+ * Sound for the race, off until the visitor turns it on (brief 13). The AudioContext is created or resumed only inside
  * enable(), which the caller runs inside a click, tap or key handler.
  */
-export const createAudio = (): IAudio => {
+export const createAudio = (): IRaceAudio => {
   let ctx: AudioContext | null = null;
   let synth: ISynth | null = null;
   let enabled = false;
@@ -68,7 +77,7 @@ export const createAudio = (): IAudio => {
       return enabled;
     },
     // 30 times a second: kept out of guarded, which allocates an argument array per call
-    update(frame: Readonly<IAudioFrame>) {
+    update(frame: Readonly<ISoundFrame>) {
       if (!enabled || !synth) return;
       try {
         synth.update(frame);

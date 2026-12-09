@@ -1,88 +1,73 @@
-// The presenter (gdd 9.5 and 11): at 10 Hz it turns the notes the fixed step left and the game's status into the hud
-// snapshot and the game's fields of ui, with every string filled from the copy. It owns the toast queue, the radio
-// card queue, the sector card, the one hint slot, the launch line and the polite announcements.
+// The presenter (v3 section 7): at 10 Hz it turns the notes the fixed step left and the game's status into the hud
+// snapshot and the game's fields of ui: the tower rows, the one message slot, the one chapter card, the hint, the
+// launch line and the polite announcements. Every string is built here from the copy, never inside a step.
 import type {
-  IBoard,
-  ICarState,
-  IChip,
-  IGameState,
+  IChapterCard,
   IHudSnapshot,
   IInput,
-  IRadioCard,
-  IReferenceLap,
-  ISectorCard,
+  IMessage,
+  IRivalInfo,
   IStore,
-  ITrack,
-  ITrail,
+  ITowerRow,
   IUiSnapshot,
   TAssistMode,
-  TGhostChoice,
-  TMedal,
   TPauseReason,
   TPhase,
   TSectorIndex,
   TSectorState,
 } from '../contracts';
 import { COPY, fill } from '../content';
-import { seconds3, splitTime, tenthsTime, wholeTime } from './format';
-import { ghostTimeAt, type IGhostLap } from './ghost';
-import { MEDAL_ORDER } from './medals';
-import { NOTE, type ISession } from './session';
-import { createToastQueue } from './toasts';
+import { PLAYER, type IField } from '../sim/field';
+import { seconds3, signedPoints, towerGap } from './format';
+import { NOTE, type INotes } from './notes';
+import type { IRules, TGameStateWritable } from './rules';
 
-const SECTOR_CARD_MS = 2500;
-const LONG_PAIR_WORDS = 6;
+const G = COPY.game;
 const ANNOUNCE_GAP_MS = 2000;
-const HINT_CONTROLS_MS = 3000;
-const FIRST_CORNER = [60, 200] as const;
+const HINT_CONTROLS_MS = 4000;
+const HINT_BOOST_MS = 4000;
+const HINT_BOOST_AFTER_MS = 6000;
 const STOPPED_HINT_S = 3;
-const MEDAL_TARGET_MS = 3000;
-const H = COPY.hud;
-const T = COPY.toast;
-const [PIP_NEW, PIP_CAUGHT, PIP_SET, PIP_OPEN] = [...'ncso'].map((letter) => letter.charCodeAt(0));
+const MESSAGE_MS = { overtake: 2200, lost: 1800, contact: 1800, boost: 1500, tow: 1500, sector: 1800, info: 1500 } as const;
+const PRIORITY = { overtake: 3, lost: 3, contact: 3, sector: 2, boost: 1, tow: 1, info: 1 } as const;
+const CARD_ITEMS = 3;
+const GAP_FLOOR = 10; // m/s: a car crawling off the grid would read an endless gap
+const TOW_SHOWN = 0.3;
+const OVERTAKE_ENERGY = 0.1;
+const AERO_SHOWN = 0.5;
+const ENERGY_STEPS = 50;
 
 /** What the game decided; the presenter only reads it. */
 export interface IStatus {
   phase: TPhase;
   pauseReason: TPauseReason | null;
-  lap: number;
+  races: number;
   lights: number;
   assist: TAssistMode;
   autodrive: boolean;
-  ghost: TGhostChoice;
-  ghostOwnerReady: boolean;
   calm: boolean;
   clockMs: number; // game time, stopped while paused
-  revved: boolean; // a forward input reached the grid
   goMs: number; // game time at lights out
   steered: boolean; // a steer input since lights out
-  launch: 'perfect' | 'reaction' | null; // the launch line of gdd 8.2
+  boosted: boolean; // boost used this race
+  launch: 'perfect' | 'reaction' | null;
   launchUntilMs: number;
   reactionMs: number;
   ready: boolean; // the 0.8 s beat after Resume
   stoppedS: number; // stopped under auto hold
-  deltaLap: Readonly<IGhostLap> | null; // the active ghost, null for none or the reference
-  deltaReference: boolean; // the active ghost is the reference lap
-  deltaPurple: boolean; // the active ghost is Kshitij's or stands in for it
-  ghostS: number; // NaN while the ghost is hidden
-  medalsMs: readonly number[];
+  bestMs: number | null; // fastest race on this device
 }
 
 export interface IPresenterDeps {
   readonly hud: IStore<IHudSnapshot>;
   readonly ui: IStore<IUiSnapshot>;
-  readonly track: ITrack;
-  readonly chips: readonly IChip[];
-  readonly trails: readonly ITrail[];
-  readonly boards: readonly IBoard[];
-  readonly state: Readonly<IGameState>;
-  readonly session: ISession;
-  readonly car: Readonly<ICarState>;
+  readonly field: IField;
+  readonly info: readonly IRivalInfo[];
+  readonly state: Readonly<TGameStateWritable>;
+  readonly rules: IRules;
+  readonly notes: INotes;
   readonly input: IInput;
-  readonly reference: Readonly<IReferenceLap>;
-  readonly refAtMs: Float32Array; // reference lap time per metre
-  readonly sectorTotals: readonly [number, number, number];
-  readonly lapMaxima: readonly number[]; // per sector: one chip per fork pair
+  readonly sectorMarks: readonly [number, number, number];
   readonly status: IStatus;
 }
 
@@ -93,275 +78,183 @@ export interface IPresenter {
   phase(): void;
   /** A polite announcement, at most one every 2 s; a newer one of the same kind replaces a waiting one. */
   announce(kind: string, text: string): void;
-  /** A new lap or the grid: transient text is cleared. */
+  /** A new race or the grid: the message, the card and waiting announcements are cleared. */
   reset(): void;
 }
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 export const createPresenter = (deps: IPresenterDeps): IPresenter => {
-  const { hud, ui, track, chips, trails, boards, state, session, car, input, reference, refAtMs, sectorTotals: totals, lapMaxima, status } = deps;
-  const sectorNames = track.sectors.map((sector) => sector.name);
-  const slalomTotal = chips.filter((chip) => chip.placement === 'slalom').length;
-  const boardOrder = [...boards].sort((a, b) => a.s - b.s);
-  const boardText = boardOrder.map((board) => `${board.lines[0]} · ${board.lines[1]}`);
-  const toasts = createToastQueue();
-  const merge = (n: number, group: string) => fill(T.burst, { n, sector: group });
-  const setDone = [false, false, false];
+  const { hud, ui, field, info, state, rules, notes, input, sectorMarks, status } = deps;
+  const car = field.cars[PLAYER];
+  const length = sectorMarks[2];
   const announcements: { kind: string; text: string }[] = [];
   let lastAnnounceMs = -Infinity;
-  let radio: IRadioCard | null = null;
-  let radioUntil = 0;
-  let radioWaiting = -1;
-  let radioId = 1;
-  let sectorCard: ISectorCard | null = null;
-  let sectorUntil = 0;
-  let sectorId = 1;
-  // tuples are rebuilt only when a value changes, so the shallow compare in the store sees no change
-  let sectorStates: readonly [TSectorState, TSectorState, TSectorState] = ['live', 'none', 'none'];
-  let sectorMs: readonly [number | null, number | null, number | null] = [null, null, null];
-  let lapBySector: readonly [number, number, number] = [0, 0, 0];
-  let setBySector: readonly [number, number, number] = [0, 0, 0];
+  let message: IMessage | null = null;
+  let messageUntil = 0;
+  let messageId = 1;
+  let card: IChapterCard | null = null;
+  let cardUntil = 0;
+  let cardId = 1;
+  let boostHintFrom = -1; // game time the boost hint first showed this race
+  // rows and tuples are rebuilt only when a value changes, so the store's shallow compare sees no change
+  let ahead: ITowerRow | null = null;
+  let behind: ITowerRow | null = null;
+  let sectorStates: readonly [TSectorState, TSectorState, TSectorState] = ['none', 'none', 'none'];
 
-  const showRadio = (index: number) => {
-    const chip = chips[index];
-    radio = {
-      id: radioId++,
-      header: COPY.radio.header,
-      title: chip.title,
-      line: chip.radio,
-      label: chip.label,
-      footer: COPY.radio.logged,
-      ms: Math.min(5, Math.max(3, words(chip.radio) / 3 + 1)) * 1000,
-    };
-    radioUntil = status.clockMs + radio.ms;
-    presenter.announce('gold', fill(H.announceGold, { title: chip.title, line: chip.radio }));
+  const say = (kind: IMessage['kind'], text: string) => {
+    const now = status.clockMs;
+    if (message !== null && now < messageUntil && PRIORITY[message.kind] > PRIORITY[kind]) return;
+    message = { id: messageId++, text, kind, ms: MESSAGE_MS[kind] };
+    messageUntil = now + message.ms;
   };
 
-  const chipNote = (index: number, fresh: boolean) => {
-    const chip = chips[index];
-    if (chip.gold && fresh) {
-      // gdd 9.5: one card shows and one may wait; a third goes straight to the log, where every line already is
-      if (radio === null) showRadio(index);
-      else radioWaiting = index;
-      return;
-    }
-    if (chip.gold) return toasts.push(fill(T.chipShort, { title: chip.title }), 'gold', false, null, null);
-    const tagged = fresh && status.lap >= 2; // gdd 11.3: "New" reads against the set, which the HUD shows from lap 2
-    if (chip.placement === 'slalom') {
-      let got = 0;
-      for (let i = 0; i < chips.length; i++) if (chips[i].placement === 'slalom') got += state.collected[i];
-      return toasts.push(fill(T.slalom, { got, total: slalomTotal }), 'chip', tagged, null, 'slalom');
-    }
-    const pair = fill(T.chip, { title: chip.title, tag: chip.tag });
-    const text = words(pair) > LONG_PAIR_WORDS ? fill(T.chipShort, { title: chip.title }) : pair;
-    toasts.push(text, 'chip', tagged, sectorNames[chip.sector], null);
-  };
-
-  const sectorNote = (index: TSectorIndex) => {
-    const split = state.sectorMs[index];
-    const sectorState = session.splitStates[index];
-    const got = session.lapBySector[index];
-    const owner = reference.targetLabel;
-    const time = splitTime(split);
-    const stateText = sectorState === 'purple' || sectorState === 'green' || sectorState === 'yellow' ? fill(H.states[sectorState], { owner }) : '';
-    presenter.announce('sector', fill(H.announceSector, { n: index + 1, time, state: stateText, got, total: totals[index] }));
-    if (index === 2) return; // the finish shows the summary instead
-    const badges: string[] = [];
-    if (sectorState === 'purple') badges.push(fill(COPY.sectorCard.purple, { owner }));
-    if (sectorState === 'green') badges.push(COPY.sectorCard.personalBest);
-    if (got === lapMaxima[index]) badges.push(COPY.sectorCard.clean);
-    if (setDone[index]) badges.push(COPY.sectorCard.setDone[index]);
-    setDone[index] = false;
-    sectorCard = {
-      id: sectorId++,
-      title: fill(COPY.sectorCard.title, { n: index + 1, name: sectorNames[index] }),
-      count: fill(COPY.sectorCard.count, { got, total: totals[index] }),
-      split: fill(COPY.sectorCard.split, { time }),
-      state: sectorState,
-      badges,
-      ms: SECTOR_CARD_MS,
+  const showCard = (rival: number, position: number) => {
+    const { chapter, number, livery } = info[rival];
+    const items = chapter.items.slice(0, CARD_ITEMS).map((item) => item.title);
+    const seconds = Math.min(6, Math.max(3.5, words([chapter.title, chapter.line, ...items].join(' ')) / 3 + 1.5));
+    card = {
+      id: cardId++,
+      position: `P${position}`,
+      number,
+      colour: livery.base,
+      title: chapter.title,
+      years: chapter.years,
+      line: chapter.line,
+      items,
+      anchor: chapter.anchor,
+      fresh: rules.fresh[rival] === 1,
+      ms: seconds * 1000,
     };
-    sectorUntil = status.clockMs + SECTOR_CARD_MS;
+    cardUntil = status.clockMs + card.ms;
   };
 
   const drain = () => {
-    const corners = track.corners;
-    while (session.noteHead < session.noteTail) {
-      const at = session.noteHead++ % session.noteKind.length;
-      const a = session.noteA[at];
-      const b = session.noteB[at];
-      switch (session.noteKind[at]) {
-        case NOTE.chip:
-          chipNote(a, b === 1);
+    while (notes.head < notes.tail) {
+      const at = notes.head++ % notes.kind.length;
+      const a = notes.a[at];
+      const b = notes.b[at];
+      switch (notes.kind[at]) {
+        case NOTE.overtake:
+        case NOTE.lead: {
+          const position = b & 15;
+          const points = b >> 4;
+          say('overtake', fill(notes.kind[at] === NOTE.lead ? G.lead : G.overtake, { points }));
+          showCard(a, position);
+          presenter.announce('pass', fill(G.announcePass, { short: info[a].chapter.short, position }));
           break;
-        case NOTE.trail:
-          toasts.push(fill(T.toolSet, { short: trails[a].short, count: trails[a].tools.length }), 'trail', false, null, null);
+        }
+        case NOTE.retake:
+          say('overtake', fill(G.retake, { position: b }));
+          presenter.announce('pass', fill(G.announcePass, { short: info[a].chapter.short, position: b }));
           break;
-        case NOTE.fullSet:
-          toasts.push(fill(T.fullSet, { total: chips.length }), 'set', false, null, null);
-          break;
-        case NOTE.kiss:
-          toasts.push(T.kiss, 'style', false, null, null);
-          break;
-        case NOTE.corner:
-          toasts.push(fill(b === 1 ? T.perfect : T.good, { corner: corners[a].name }), 'style', false, null, null);
+        case NOTE.lost:
+          say('lost', fill(G.lost, { position: b }));
+          presenter.announce('pass', fill(G.announceLost, { short: info[a].chapter.short, position: b }));
           break;
         case NOTE.contact:
-          toasts.push(T.contact, 'warn', false, null, 'contact');
+          say('contact', fill(G.contact, { points: signedPoints(b) }));
           break;
-        case NOTE.chain:
-          toasts.push(fill(T.chain, { n: a }), 'style', false, null, 'chain');
+        case NOTE.spin:
+          say('contact', fill(G.spin, { points: signedPoints(b) }));
           break;
-        case NOTE.recovered:
-          toasts.push(T.recovered, 'style', false, null, null);
+        case NOTE.wall:
+          say('contact', fill(G.wall, { points: signedPoints(b) }));
           break;
-        case NOTE.century:
-          toasts.push(T.century, 'style', false, null, null);
+        case NOTE.purple:
+          say('sector', G.purple);
           break;
-        case NOTE.sector:
-          sectorNote(a as TSectorIndex);
+        case NOTE.ready:
+          say('boost', G.overtakeReady);
           break;
-        case NOTE.setDone:
-          setDone[a] = true;
+        case NOTE.tow:
+          say('tow', G.tow);
           break;
         case NOTE.light:
-          presenter.announce('lights', fill(H.announceLights, { n: a }));
+          presenter.announce('lights', fill(G.announceLights, { n: a }));
           break;
         case NOTE.go:
-          presenter.announce('lights', H.announceGo);
+          presenter.announce('lights', G.announceGo);
           break;
       }
     }
   };
 
-  /** gdd 9.5: one line; a later row of the table replaces an earlier one. */
+  /** One line; a later row replaces an earlier one. */
   const hint = () => {
     const { phase, clockMs } = status;
+    const since = clockMs - status.goMs;
     const touch = input.device === 'touch';
     let text: string | null = null;
-    if (phase === 'grid' && !status.revved && !ui.get().sound) text = touch ? COPY.sound.hintTouch : COPY.sound.hintDesktop;
-    if ((phase === 'grid' || phase === 'lights') && status.revved) text = COPY.start.revHint;
-    if (phase === 'running' && status.lap === 1) {
-      if (!status.steered && clockMs - status.goMs < HINT_CONTROLS_MS) {
+    if (phase === 'running' && !status.autodrive) {
+      if (!status.steered && since < HINT_CONTROLS_MS) {
         const source = input.lastSource;
-        text = source === 'keys' ? H.hintKeys : source === 'touch' ? H.hintTouch : H.hintDesktop;
+        text = source === 'keys' ? G.hintKeys : source === 'touch' ? G.hintTouch : G.hintDesktop;
+        if (status.assist === 'pro') text = G.hintBrake;
       }
-      if (status.assist === 'cruise' && !status.autodrive && car.s >= FIRST_CORNER[0] && car.s <= FIRST_CORNER[1]) text = COPY.assist.firstCorner;
+      if (!status.boosted && boostHintFrom < 0 && since >= HINT_BOOST_AFTER_MS && car.aero01 > AERO_SHOWN) boostHintFrom = clockMs;
+      if (!status.boosted && boostHintFrom >= 0 && clockMs - boostHintFrom < HINT_BOOST_MS) text = touch ? G.hintBoostTouch : G.hintBoostDesktop;
+      if (status.stoppedS >= STOPPED_HINT_S) text = G.stopped;
     }
-    if (phase === 'running' && status.stoppedS >= STOPPED_HINT_S) text = H.stopped;
-    if (phase === 'paused' && status.ready) text = COPY.pause.ready;
+    if (phase === 'paused' && status.ready) text = COPY.hud.ready;
     return text;
   };
 
   const launchLine = (now: number) => {
     if (status.launch === null || now >= status.launchUntilMs) return null;
-    return status.launch === 'perfect' ? COPY.start.perfectLaunch : fill(COPY.start.reaction, { time: seconds3(status.reactionMs) });
+    return status.launch === 'perfect' ? G.perfectLaunch : fill(G.reaction, { time: seconds3(status.reactionMs) });
   };
 
-  const refAt = (s: number) => {
-    const i = Math.min(refAtMs.length - 2, Math.floor(s));
-    return refAtMs[i] + (refAtMs[i + 1] - refAtMs[i]) * (s - i);
+  /** The tower row of car id at a gap in seconds; the same object while nothing on it changed. */
+  const row = (cached: ITowerRow | null, id: number, seconds: number): ITowerRow => {
+    const gap = towerGap(seconds);
+    if (cached !== null && cached.car === id && cached.gap === gap) return cached;
+    const { number, chapter, livery } = info[id - 1];
+    return { car: id, number, short: chapter.short, colour: livery.base, gap };
   };
 
-  /** gdd 6.5: in Sector 3, the best medal whose time the projection comes within 3 s of. */
-  const medalTarget = () => {
-    if (status.phase !== 'running' || status.autodrive || car.s < track.sectors[2].from || Number.isNaN(reference.lapMs)) return null;
-    const projection = (state.lapMs * reference.lapMs) / Math.max(1, refAt(car.s));
-    for (let rank = MEDAL_ORDER.length - 1; rank >= 1; rank--) {
-      const threshold = status.medalsMs[rank - 1];
-      if (projection - threshold <= MEDAL_TARGET_MS) {
-        const medal = MEDAL_ORDER[rank] as Exclude<TMedal, 'none'>;
-        // the Author time is T_A itself, so whole seconds would round it the wrong way
-        return fill(H.medalTarget, { medal: COPY.summary.medals[medal], time: medal === 'author' ? tenthsTime(threshold) : wholeTime(threshold) });
-      }
+  const tower = () => {
+    const { order, enabled } = field.state;
+    const p = state.position - 1;
+    const mine = field.progress[PLAYER];
+    if (!enabled || p <= 0) ahead = null;
+    else {
+      const id = order[p - 1];
+      ahead = row(ahead, id, (field.progress[id] - mine) / Math.max(GAP_FLOOR, car.speed));
     }
-    return null;
-  };
-
-  const delta = () => {
-    if (status.phase !== 'running' || status.lap < 2 || (!status.deltaLap && !status.deltaReference)) return null;
-    const then = status.deltaReference ? refAt(car.s) : ghostTimeAt(status.deltaLap as IGhostLap, car);
-    return Number.isNaN(then) ? null : Math.round((state.lapMs - then) / 10) * 10;
-  };
-
-  const nextBoard = () => {
-    for (let i = 0; i < boardOrder.length; i++) if (boardOrder[i].s > car.s) return boardText[i];
-    return boardText[0];
-  };
-
-  const trailHere = () => {
-    for (let i = 0; i < trails.length; i++) if (car.s >= trails[i].from && car.s <= trails[i].to) return i;
-    return -1;
-  };
-
-  // the pips string is rebuilt only when a pip changes: fifty characters at 10 Hz would be garbage for nothing
-  const pipCodes = new Uint8Array(chips.length);
-  const ascii = new TextDecoder();
-  let pipsText = '';
-  const pips = () => {
-    let changed = false;
-    for (let i = 0; i < chips.length; i++) {
-      const code = state.collected[i] === 1 ? (session.freshLap[i] === 1 ? PIP_NEW : PIP_CAUGHT) : state.set[i] === 1 ? PIP_SET : PIP_OPEN;
-      if (code === pipCodes[i]) continue;
-      pipCodes[i] = code;
-      changed = true;
+    if (!enabled || p >= order.length - 1) behind = null;
+    else {
+      const id = order[p + 1];
+      behind = row(behind, id, -(mine - field.progress[id]) / Math.max(GAP_FLOOR, field.cars[id].speed));
     }
-    if (changed) pipsText = ascii.decode(pipCodes);
-    return pipsText;
   };
-  const inSet = new Int32Array(3);
-
-  const tuple = <T extends string | number | null>(cached: readonly [T, T, T], a: T, b: T, c: T): readonly [T, T, T] =>
-    cached[0] === a && cached[1] === b && cached[2] === c ? cached : [a, b, c];
 
   const publishHud = () => {
-    const finished = status.phase === 'finish' || status.phase === 'summary' || status.phase === 'finale';
-    const running = status.phase === 'running';
-    const sector: TSectorIndex = finished ? 2 : car.s >= track.sectors[2].from ? 2 : car.s >= track.sectors[1].from ? 1 : 0;
-    const split = (i: number) => (Number.isNaN(state.sectorMs[i]) ? null : Math.round(state.sectorMs[i]));
-    sectorStates = tuple(sectorStates, session.splitStates[0], session.splitStates[1], session.splitStates[2]);
-    sectorMs = tuple(sectorMs, split(0), split(1), split(2));
-    lapBySector = tuple(lapBySector, session.lapBySector[0], session.lapBySector[1], session.lapBySector[2]);
-    inSet.fill(0);
-    let set = 0;
-    for (let i = 0; i < chips.length; i++) {
-      inSet[chips[i].sector] += state.set[i];
-      set += state.set[i];
-    }
-    setBySector = tuple(setBySector, inSet[0], inSet[1], inSet[2]);
-    const trail = running ? trailHere() : -1;
-    const deltaMs = delta();
+    const finished = status.phase === 'finish' || status.phase === 'summary';
+    const progress = field.progress[PLAYER];
+    const sector: TSectorIndex = finished || progress >= sectorMarks[1] ? 2 : progress >= sectorMarks[0] ? 1 : 0;
+    const live = (i: number): TSectorState => (rules.sectorStates[i] !== 'none' ? rules.sectorStates[i] : status.phase === 'running' && i === sector ? 'live' : 'none');
+    const [a, b, c] = [live(0), live(1), live(2)];
+    if (sectorStates[0] !== a || sectorStates[1] !== b || sectorStates[2] !== c) sectorStates = [a, b, c];
+    tower();
     hud.set({
       speedKmh: Math.round(car.speed * 3.6),
       gear: car.gear,
-      lapMs: finished ? Math.round(state.lapMs) : Math.floor(state.lapMs / 100) * 100,
-      bestMs: session.best ? session.best.ms : null,
-      deltaMs,
-      deltaState: deltaMs === null ? 'none' : deltaMs < 0 ? (status.deltaPurple ? 'purple' : 'green') : 'yellow',
+      raceMs: finished ? Math.round(state.raceMs) : Math.floor(state.raceMs / 100) * 100,
+      bestMs: status.bestMs,
+      position: state.position,
+      fieldSize: field.state.enabled ? field.cars.length : 1,
+      ahead,
+      behind,
+      energy01: Math.round(car.energy01 * ENERGY_STEPS) / ENERGY_STEPS,
+      boosting: car.boosting,
+      overtakeReady: car.overtakeMode && car.energy01 > OVERTAKE_ENERGY,
+      towing: car.tow01 > TOW_SHOWN,
+      aeroOpen: car.aero01 > AERO_SHOWN,
       sector,
       sectorStates,
-      sectorMs,
-      chips: state.chips,
-      chipsTotal: chips.length,
-      set,
-      newThisLap: session.newThisLap,
-      setFull: set === chips.length,
-      pips: pips(),
-      lapBySector,
-      setBySector,
-      sectorTotals: totals,
-      trail: trail >= 0 ? trails[trail].short : null,
-      trailGot: trail >= 0 ? session.toolsByTrail[trail] : 0,
-      score: state.score,
-      multiplier: state.multiplier,
-      chain01: state.multiplier >= 5 ? 1 : (state.chain % 15) / 15,
-      pending: state.pending,
-      progress: Math.round((car.s / track.length) * 1000) / 1000,
-      ghostProgress: Number.isNaN(status.ghostS) ? null : Math.round((status.ghostS / track.length) * 1000) / 1000,
-      next: nextBoard(),
-      pushing: car.pushing,
-      medalTarget: medalTarget(),
+      progress: Math.round(Math.min(1, Math.max(0, progress / length)) * 1000) / 1000,
+      points: state.points,
     });
   };
 
@@ -369,14 +262,8 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     publish() {
       drain();
       const now = status.clockMs;
-      if (radio !== null && now >= radioUntil) {
-        radio = null;
-        if (radioWaiting >= 0) {
-          showRadio(radioWaiting);
-          radioWaiting = -1;
-        }
-      }
-      if (sectorCard !== null && now >= sectorUntil) sectorCard = null;
+      if (message !== null && now >= messageUntil) message = null;
+      if (card !== null && now >= cardUntil) card = null;
       let announce = ui.get().announce;
       // wall time, not game time: a screen reader keeps talking through a pause
       if (announcements.length > 0 && performance.now() - lastAnnounceMs >= ANNOUNCE_GAP_MS) {
@@ -389,9 +276,8 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
         lastSource: input.lastSource,
         hint: hint(),
         launch: launchLine(now),
-        toasts: toasts.tick(now, merge),
-        radio,
-        sectorCard,
+        message,
+        chapter: card,
       });
       publishHud();
     },
@@ -399,12 +285,10 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       ui.set({
         phase: status.phase,
         pauseReason: status.pauseReason,
-        lap: status.lap,
+        races: status.races,
         lights: status.lights,
         assist: status.assist,
         autodrive: status.autodrive,
-        ghost: status.ghost,
-        ghostOwnerReady: status.ghostOwnerReady,
         calm: status.calm,
       });
     },
@@ -414,11 +298,12 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       else announcements.push({ kind, text });
     },
     reset() {
-      toasts.clear();
-      radio = null;
-      radioWaiting = -1;
-      sectorCard = null;
-      setDone.fill(false);
+      message = null;
+      card = null;
+      ahead = null;
+      behind = null;
+      announcements.length = 0;
+      boostHintFrom = -1;
     },
   };
   return presenter;

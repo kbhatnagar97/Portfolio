@@ -1,268 +1,403 @@
-// Development only (?lab=app): the overlay alone over a painted still frame, with mock stores and actions that move the
-// phases as app/mount.tsx and the game do. ?state= picks one of LAB_STATES; play drives a stretch of lap 1 at 10 Hz.
+// Development only (?lab=app): the real page with the overlay over a painted still, and mock actions that move the
+// phases the way app/mount.tsx and the game do. ?state= picks one of LAB_STATES (&touch for the touch layout); play
+// races a scripted lap from the grid through the finish to the debrief.
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../race.scss';
-import { CHIPS } from '../content';
-import type { IHudSnapshot, IRaceActions, IStore, IToast, ITrack, IUiSnapshot, TCameraMode, TGhostChoice, TPauseReason, TPhase, TSectorState } from '../contracts';
-import { createStore } from '../store';
-import { restStats } from '../testing';
-import { createTrack } from '../track';
+import { COPY, DEBRIEF_ID, fill, RIVALS } from '../content';
+import type {
+  IBoardView,
+  IChapterCard,
+  IHudSnapshot,
+  IRaceActions,
+  IRivalInfo,
+  ITowerRow,
+  IUiSnapshot,
+  TCameraMode,
+  TPauseReason,
+  TPhase,
+  TSectorIndex,
+  TSectorState,
+} from '../contracts';
+import { createStore, HUD_START, uiStart } from '../store';
+import { installTestHooks, restStats } from '../testing';
+import { raceClock } from './hud/format';
 import { mountStill } from './hud/labStill';
-import {
-  ALL_CHIPS,
-  BASE_HUD,
-  baseUi,
-  chipToast,
-  FORK_SECOND,
-  LAB_FINALE,
-  LAB_STATES,
-  labState,
-  lapAt,
-  LAUNCH,
-  radioFor,
-  sectorCardFor,
-  type TLabState,
-} from './hud/labStates';
+import { LAB_STATES, labState } from './hud/labStates';
 import Overlay from './Overlay';
 
-const CAMERAS: readonly TCameraMode[] = ['chase', 'tcam', 'cockpit'];
-const GHOSTS: readonly TGhostChoice[] = ['off', 'best', 'owner'];
-const ON_TRACK: readonly TPhase[] = ['grid', 'lights', 'running', 'paused'];
-// the timings of mount.tsx and the game: a full celebration, the finale, the Ready beat, the skip guard
-const CELEBRATION_MS = 3000;
-const FINALE_END_MS = 3500;
-const READY_MS = 800;
+// mount's timings (the dive, the celebration and its skip guard), then the game's (the Ready beat, the lamps)
+const DIVE_MS = 1200;
+const CELEBRATION_MS = 2500;
 const SKIP_AFTER_MS = 400;
-const TOAST_IDLE_MS = 2600;
+const READY_MS = 800;
+const LAMP_MS = 300;
+const QUICK_LAMP_MS = 40;
+const LAUNCH_MS = 2000;
+const HINT_MS = 4000;
+const MESSAGE_MS = 1500;
+const CARD_MS = 5000;
+// the scripted lap is shorter than a real one: a pass every few seconds takes P12 up to P4
+const LAP_S = 40;
+const PASS_AT_S = [3, 7, 11, 15, 19, 24, 29, 34];
+const PASS_POINTS = 150;
+const CAMERAS: readonly TCameraMode[] = ['chase', 'tcam', 'cockpit'];
+const DRIVING: readonly TPhase[] = ['grid', 'lights', 'running'];
+const MINUS = '−';
 
-const next = <T>(list: readonly T[], value: T) => list[(list.indexOf(value) + 1) % list.length];
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const pageY = (element: Element) => element.getBoundingClientRect().top + scrollY;
+
+const towerRow = (rival: IRivalInfo | undefined, gap: string): ITowerRow | null =>
+  rival ? { car: rival.index + 1, number: rival.number, short: rival.chapter.short, colour: rival.livery.base, gap } : null;
+
+const chapterCard = (rival: IRivalInfo, position: number): IChapterCard => ({
+  id: rival.index,
+  position: `P${position}`,
+  number: rival.number,
+  colour: rival.livery.base,
+  title: rival.chapter.title,
+  years: rival.chapter.years,
+  line: rival.chapter.line,
+  items: rival.chapter.items.slice(0, 3).map((item) => item.title),
+  anchor: rival.chapter.anchor,
+  fresh: true,
+  ms: CARD_MS,
+});
+
+const SECTOR_STATES: Readonly<Record<TSectorIndex, readonly [TSectorState, TSectorState, TSectorState]>> = {
+  0: ['live', 'none', 'none'],
+  1: ['green', 'live', 'none'],
+  2: ['green', 'purple', 'live'],
+};
 
 export default (stage: HTMLElement) => {
   const params = new URLSearchParams(location.search);
-  const asked = params.get('state') ?? 'running';
-  const state: TLabState = (LAB_STATES as readonly string[]).includes(asked) ? (asked as TLabState) : 'running';
+  const asked = params.get('state') ?? LAB_STATES[0];
+  const play = asked === 'play';
+  const touch = params.has('touch') || matchMedia('(pointer: coarse)').matches;
+  const patch = labState(play ? 'start' : asked, touch);
   const html = document.documentElement;
   const root = document.getElementById('race');
   const app = document.getElementById('race-app');
-  if (!root || !app) throw new Error('the lab needs #race and #race-app');
+  const lap = root?.querySelector('.race-lap');
+  const slot = document.querySelector<HTMLElement>('[data-start-slot]');
+  const section = document.getElementById(DEBRIEF_ID);
+  if (!root || !app || !lap || !slot || !section) throw new Error('the app lab needs the race page');
 
-  // the still sits where the canvas would: under the shell and the overlay
-  Object.assign(stage.style, { position: '', inset: '', zIndex: '', background: '' });
-  mountStill(stage);
+  const ui = createStore<IUiSnapshot>({ ...uiStart(), mode: '3d', ...patch.ui });
+  const hud = createStore<IHudSnapshot>({ ...HUD_START, ...patch.hud });
+  const log = (what: string) => console.info(`[app lab] ${what}`);
+  const timers = new Set<number>();
+  let glideFrame = 0;
+  let lapTimer = 0;
+  let celebratedAt: number | null = null;
+  let resumeTo: TPhase = 'running';
 
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const reduced = state === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const track = createTrack();
-  const start = baseUi(touch);
-  const patch = labState(state, start, track);
-  const ui = createStore<IUiSnapshot>({ ...start, reducedMotion: reduced, ...patch.ui });
-  const hud = createStore<IHudSnapshot>({ ...BASE_HUD, ...patch.hud });
-  const celebratedAt = state === 'finish' ? performance.now() : -Infinity;
+  // #region Page and timers: the same moves as mount, without the engine
 
-  const log = (name: string) => console.info(`[app lab] ${name}`);
+  /** A timeout that restart and the finish can cancel with the rest. */
+  const later = (run: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      run();
+    }, ms);
+    timers.add(id);
+  };
+  const cancelAll = () => {
+    timers.forEach(clearTimeout);
+    timers.clear();
+    clearInterval(lapTimer);
+  };
+
   const setPhase = (phase: TPhase, pauseReason: TPauseReason | null = null) => {
     ui.set({ phase, pauseReason });
     root.dataset.phase = phase;
   };
-  const runLights = () => {
-    setPhase('lights');
-    [1, 2, 3, 4, 5].forEach((lit) => setTimeout(() => ui.set({ lights: lit }), lit * 300));
-    setTimeout(() => {
-      ui.set({ lights: -1, launch: LAUNCH, hint: null });
-      setPhase('running');
-    }, 2000);
-    setTimeout(() => ui.set({ launch: null }), 4000);
+
+  const glideTo = (y: number, done?: () => void) => {
+    cancelAnimationFrame(glideFrame);
+    const from = scrollY;
+    const to = Math.max(0, Math.min(y, html.scrollHeight - innerHeight));
+    if (ui.get().calm || ui.get().reducedMotion || Math.abs(to - from) < 1) {
+      scrollTo({ top: to, behavior: 'instant' });
+      done?.();
+      return;
+    }
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startedAt) / DIVE_MS);
+      scrollTo({ top: from + (to - from) * easeInOut(t), behavior: 'instant' });
+      if (t < 1) glideFrame = requestAnimationFrame(step);
+      else done?.();
+    };
+    glideFrame = requestAnimationFrame(step);
   };
-  const endCelebration = () => {
-    if (ui.get().phase !== 'finish') return;
-    ui.set({ celebration: 'done' });
-    setPhase('summary');
+
+  const setDebrief = (on: boolean) => {
+    section.hidden = !on;
+    for (const link of document.querySelectorAll('a[data-skip]')) link.setAttribute('href', on ? `#${DEBRIEF_ID}` : '#dossier');
   };
-  const pause = () => {
-    if (ON_TRACK.includes(ui.get().phase)) setPhase('paused', 'menu');
-  };
-  // the game clears pauseReason for the Ready beat, then runs the lap again
-  const resume = () => {
-    if (ui.get().phase !== 'paused') return;
-    ui.set({ notice: null });
-    setPhase('paused');
-    setTimeout(() => {
-      if (ui.get().phase === 'paused' && ui.get().pauseReason === null) setPhase('running');
-    }, READY_MS);
-  };
-  const backToLap = () => {
+
+  const setBoard = (change: Partial<IBoardView>) => ui.set({ board: { ...ui.get().board, ...change } });
+  // #endregion
+
+  // #region The race: grid, lights, the scripted lap, the finish and its celebration
+
+  const enterGrid = () => {
+    cancelAll();
     html.classList.add('is-racing');
-    scrollTo(0, 0);
-    if (ON_TRACK.includes(ui.get().phase)) setPhase('paused', 'menu');
+    setDebrief(false);
+    hud.set(HUD_START);
+    ui.set({ intro01: 1, lights: 0, launch: null, hint: null, message: null, chapter: null, debrief: null, celebration: 'none' });
+    setPhase('grid');
     root.focus({ preventScroll: true });
   };
 
-  const actions: IRaceActions = {
-    start: () => {
-      if (ui.get().phase !== 'intro') return backToLap();
+  /** Back onto the lap screen with the race holding the page, then run. */
+  const toLap = (then: () => void) => {
+    if (html.classList.contains('is-racing')) return then();
+    glideTo(pageY(lap), () => {
       html.classList.add('is-racing');
-      scrollTo(0, 0);
-      setPhase('grid');
-      ui.set({ lap: 1, lights: 0 });
-      root.focus({ preventScroll: true });
+      then();
+    });
+  };
+
+  const endCelebration = () => {
+    if (celebratedAt === null) return;
+    celebratedAt = null;
+    cancelAll();
+    // signed out, so the mock sign in below can be tried
+    const summary = labState('signin', touch).ui;
+    ui.set({ celebration: 'done', debrief: summary?.debrief ?? null, board: summary?.board ?? ui.get().board });
+    setPhase('summary');
+    setDebrief(true);
+    html.classList.remove('is-racing');
+    glideTo(pageY(section), () => section.focus({ preventScroll: true }));
+  };
+
+  /** Any press jumps to the end state, but only one that began 400 ms or more after the finish. */
+  const skip = (pressedAt: number) => {
+    if (celebratedAt !== null && pressedAt - celebratedAt >= SKIP_AFTER_MS) endCelebration();
+  };
+
+  const finish = () => {
+    const raceMs = LAP_S * 1000 + 318;
+    clearInterval(lapTimer);
+    hud.set({ raceMs, progress: 1 });
+    ui.set({
+      celebration: 'full',
+      message: null,
+      announce: fill(COPY.game.announceFinish, { position: hud.get().position, field: 12, time: raceClock(raceMs, true) }),
+    });
+    setPhase('finish');
+    celebratedAt = performance.now();
+    later(endCelebration, CELEBRATION_MS);
+  };
+
+  /** The lap at 10 Hz, as the game publishes it; game time stands still while paused. */
+  const runLap = () => {
+    let t = 0;
+    let passes = 0;
+    let messageUntil = 0;
+    let cardUntil = 0;
+    lapTimer = window.setInterval(() => {
+      if (ui.get().phase !== 'running') return;
+      t += 0.1;
+      if (passes < PASS_AT_S.length && t >= PASS_AT_S[passes]) {
+        passes++;
+        const position = 12 - passes;
+        const passed = RIVALS[11 - passes];
+        ui.set({
+          message: { id: passes, text: fill(COPY.game.overtake, { points: PASS_POINTS }), kind: 'overtake', ms: MESSAGE_MS },
+          chapter: chapterCard(passed, position),
+          announce: fill(COPY.game.announcePass, { short: passed.chapter.short, position }),
+        });
+        messageUntil = t + MESSAGE_MS / 1000;
+        cardUntil = t + CARD_MS / 1000;
+      }
+      if (messageUntil && t >= messageUntil) ui.set({ message: null });
+      if (cardUntil && t >= cardUntil) ui.set({ chapter: null });
+      if (t >= LAUNCH_MS / 1000) ui.set({ launch: null });
+      const position = 12 - passes;
+      const kmh = Math.round(190 + 140 * Math.sin(t * 0.6) ** 2);
+      const sector: TSectorIndex = t < LAP_S / 3 ? 0 : t < (LAP_S * 2) / 3 ? 1 : 2;
+      hud.set({
+        speedKmh: kmh,
+        gear: Math.min(8, Math.max(1, Math.round(kmh / 42))),
+        raceMs: Math.floor(t * 10) * 100,
+        position,
+        ahead: towerRow(RIVALS[position - 2], '+0.8'),
+        behind: towerRow(RIVALS[position - 1], `${MINUS}1.2`),
+        energy01: Math.round((0.5 + 0.3 * Math.sin(t * 0.4)) * 50) / 50,
+        aeroOpen: kmh > 300,
+        towing: passes < PASS_AT_S.length && PASS_AT_S[passes] - t < 1.5,
+        sector,
+        sectorStates: SECTOR_STATES[sector],
+        progress: Math.round(clamp01(t / LAP_S) * 1000) / 1000,
+        points: passes * PASS_POINTS,
+      });
+      if (t >= LAP_S) finish();
+    }, 100);
+  };
+
+  const lights = (gapMs: number) => {
+    setPhase('lights');
+    for (let lit = 1; lit <= 5; lit++) later(() => ui.set({ lights: lit, announce: fill(COPY.game.announceLights, { n: lit }) }), lit * gapMs);
+    later(
+      () => {
+        ui.set({ lights: -1, launch: COPY.game.perfectLaunch, hint: touch ? COPY.game.hintTouch : COPY.game.hintDesktop, announce: COPY.game.announceGo });
+        setPhase('running');
+        later(() => ui.set({ hint: null }), HINT_MS);
+        runLap();
+      },
+      6 * gapMs,
+    );
+  };
+
+  const pauseFor = (reason: TPauseReason) => {
+    const { phase } = ui.get();
+    if (phase === 'paused') return ui.set({ pauseReason: reason });
+    if (!DRIVING.includes(phase)) return;
+    resumeTo = phase;
+    setPhase('paused', reason);
+  };
+
+  /** Read the chapters or one chapter: the race pauses, the page lets go and glides to the section. */
+  const leaveFor = (target: HTMLElement | null) => {
+    if (!target) return;
+    endCelebration();
+    pauseFor('dossier');
+    html.classList.remove('is-racing');
+    if (ui.get().notice === 'slow') ui.set({ notice: null });
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    glideTo(pageY(target));
+  };
+  // #endregion
+
+  const actions: IRaceActions = {
+    start() {
+      const { phase } = ui.get();
+      if (phase === 'summary') return actions.restart();
+      if (phase !== 'intro') return actions.backToLap();
+      glideTo(pageY(lap), enterGrid);
     },
-    go: () => {
-      if (ui.get().phase === 'grid') runLights();
+    go() {
+      if (ui.get().phase === 'grid') lights(LAMP_MS);
     },
-    pause,
-    resume,
-    togglePause: () => (ui.get().phase === 'paused' ? resume() : pause()),
-    restart: () => {
+    pause: () => pauseFor('menu'),
+    resume() {
+      if (ui.get().phase !== 'paused' || ui.get().pauseReason === null) return;
+      ui.set({ notice: null });
+      // the Ready beat: paused without a reason, then the race again
+      setPhase('paused');
+      later(() => setPhase(resumeTo), READY_MS);
+    },
+    togglePause: () => (ui.get().phase === 'paused' ? actions.resume() : actions.pause()),
+    restart() {
       if (ui.get().phase === 'intro') return;
-      ui.set({ celebration: 'none', lights: 0, lap: ui.get().lap + 1, toasts: [], radio: null, sectorCard: null });
-      hud.set({ speedKmh: 0, gear: 1, lapMs: 0 });
-      runLights();
+      celebratedAt = null;
+      toLap(() => {
+        enterGrid();
+        lights(QUICK_LAMP_MS);
+      });
     },
-    openDossier: () => {
-      endCelebration();
-      if (ON_TRACK.includes(ui.get().phase)) setPhase('paused', 'dossier');
-      if (ui.get().notice === 'slow') ui.set({ notice: null });
-      html.classList.remove('is-racing');
-      document.getElementById('dossier')?.focus();
+    openDossier: () => leaveFor(document.getElementById('dossier')),
+    openChapter: (anchor) => leaveFor(document.getElementById(anchor)),
+    backToLap() {
+      const { phase } = ui.get();
+      if (phase === 'intro') return;
+      if (phase === 'summary') return glideTo(pageY(section), () => section.focus({ preventScroll: true }));
+      toLap(() => {
+        if (phase === 'paused') setPhase('paused', 'menu');
+        root.focus({ preventScroll: true });
+      });
     },
-    backToLap,
     setAssist: (assist) => ui.set({ assist }),
     setAutodrive: (autodrive) => ui.set({ autodrive }),
     setCamera: (camera) => ui.set({ camera }),
-    cycleCamera: () => ui.set({ camera: next(CAMERAS, ui.get().camera) }),
+    cycleCamera: () => ui.set({ camera: CAMERAS[(CAMERAS.indexOf(ui.get().camera) + 1) % CAMERAS.length] }),
     setSound: (sound) => ui.set({ sound }),
     toggleSound: () => ui.set({ sound: !ui.get().sound }),
-    setGhost: (ghost) => ui.set({ ghost }),
-    cycleGhost: () => ui.set({ ghost: next(GHOSTS, ui.get().ghost) }),
     setCalm: (calm) => ui.set({ calm }),
     setQuality: (quality) => ui.set({ quality }),
-    clearProgress: () => log('clearProgress'),
-    skipCelebration: endCelebration,
-    showFinale: () => {
-      if (ui.get().phase !== 'summary' || !ui.get().summary?.fullSet) return;
-      ui.set({ finale: LAB_FINALE, celebration: 'full' });
-      setPhase('finale');
-      setTimeout(() => {
-        if (ui.get().phase === 'finale') ui.set({ celebration: 'done' });
-      }, FINALE_END_MS);
+    clearProgress: () => setBoard({ local: [] }),
+    boost: (down) => hud.set({ boosting: down }),
+    skipCelebration: () => skip(performance.now()),
+    setBoardScope: (scope) => setBoard({ scope }),
+    mountSignIn(container) {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Sign in (lab)' });
+      button.addEventListener('click', () => setBoard({ status: 'ready', account: 'Driver 4821' }));
+      container?.replaceChildren(button);
     },
-    closeFinale: () => {
-      ui.set({ celebration: 'done' });
-      setPhase('summary');
-    },
+    signOut: () => setBoard({ status: 'signed-out', account: null }),
+    rename: (name) => setBoard({ account: name }),
     copyEmail: () => log('copyEmail'),
-    copyResult: () => log('copyResult'),
+    copyResult: () => log(`copyResult: ${ui.get().debrief?.share ?? ''}`),
     loadAnyway: () => log('loadAnyway'),
-    reload: () => log('reload'),
-    keepDriving: resume,
-  };
-
-  setPhase(ui.get().phase, ui.get().pauseReason);
-  html.classList.toggle('is-racing', state !== 'intro' && state !== 'dossier');
-  root.dataset.live = '';
-  if (state === 'intro') {
-    const button = document.querySelector<HTMLTemplateElement>('template#race-tpl-start')?.content.firstElementChild?.cloneNode(true);
-    const slot = document.querySelector('[data-start-slot]');
-    if (button instanceof HTMLButtonElement && slot) {
-      button.disabled = false;
-      slot.replaceChildren(button);
-      button.addEventListener('click', () => actions.start());
-    }
-  }
-  if (state === 'finish') setTimeout(endCelebration, CELEBRATION_MS);
-  // as in mount: a press that began 400 ms or more after the finish ends the celebration
-  root.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (event.timeStamp - celebratedAt >= SKIP_AFTER_MS) endCelebration();
+    reload: () => location.reload(),
+    keepDriving() {
+      ui.set({ notice: null });
+      if (ui.get().phase === 'paused') actions.resume();
     },
-    { capture: true },
+  };
+
+  // the still sits where the canvas would: in the pin, under the overlay
+  Object.assign(stage.style, { position: '', inset: '', zIndex: '', background: '' });
+  mountStill(stage);
+  root.dataset.mode = '3d';
+  root.dataset.live = '';
+  root.dataset.phase = ui.get().phase;
+  const start = document.querySelector<HTMLTemplateElement>('template#race-tpl-start')?.content.firstElementChild?.cloneNode(true);
+  if (start instanceof HTMLButtonElement) {
+    start.disabled = false;
+    start.addEventListener('click', () => actions.start());
+    slot.replaceChildren(start);
+  }
+  addEventListener(
+    'scroll',
+    () => {
+      if (ui.get().phase !== 'intro') return;
+      const top = pageY(root);
+      ui.set({ intro01: Math.round(clamp01((scrollY - top) / Math.max(1, pageY(lap) - top)) * 100) / 100 });
+    },
+    { passive: true },
   );
+  root.addEventListener('pointerdown', (event) => skip(event.timeStamp), { capture: true });
+  root.addEventListener('keydown', (event) => skip(event.timeStamp));
   createRoot(app).render(createElement(Overlay, { hud, ui, actions }));
-  if (state === 'dossier') document.getElementById('dossier')?.focus();
-  if (state === 'play') play(track, hud, ui, root);
 
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      window.__race = {
-        ready: true,
-        mode: '3d',
-        start: actions.start,
-        seek: () => {},
-        setCamera: actions.setCamera,
-        setTier: () => {},
-        setAssist: actions.setAssist,
-        autopilot: actions.setAutodrive,
-        loseContext: () => {},
-        restoreContext: () => {},
-        setSet: () => {},
-        stats: () => ({ ...restStats('3d', reduced), phase: ui.get().phase, speedKmh: hud.get().speedKmh, lapMs: hud.get().lapMs }),
-      };
-    }),
-  );
-};
+  const { phase } = ui.get();
+  if (phase === 'summary') {
+    setDebrief(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: pageY(section), behavior: 'instant' })));
+  } else if (phase !== 'intro') {
+    scrollTo({ top: pageY(lap), behavior: 'instant' });
+    html.classList.add('is-racing');
+  }
+  if (phase === 'finish') {
+    celebratedAt = performance.now();
+    later(endCelebration, CELEBRATION_MS);
+  }
+  if (play) later(actions.go, 600);
 
-const SHIFT_S = 1.25; // each gear of the scripted run lasts this long
-
-/** The scripted throttle at t seconds: up through the gears, the revs climbing 60 to 100 percent in each. */
-const drive = (t: number) => {
-  const gear = Math.min(8, 1 + Math.floor(t / SHIFT_S));
-  const rpm01 = gear === 8 ? 0.97 : Math.min(1, 0.6 + 0.45 * ((t % SHIFT_S) / SHIFT_S));
-  return { gear, rpm01, kmh: Math.min(296, 60 + t * 28) };
-};
-
-/** A scripted stretch of lap 1: chips, radio cards and sector cards arrive where the content and the track put them. */
-const play = (track: ITrack, hud: IStore<IHudSnapshot>, ui: IStore<IUiSnapshot>, root: HTMLElement) => {
-  const startedAt = performance.now();
-  const seconds = () => (performance.now() - startedAt) / 1000;
-  // the loop's job on the real page: the rev strip's variables every frame in steps of 1/200, no React
-  const frame = () => {
-    const t = seconds();
-    const { rpm01 } = drive(t);
-    const gauges = root.querySelector<HTMLElement>('[data-gauges]');
-    gauges?.style.setProperty('--rpm', String(Math.round(rpm01 * 200) / 200));
-    gauges?.style.setProperty('--blink', rpm01 === 1 && Math.floor(t * 8) % 2 === 0 ? '1' : '0');
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-
-  let s = 0;
-  let passed = 0;
-  let id = 10;
-  let sector = 0;
-  let splitFromMs = 0;
-  let sectorStates: readonly [TSectorState, TSectorState, TSectorState] = ['live', 'none', 'none'];
-  const toast = (item: IToast) => {
-    ui.set({ toasts: [...ui.get().toasts, item].slice(-2) });
-    setTimeout(() => ui.set({ toasts: ui.get().toasts.filter((shown) => shown.id !== item.id) }), TOAST_IDLE_MS);
-  };
-  const timer = setInterval(() => {
-    const t = seconds();
-    const { gear, kmh } = drive(t);
-    const lapMs = Math.floor(t * 10) * 100;
-    s = Math.min(track.length, s + kmh / 36);
-    for (; passed < CHIPS.length && CHIPS[passed].s <= s; passed++) {
-      if (FORK_SECOND.includes(passed)) continue;
-      // lap 1: every chip is new to the set, so a gold one brings its radio card unless one is already showing
-      if (!CHIPS[passed].gold) toast(chipToast(passed, id++, true));
-      else if (!ui.get().radio) {
-        const card = radioFor(passed, id++);
-        ui.set({ radio: card });
-        setTimeout(() => ui.set({ radio: null }), card.ms);
-      }
-    }
-    const at = lapAt(track, s, ALL_CHIPS);
-    // lap 1: every split is a personal best
-    if (at.sector > sector && (sector === 0 || sector === 1)) {
-      const card = sectorCardFor(track, sector, at.lapBySector[sector], lapMs - splitFromMs, 'green', id++);
-      ui.set({ sectorCard: card });
-      setTimeout(() => ui.set({ sectorCard: null }), card.ms);
-      splitFromMs = lapMs;
-      sector = at.sector;
-      sectorStates = sector === 1 ? ['green', 'live', 'none'] : ['green', 'green', 'live'];
-    }
-    hud.set({ ...at, speedKmh: Math.round(kmh), gear, lapMs, sectorStates, score: at.chips * 100 + Math.round(s) });
-    if (s >= track.length) clearInterval(timer);
-  }, 100);
+  const hooks = installTestHooks('3d');
+  Object.assign(hooks, {
+    ready: true,
+    start() {
+      if (ui.get().phase !== 'intro') return actions.restart();
+      scrollTo({ top: pageY(lap), behavior: 'instant' });
+      enterGrid();
+      lights(QUICK_LAMP_MS);
+    },
+    setIntro(t01: number) {
+      const top = pageY(root);
+      scrollTo({ top: top + clamp01(t01) * (pageY(lap) - top), behavior: 'instant' });
+    },
+    setCamera: actions.setCamera,
+    setAssist: actions.setAssist,
+    autopilot: actions.setAutodrive,
+    stats: () => ({ ...restStats('3d', ui.get().reducedMotion), phase: ui.get().phase, speedKmh: hud.get().speedKmh, raceMs: hud.get().raceMs, position: hud.get().position }),
+  });
 };

@@ -1,5 +1,6 @@
-// The input module (gdd 4): the wheel, the mouse, a press, a finger, the drive keys and a pad write preallocated
-// numbers between steps, and sample() turns them into one IInputFrame per fixed step without allocating.
+// The input module (gdd 4, v3 section 4): the wheel, the mouse, a press, a finger, the drive keys, the touch Boost
+// button and a pad write preallocated numbers between steps, and sample() turns them into one IInputFrame per fixed
+// step without allocating.
 import type { IInput, IInputFrame, TDevice, TDriveKey, TInputSource } from '../contracts';
 import { createReservoirs } from './reservoir';
 
@@ -34,10 +35,11 @@ const SLIDE_BRAKE_FULL_PX = 140;
 const PAD_DEAD = 0.12;
 const PAD_THROTTLE = 7;
 const PAD_BRAKE = 6;
+const PAD_BOOST = 5;
 const PAD_PAUSE = 9;
 const PAD_CAMERA = 3;
 
-const KEY_INDEX: Readonly<Record<TDriveKey, number>> = { throttle: 0, brake: 1, left: 2, right: 3 };
+const KEY_INDEX: Readonly<Record<TDriveKey, number>> = { throttle: 0, brake: 1, left: 2, right: 3, boost: 4 };
 
 const clamp1 = (value: number) => (value < -1 ? -1 : value > 1 ? 1 : value);
 
@@ -82,10 +84,11 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     forward: false,
     steerTouched: false,
     pad: -1,
+    padBoost: false,
     padPause: false,
     padCamera: false,
   };
-  const keys = new Int8Array(4);
+  const keys = new Int8Array(5);
   let device: TDevice = coarse ? 'touch' : 'desktop';
   let lastSource: TInputSource = coarse ? 'touch' : 'wheel';
 
@@ -199,6 +202,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       flags.pad = -1;
       raw.padThrottle = 0;
       raw.padBrake = 0;
+      flags.padBoost = false;
     }
   };
 
@@ -214,6 +218,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     const x = pad.axes[0] ?? 0;
     raw.padThrottle = pad.buttons[PAD_THROTTLE]?.value ?? 0;
     raw.padBrake = pad.buttons[PAD_BRAKE]?.value ?? 0;
+    flags.padBoost = pad.buttons[PAD_BOOST]?.pressed === true;
     if (Math.abs(x) > PAD_DEAD) {
       raw.steerU = clamp1((x - Math.sign(x) * PAD_DEAD) / (1 - PAD_DEAD));
       flags.pointerLive = true;
@@ -244,6 +249,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     raw.slideBrake = 0;
     raw.padThrottle = 0;
     raw.padBrake = 0;
+    flags.padBoost = false;
     raw.axis = 0;
     reservoirs.clear();
   };
@@ -294,6 +300,8 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       }
       if (!flags.enabled) return;
       keys[index] = 1;
+      // the touch Boost button arrives here too: boost alone never says which device is in use
+      if (name === 'boost') return;
       noteSource('keys');
       if (name === 'throttle') flags.forward = true;
       else if (name === 'left' || name === 'right') {
@@ -326,6 +334,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       out.touchU = raw.touchU;
       out.nudgeU = raw.nudge;
       out.push = reservoirs.push;
+      out.boost = keys[4] === 1 || flags.padBoost;
       out.forward = flags.forward;
       out.steerTouched = flags.steerTouched;
       out.source = lastSource;

@@ -1,31 +1,36 @@
-// From what the visitor does to what the car is asked (gdd 4 and 5.3): the steering target of each mode, line assist,
-// Autodrive's takeover, auto hold, Push and the assist speed. Also the autopilot that drives the reference lap. Runs
-// every step, so numbers cross calls inside objects, as in sim/vehicle.ts.
+// From what the visitor does to what the player's car is asked (gdd 4 and 5.3, v3 section 4): the steering target of
+// Assisted and Pro, line assist, auto hold, Push, the assist speed and boost. Under Autodrive the rival driver drives
+// the car, and any steer input takes over for 3 s before the target blends back. Runs every step, so numbers cross
+// calls inside objects, as in sim/vehicle.ts.
 import type { IInputFrame, ITrack, TAssistMode } from '../contracts';
+import { CAR_LENGTH, CAR_WIDTH } from './contact';
 import { brakeCapability, G } from './limits';
 import type { IAssistQuery, ILine, ILinePoint } from './line';
+import { createRoomKeeper, type IRivalDriver, type IRoom, type ITraffic } from './rival';
 import { REACH_MARGIN, type IPedals, type IVehicle } from './vehicle';
 
-/** gdd 5.3 assist speed factors, the second with Push; Pro has none. Tuned on the real simulation (gdd 5.10). */
+/** v3 section 4 assist speed factors, the second with Push; Pro has none. */
 export const ASSIST_FACTORS: Readonly<Record<TAssistMode, readonly [number, number] | null>> = {
-  cruise: [0.72, 0.75],
   assisted: [0.94, 0.97],
   pro: null,
 };
-export const AUTODRIVE_FACTOR = 0.94;
-const AUTODRIVE_THROTTLE = 0.85;
-const CRUISE_SPAN_M = 3; // Cruise steers within this of the line
 const KEY_RATE_SLOW = 5; // m/s the target moves under a held key, easing to the fast rate at 300 km/h
 const KEY_RATE_FAST = 3;
 const LINE_ASSIST_WAIT_S = 0.8;
 const LINE_ASSIST_RATE = 1.5; // m/s back toward the line
-const CRUISE_EASE = 7.5; // per second: the offset is 95 percent gone after 0.4 s once the pointer leaves
-const ASSISTED_EASE = 3; // per second: back on the line within about 1 s
+const MOUSE_EASE = 3; // per second: back on the line within about 1 s once the pointer leaves
 export const TAKEOVER_S = 3;
 export const BLEND_S = 0.6;
 const AUTO_HOLD_AFTER_S = 2.5;
 const AUTO_HOLD_DECEL = 0.5 * G;
 const ASSIST_BRAKE_SPAN = 3; // m/s over the assist speed that asks for full brakes
+const SWERVE_M = 2; // a target this far across from the car is a swerve: the aero closes
+const KISS_MS = 0.8; // Assisted closes on a car straight ahead at no more than this at contact: a rub, never a hit
+const KISS_DECEL = 10; // m/s² that closing is planned with
+const KISS_DECEL_BRAKING = 3;
+const NO_BRAKE = 0.01;
+const KISS_SPAN = 1; // m/s over the kiss speed that asks for full brakes
+const KISS_LANE = CAR_WIDTH + 0.3; // across, a car this close to the car or its target is on a collision course
 const TOP = 300 / 3.6;
 
 type TSteerKind = 'none' | 'mouse' | 'keys' | 'touch';
@@ -39,37 +44,42 @@ export interface IDriverStatus {
 export interface IDriver {
   mode: TAssistMode;
   autodrive: boolean;
+  launch: number; // share of the engine's push, below 1 only during a slow launch (gdd 8.2)
   readonly pedals: IPedals;
   readonly status: IDriverStatus;
   /** Target on the car where it stands; on the grid, after a seek and on a mode change. */
   reset(): void;
-  /** One step of the visitor's input; drive below 1 is a slow launch. */
-  drive(frame: Readonly<IInputFrame>, drive: number, dt: number): IPedals;
-  /** The racing line at factor times its limit with a steady throttle, never faster than cap (m/s). */
-  autopilot(factor: number, throttle: number, cap: number): IPedals;
+  /** One step of the visitor's input while racing. */
+  drive(frame: Readonly<IInputFrame>, dt: number): IPedals;
 }
 
-export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle): IDriver => {
+export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto: IRivalDriver, traffic: ITraffic, self: number): IDriver => {
   const { car, motion } = vehicle;
   const { wallLeft, wallRight, count } = track.tables;
-  const pedals: IPedals = { throttle: 0, brake: 0, drive: 1, target: 0, targetRate: 0, targetAccel: 0 };
+  const { length } = track;
+  const half = length / 2;
+  const pedals: IPedals = { throttle: 0, brake: 0, drive: 1, target: 0, targetRate: 0, targetAccel: 0, boost: false, offLine: false };
   const status: IDriverStatus = { pushing: false, holding: false, stoppedS: 0 };
   const lp: ILinePoint = { s: 0, d: 0, slope: 0, bend: 0 };
   const ask: IAssistQuery = { s: 0, speed: 0, factor: 1, assist: 0 };
+  const room: IRoom = { target: 0, lineD: 0, held: false };
+  const keepRoom = createRoomKeeper(track, traffic, self);
   const reach = { left: 0, right: 0 }; // how far each side of the centre the target may go where the car is, m
   const steer = {
     target: 0,
     offset: 0, // target minus the line while locked
     locked: true, // the target rides the line
+    live: false, // the visitor steered this step
     kind: 'none' as TSteerKind,
     sinceSteer: 0,
     anchor: 0,
     touching: false,
     takeover: 0,
     blend: 1, // 1 when Autodrive's blend back is done
-    blendFrom: 0,
+    blendFrom: 0, // target minus Autodrive's target when the takeover ended
     zeroCharge: 0,
   };
+  const ahead = { gap: 0, speed: 0, braking: 0 };
 
   /** Reads the line and the reach under the car; the target follows the line when locked. */
   const follow = () => {
@@ -82,106 +92,142 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle): IDr
     else steer.offset = steer.target - lp.d;
   };
 
-  /** Writes the target into the pedals, clamped to the reach, with the line's motion fed forward when riding it. */
+  /** Writes the target into the pedals, clamped to the reach; the assist never squeezes a car alongside. */
   const aim = () => {
-    const reachLeft = reach.left;
-    const reachRight = reach.right;
-    const clamped = steer.target > reachLeft || steer.target < -reachRight;
-    if (clamped) steer.target = steer.target > reachLeft ? reachLeft : -reachRight;
+    let clamped = steer.target > reach.left || steer.target < -reach.right;
+    if (clamped) steer.target = steer.target > reach.left ? reach.left : -reach.right;
+    if (!steer.live) {
+      room.target = steer.target;
+      room.lineD = lp.d;
+      keepRoom(room);
+      if (room.held) {
+        steer.target = room.target;
+        steer.offset = steer.target - lp.d;
+        clamped = true;
+      }
+    }
     pedals.target = steer.target;
-    const ride = steer.locked && !clamped;
-    pedals.targetRate = ride ? lp.slope * motion.sRate : 0;
-    pedals.targetAccel = ride ? lp.bend * motion.sRate * motion.sRate + lp.slope * motion.sAccel : 0;
+    const ride = steer.locked && !clamped ? 1 : 0;
+    pedals.targetRate = ride * lp.slope * motion.sRate;
+    pedals.targetAccel = ride * (lp.bend * motion.sRate * motion.sRate + lp.slope * motion.sAccel);
   };
 
-  const steerByInput = (frame: Readonly<IInputFrame>, mode: TAssistMode, dt: number) => {
-    const cruise = mode === 'cruise';
-    const reachLeft = reach.left;
-    const reachRight = reach.right;
-    const span = cruise ? CRUISE_SPAN_M : (reachLeft + reachRight) / 2;
+  /** Assisted and Pro: the mouse band spans the reach, keys move the target, a finger moves it from where it landed. */
+  const steerByInput = (frame: Readonly<IInputFrame>, dt: number) => {
+    const span = (reach.left + reach.right) / 2;
     if (frame.touchLive) {
-      if (!steer.touching) steer.anchor = cruise ? steer.offset : steer.target;
-      if (cruise) steer.offset = steer.anchor - frame.touchU * span;
-      else steer.target = steer.anchor - frame.touchU * span;
+      if (!steer.touching) steer.anchor = steer.target;
+      steer.target = steer.anchor - frame.touchU * span;
       steer.kind = 'touch';
     } else if (frame.steerAxis !== 0) {
       const rate = KEY_RATE_SLOW - (KEY_RATE_SLOW - KEY_RATE_FAST) * Math.min(1, car.speed / TOP);
-      if (cruise) steer.offset -= frame.steerAxis * rate * dt;
-      else steer.target -= frame.steerAxis * rate * dt;
+      steer.target -= frame.steerAxis * rate * dt;
       steer.kind = 'keys';
     } else if (frame.pointerLive) {
       const u = frame.steerU;
-      if (cruise) steer.offset = -u * span;
-      else steer.target = u <= 0 ? -u * reachLeft : -u * reachRight;
+      steer.target = u <= 0 ? -u * reach.left : -u * reach.right;
       steer.kind = 'mouse';
     }
     steer.touching = frame.touchLive;
     if (frame.nudgeU !== 0) {
-      if (cruise) steer.offset -= frame.nudgeU;
-      else steer.target -= frame.nudgeU;
+      steer.target -= frame.nudgeU;
       steer.kind = 'touch';
     }
-    const live = frame.touchLive || frame.steerAxis !== 0 || (frame.pointerLive && steer.kind === 'mouse') || frame.nudgeU !== 0;
-    if (live) {
+    steer.live = frame.touchLive || frame.steerAxis !== 0 || (frame.pointerLive && steer.kind === 'mouse') || frame.nudgeU !== 0;
+    if (steer.live) {
       steer.sinceSteer = 0;
-      if (!cruise) steer.locked = false;
+      steer.locked = false;
     } else {
       steer.sinceSteer += dt;
-      if (mode !== 'pro') release(cruise, dt);
-    }
-    if (cruise) {
-      steer.offset = Math.max(-span, Math.min(span, steer.offset));
-      steer.locked = true;
+      if (driver.mode !== 'pro') release(dt);
     }
     if (steer.locked) steer.target = lp.d + steer.offset;
     else steer.offset = steer.target - lp.d;
   };
 
-  /** Line assist (gdd 4.5, 4.6, 5.3): what the target does when nothing steers. */
-  const release = (cruise: boolean, dt: number) => {
+  /** Line assist (gdd 4.5, 4.6, 5.3): released, the target drifts back onto the line after 0.8 s. */
+  const release = (dt: number) => {
     if (steer.kind === 'mouse') {
       steer.locked = true;
-      steer.offset *= Math.exp(-(cruise ? CRUISE_EASE : ASSISTED_EASE) * dt);
-    } else if (steer.kind !== 'none' && steer.sinceSteer > LINE_ASSIST_WAIT_S) {
+      steer.offset *= Math.exp(-MOUSE_EASE * dt);
+    } else if (steer.sinceSteer > LINE_ASSIST_WAIT_S) {
       steer.locked = true;
       const step = LINE_ASSIST_RATE * dt;
-      steer.offset = steer.offset > step ? steer.offset - step : steer.offset < -step ? steer.offset + step : 0;
+      steer.offset -= Math.min(step, Math.max(-step, steer.offset));
     }
   };
 
-  /** Autodrive: any steer input takes over for 3 s, then the target blends back onto the line over 0.6 s. */
-  const steerAutodrive = (frame: Readonly<IInputFrame>, dt: number) => {
+  /** Autodrive: the rival driver's pedals; a steer input takes over for 3 s, then the target blends back over 0.6 s. */
+  const autodrive = (frame: Readonly<IInputFrame>, dt: number) => {
+    const driven = auto.drive(dt);
+    pedals.throttle = driven.throttle;
+    pedals.brake = driven.brake;
+    pedals.boost = pedals.boost || auto.boost;
     if (frame.steerTouched) steer.takeover = TAKEOVER_S;
     if (steer.takeover > 0) {
       steer.takeover -= dt;
-      steerByInput(frame, driver.mode, dt);
+      steerByInput(frame, dt);
+      aim();
       if (steer.takeover <= 0) {
         steer.blend = 0;
-        steer.blendFrom = steer.target - lp.d;
+        steer.blendFrom = steer.target - driven.target;
       }
       return;
     }
-    steer.locked = true;
+    steer.live = false;
     steer.blend = Math.min(1, steer.blend + dt / BLEND_S);
-    steer.offset = steer.blendFrom * (1 - steer.blend);
-    steer.target = lp.d + steer.offset;
+    steer.target = driven.target + steer.blendFrom * (1 - steer.blend);
+    steer.offset = steer.target - lp.d;
+    steer.locked = true;
+    pedals.target = steer.target;
+    pedals.targetRate = driven.targetRate;
+    pedals.targetAccel = driven.targetAccel;
   };
 
-  /** gdd 5.2 step 2: the assist speed at ask.factor caps the throttle and adds brakes, never letting the car past cap. */
-  const assist = (cap: number) => {
+  /** The nearest car ahead on a collision course with this one, lanes measured from the line; false when none. */
+  const findAhead = () => {
+    const own = car.d - lp.d;
+    const aim = pedals.target - lp.d;
+    ahead.gap = Infinity;
+    for (let id = 0; id < traffic.cars.length; id++) {
+      if (id === self || traffic.active[id] === 0) continue;
+      let g = traffic.cars[id].s - car.s;
+      if (g > half) g -= length;
+      else if (g < -half) g += length;
+      // in the lane, or moving into it
+      const lane = traffic.offset[id];
+      const going = traffic.aim[id];
+      if (g <= 0 || g >= ahead.gap) continue;
+      if (Math.min(Math.abs(lane - own), Math.abs(lane - aim), Math.abs(going - own), Math.abs(going - aim)) >= KISS_LANE) continue;
+      ahead.gap = g;
+      ahead.speed = traffic.cars[id].speed;
+      ahead.braking = traffic.cars[id].brake > NO_BRAKE ? 1 : 0;
+    }
+    return ahead.gap < Infinity;
+  };
+
+  /** gdd 5.2 step 2: the assist speed at ask.factor caps the throttle and adds brakes; a car ahead is closed on softly. */
+  const assist = () => {
     ask.s = car.s;
     ask.speed = car.speed;
     line.assistSpeed(ask);
-    const limit = Math.min(cap, ask.assist);
-    if (car.speed > limit) {
+    if (car.speed > ask.assist) {
       pedals.throttle = 0;
-      pedals.brake = Math.max(pedals.brake, Math.min(1, (car.speed - limit) / ASSIST_BRAKE_SPAN));
+      pedals.brake = Math.max(pedals.brake, Math.min(1, (car.speed - ask.assist) / ASSIST_BRAKE_SPAN));
     }
+    if (!findAhead()) return;
+    // planned gently behind a braking car, which may yet brake harder
+    const decel = KISS_DECEL - ahead.braking * (KISS_DECEL - KISS_DECEL_BRAKING);
+    const kiss = ahead.speed + Math.sqrt(KISS_MS * KISS_MS + 2 * decel * Math.max(0, ahead.gap - CAR_LENGTH));
+    if (car.speed <= kiss) return;
+    pedals.throttle = 0;
+    pedals.brake = Math.max(pedals.brake, Math.min(1, (car.speed - kiss) / KISS_SPAN));
   };
 
   const driver: IDriver = {
-    mode: 'cruise',
+    mode: 'assisted',
     autodrive: false,
+    launch: 1,
     pedals,
     status,
     reset() {
@@ -190,52 +236,44 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle): IDr
       steer.target = car.d;
       steer.offset = car.d - lp.d;
       steer.locked = driver.mode !== 'pro';
+      steer.live = false;
       steer.kind = 'none';
       steer.sinceSteer = 0;
       steer.touching = false;
       steer.takeover = 0;
-      steer.blend = 0;
-      steer.blendFrom = steer.offset;
+      steer.blend = 1;
+      steer.blendFrom = 0;
       steer.zeroCharge = 0;
       status.pushing = false;
       status.holding = false;
       status.stoppedS = 0;
     },
-    drive(frame, drive, dt) {
-      const { mode, autodrive } = driver;
+    drive(frame, dt) {
+      const factors = ASSIST_FACTORS[driver.mode];
       follow();
-      if (autodrive) steerAutodrive(frame, dt);
-      else steerByInput(frame, mode, dt);
-      aim();
-
-      const factors = ASSIST_FACTORS[mode];
-      pedals.drive = drive;
-      pedals.brake = frame.brake;
-      pedals.throttle = frame.brake > 0.05 ? 0 : autodrive ? AUTODRIVE_THROTTLE : frame.charge;
-      steer.zeroCharge = frame.charge > 0 ? 0 : steer.zeroCharge + dt;
-      status.holding = !autodrive && factors !== null && steer.zeroCharge >= AUTO_HOLD_AFTER_S;
-      if (status.holding) pedals.brake = Math.max(pedals.brake, AUTO_HOLD_DECEL / brakeCapability(car.speed));
-      status.stoppedS = status.holding && car.speed < 0.1 ? status.stoppedS + dt : 0;
-      status.pushing = !autodrive && factors !== null && frame.push;
-      if (autodrive) {
-        ask.factor = AUTODRIVE_FACTOR;
-        assist(Infinity);
-      } else if (factors) {
-        ask.factor = frame.push ? factors[1] : factors[0];
-        assist(Infinity);
+      pedals.drive = driver.launch;
+      pedals.boost = frame.boost;
+      if (driver.autodrive) {
+        autodrive(frame, dt);
+        status.pushing = false;
+        status.holding = false;
+        status.stoppedS = 0;
+      } else {
+        steerByInput(frame, dt);
+        aim();
+        pedals.brake = frame.brake;
+        pedals.throttle = frame.charge * (frame.brake > 0.05 ? 0 : 1);
+        steer.zeroCharge = (steer.zeroCharge + dt) * (frame.charge > 0 ? 0 : 1);
+        status.holding = factors !== null && steer.zeroCharge >= AUTO_HOLD_AFTER_S;
+        if (status.holding) pedals.brake = Math.max(pedals.brake, AUTO_HOLD_DECEL / brakeCapability(car.speed));
+        status.stoppedS = (status.stoppedS + dt) * (status.holding && car.speed < 0.1 ? 1 : 0);
+        status.pushing = factors !== null && frame.push;
+        if (factors) {
+          ask.factor = frame.push ? factors[1] : factors[0];
+          assist();
+        }
       }
-      return pedals;
-    },
-    autopilot(factor, throttle, cap) {
-      steer.locked = true;
-      steer.offset = 0;
-      follow();
-      aim();
-      pedals.drive = 1;
-      pedals.brake = 0;
-      pedals.throttle = throttle;
-      ask.factor = factor;
-      assist(cap);
+      pedals.offLine = Math.abs(pedals.target - car.d) > SWERVE_M;
       return pedals;
     },
   };

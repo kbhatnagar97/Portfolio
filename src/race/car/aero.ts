@@ -1,15 +1,15 @@
-// Wings, floor and diffuser of gdd 13.1 and car-realism 7 and 8: inverted cambered elements with real slot gaps,
-// endplates, the swan neck pylons, the floor with its edge curl, plank and fences, and the diffuser with strakes.
+// Wings, floor and diffuser of the 2026 car (research car-2026 3 and 4.3): a front wing swept back toward the tyres, a
+// shallow rear wing inside its box on one central pylon, both with active flaps; the floor with its edge curl, plank,
+// fences, wheel wake boards and feet, and the diffuser with two deep strakes a side.
 import { Vector2 } from 'three';
 import type { BufferGeometry } from 'three';
 import type { IBuildJob } from '../contracts';
-import { airfoil, around, detailed, lerp, mirrorX, path3, plate, rect, smoothstep, steps, surface, sweep } from './geometry';
+import { airfoil, around, clamp, detailed, lerp, mirrorX, plate, rect, smoothstep, steps, surface } from './geometry';
 import type { IAirfoil, TPlane, TRing } from './geometry';
-import { BIN_ATTRIBUTES, carbonPart, keep, LIGHT, lightPart, paintPart, PART } from './parts';
+import { BIN_ATTRIBUTES, carbonPart, FLAP, flapPart, keep, LIGHT, lightPart, paintPart, PART } from './parts';
 import type { IBins } from './parts';
 import { DEG } from './spec';
 
-const TAU = Math.PI * 2;
 const le2 = new Vector2();
 const f2 = new Vector2();
 
@@ -60,10 +60,16 @@ const chordLivery = (chord: number) => (section: number, span: number, out: numb
   out[1] = chord * (1 - (1 - Math.cos(Math.PI * Math.abs(2 * section - 1))) / 2);
 };
 
-/** spanRows: sections across the span; an element whose section never changes along it needs only one band. */
-const buildElement = (e: IElement, spanRows: number, detail: number, part: number) => {
+interface IFlap {
+  readonly group: number;
+  hinge(x: number, out: Vector2): Vector2; // (z, y) of the group's hinge line at x
+}
+
+/** spanRows: sections across the span. A flap makes the element part of an active group that turns on aero01. */
+const buildElement = (e: IElement, spanRows: number, detail: number, part: number, flap?: IFlap) => {
   const geometry = surface(elementRing(e), steps(spanRows, -e.span, e.span), detailed(40, detail, 12));
-  return paintPart(geometry, part, 1, part === PART.wingStripe ? chordLivery(e.chord) : undefined);
+  const painted = paintPart(geometry, part, 1, part === PART.wingStripe ? chordLivery(e.chord) : undefined);
+  return flap ? flapPart(painted, flap.group, flap.hinge) : painted;
 };
 
 /** Distance below the top edge of an endplate outline, for the yellow line. */
@@ -76,15 +82,15 @@ const belowTop = (top: readonly [number, number][]) => (z: number, y: number) =>
   return 1;
 };
 
-// Front wing: a low neutral centre section and two flaps (car-realism 7.1).
+// Front wing: a low neutral centre section and two flaps, swept back toward the tyres (RS-FW-PROFILES).
 
-const FRONT_SPAN = 0.92;
-const outboard = (x: number) => smoothstep(0.3, 0.9, Math.abs(x));
+const FRONT_SPAN = 0.675;
+const outboard = (x: number) => smoothstep(0.22, 0.66, Math.abs(x));
 const FRONT_MAIN: IElement = {
   chord: 0.24,
   foil: foil(0.1, 0.06, 0.24),
   span: FRONT_SPAN,
-  leading: (x, out) => out.set(-2.92 + 0.04 * (x / FRONT_SPAN) ** 2, 0.075 + 0.1 * outboard(x)),
+  leading: (x, out) => out.set(-2.925 + 0.225 * (Math.abs(x) / FRONT_SPAN) ** 1.5, 0.075 + 0.1 * outboard(x)),
   angle: () => 4 * DEG,
 };
 const FRONT_FLAP: IElement = {
@@ -101,67 +107,122 @@ const FRONT_TAB: IElement = {
   leading: behind(FRONT_FLAP, 0.02, 0.012),
   angle: () => 35 * DEG,
 };
-// low at the nose, rising to cover the tab's trailing edge, the top rolled down into the leading edge
+// both rear profiles turn together about the first one's leading edge (rule C3.10.10: within 25 mm of it)
+const FRONT_ACTIVE: IFlap = { group: FLAP.front, hinge: (x, out) => FRONT_FLAP.leading(x, out) };
+// set back near the tyre, rising toward it (RS-FWEP-SIDE)
 const FRONT_PLATE: [number, number][] = [
-  [-2.97, 0.045],
-  [-2.42, 0.045],
-  [-2.4, 0.13],
-  [-2.42, 0.36],
-  [-2.5, 0.385],
-  [-2.7, 0.33],
-  [-2.88, 0.25],
-  [-2.97, 0.16],
+  [-2.65, 0.115],
+  [-2.675, 0.21],
+  [-2.325, 0.385],
+  [-2.175, 0.385],
+  [-2.16, 0.26],
+  [-2.1, 0.115],
+];
+const FRONT_PLATE_X = 0.68;
+// the endplate's foot runs out toward the tyre (RS-FWEP-TOP), (x, z)
+const FRONT_FOOT: [number, number][] = [
+  [0.675, -2.65],
+  [0.8, -2.6],
+  [0.895, -2.42],
+  [0.895, -2.15],
+  [0.675, -2.1],
 ];
 
-// Rear wing: three elements between square endplates on twin swan neck pylons (car-realism 7.2).
+// Rear wing: three shallow elements inside the 2026 box between inward curving endplates (RV-RW-PROFILES).
 
-const REAR_SPAN = 0.5;
-const fixed = (z: number, y: number) => (_x: number, out: Vector2) => out.set(z, y);
+const REAR_SPAN = 0.535;
+// toward the tips the stack rises and flattens to fit the box, which is 95 mm deep there
+const tipRise = (x: number) => 0.03 * smoothstep(0.15, REAR_SPAN, Math.abs(x));
+const tipFlat = (x: number) => 1 - 0.35 * smoothstep(0.15, REAR_SPAN, Math.abs(x));
 const REAR_MAIN: IElement = {
-  chord: 0.26,
-  foil: foil(0.12, 0.07, 0.26),
+  chord: 0.22,
+  foil: foil(0.12, 0.07, 0.22),
   span: REAR_SPAN,
-  leading: fixed(2.03, 0.685),
-  angle: () => 8 * DEG,
+  leading: (x, out) => out.set(1.875, 0.775 + tipRise(x)),
+  angle: () => 5 * DEG,
 };
 const REAR_FLAP: IElement = {
-  chord: 0.17,
-  foil: foil(0.09, 0.08, 0.17),
+  chord: 0.15,
+  foil: foil(0.09, 0.08, 0.15),
   span: REAR_SPAN,
-  leading: fixed(2.257, 0.734),
-  angle: () => 28 * DEG,
+  leading: behind(REAR_MAIN, 0.019, 0.011),
+  angle: (x) => 16 * DEG * tipFlat(x),
 };
 const REAR_TAB: IElement = {
-  chord: 0.12,
-  foil: foil(0.08, 0.06, 0.12),
+  chord: 0.11,
+  foil: foil(0.08, 0.06, 0.11),
   span: REAR_SPAN,
-  leading: fixed(2.38, 0.826),
-  angle: () => 45 * DEG,
+  leading: behind(REAR_FLAP, 0.009, 0.01),
+  angle: (x) => 28 * DEG * tipFlat(x),
 };
+// the two upper elements turn as one about a line three quarters back along them (rule C3.11.6)
+const REAR_ACTIVE: IFlap = {
+  group: FLAP.rear,
+  hinge: (x, out) => {
+    REAR_FLAP.leading(x, out);
+    const z = out.x;
+    const y = out.y;
+    trailingOf(REAR_TAB, x, out);
+    return out.set(lerp(z, out.x, 0.75), lerp(y, out.y, 0.75));
+  },
+};
+// RS-RWEP side outline; points on the front and rear edges let the lower part bend inward
 const REAR_PLATE: [number, number][] = [
-  [1.98, 0.52],
-  [2.2, 0.45],
-  [2.52, 0.47],
-  [2.56, 0.6],
-  [2.54, 0.93],
-  [2.36, 0.96],
-  [2.0, 0.8],
+  [1.865, 0.835],
+  [1.95, 0.905],
+  [2.44, 0.905],
+  [2.411, 0.765],
+  [2.398, 0.7],
+  [2.378, 0.6],
+  [2.357, 0.5],
+  [2.325, 0.345],
+  [2.075, 0.345],
+  [2.017, 0.45],
+  [1.962, 0.55],
+  [1.907, 0.65],
+  [1.879, 0.71],
+  [1.865, 0.735],
 ];
-const PYLON: [number, number, number][] = [
-  [0.065, 0.36, 1.98],
-  [0.065, 0.5, 2.02],
-  [0.065, 0.66, 2.05],
-  [0.065, 0.745, 2.065],
-  [0.065, 0.752, 2.11],
-  [0.065, 0.722, 2.15],
+const REAR_PLATE_X = 0.555;
+const REAR_PLATE_BEND = { from: 0.71, to: 0.46, x: 0.36 };
+// one central pylon from the crash structure up under the main plane (RV-RW-PYLON)
+const PYLON: [number, number][] = [
+  [1.72, 0.36],
+  [1.86, 0.36],
+  [2.02, 0.52],
+  [2.12, 0.72],
+  [2.09, 0.785],
+  [1.93, 0.775],
+  [1.72, 0.52],
 ];
 
-const PLATE_THICKNESS = 0.006;
+const PLATE_THICKNESS = 0.01;
+
+/**
+ * Bends the part of a plate below `from` inward, reaching x at `to`. The two faces take the bent surface's own
+ * normal, which depends on height alone, so the light runs smoothly across the long triangles of the outline.
+ */
+const bendIn = (geometry: BufferGeometry, offset: number, bend: typeof REAR_PLATE_BEND) => {
+  const p = geometry.getAttribute('position');
+  const n = geometry.getAttribute('normal');
+  const height = bend.to - bend.from;
+  for (let i = 0; i < p.count; i++) {
+    const t = clamp((p.getY(i) - bend.from) / height, 0, 1);
+    p.setX(i, p.getX(i) - offset + lerp(offset, bend.x, t * t * (3 - 2 * t)));
+    const side = Math.sign(n.getX(i));
+    // the rims and bevels keep their own normals
+    if (Math.abs(n.getX(i)) < 0.9) continue;
+    const slope = ((bend.x - offset) * 6 * t * (1 - t)) / height;
+    const length = Math.hypot(1, slope);
+    n.setXYZ(i, side / length, (-side * slope) / length, 0);
+  }
+  return geometry;
+};
 
 /** Endplate pair; aLivery.y holds the metres below the top edge (points by rising z) for the livery lines. */
-const endplates = (outline: [number, number][], x: number, part: number, top: [number, number][]) => {
+const endplates = (plateGeometry: BufferGeometry, part: number, top: [number, number][]) => {
   const below = belowTop(top);
-  const right = paintPart(plate(outline, PLATE_THICKNESS, 'zy', x, 0.03), part, 1, (_u, _v, out, p) => {
+  const right = paintPart(plateGeometry, part, 1, (_u, _v, out, p) => {
     out[0] = 0;
     out[1] = below(p.z, p.y);
   });
@@ -177,48 +238,47 @@ const buildFrontWing = (bins: IBins, detail: number) => {
   const spanRows = around(48, detail, 12);
   bins.paint.push(
     buildElement(FRONT_MAIN, spanRows, detail, PART.wing),
-    buildElement(FRONT_FLAP, spanRows, detail, PART.wing),
-    buildElement(FRONT_TAB, spanRows, detail, PART.wingStripe),
-    ...endplates(FRONT_PLATE, FRONT_SPAN + 0.002, PART.frontPlate, FRONT_PLATE.slice(3).reverse()),
+    buildElement(FRONT_FLAP, spanRows, detail, PART.wing, FRONT_ACTIVE),
+    buildElement(FRONT_TAB, spanRows, detail, PART.wingStripe, FRONT_ACTIVE),
+    ...endplates(plate(FRONT_PLATE, PLATE_THICKNESS, 'zy', FRONT_PLATE_X, 0.03), PART.frontPlate, FRONT_PLATE.slice(1, 4)),
   );
-  bins.proxy.push(proxyPlate(rect(-FRONT_SPAN, -2.9, FRONT_SPAN, -2.52), 0.05, 'xz', 0.13));
+  const foot = carbonPart(plate(FRONT_FOOT, 0.008, 'xz', 0.115, 0.03));
+  bins.carbon.push(foot, mirrorX(foot));
+  bins.proxy.push(proxyPlate(rect(-0.895, -2.925, 0.895, -2.125), 0.05, 'xz', 0.15));
 };
 
 const buildRearWing = (bins: IBins, detail: number) => {
+  const spanRows = around(24, detail, 8);
   bins.paint.push(
-    buildElement(REAR_MAIN, 1, detail, PART.wing),
-    buildElement(REAR_FLAP, 1, detail, PART.wing),
-    buildElement(REAR_TAB, 1, detail, PART.wingStripe),
-    ...endplates(REAR_PLATE, REAR_SPAN + 0.002, PART.rearPlate, REAR_PLATE.slice(4).reverse()),
+    buildElement(REAR_MAIN, spanRows, detail, PART.wing),
+    buildElement(REAR_FLAP, spanRows, detail, PART.wing, REAR_ACTIVE),
+    buildElement(REAR_TAB, spanRows, detail, PART.wingStripe, REAR_ACTIVE),
+    ...endplates(
+      bendIn(plate(REAR_PLATE, PLATE_THICKNESS, 'zy', REAR_PLATE_X, 0.02), REAR_PLATE_X, REAR_PLATE_BEND),
+      PART.rearPlate,
+      REAR_PLATE.slice(0, 3),
+    ),
   );
-  const pylon = sweep(
-    (t, out) => path3(PYLON, t, out),
-    (_t, v, out) => out.set(0.008 * Math.cos(TAU * v), 0.035 * Math.sin(TAU * v)),
-    steps(detailed(24, detail, 10)),
-    detailed(12, detail, 8),
-    undefined,
-    { flip: true },
-  );
-  bins.paint.push(...[pylon, mirrorX(pylon)].map((g) => paintPart(g, PART.navy)));
-  // rain light strips on the trailing edge of each endplate
+  bins.carbon.push(carbonPart(plate(PYLON, 0.02, 'zy', 0, 0.02)));
+  // rain light strips along the upright part of each endplate's trailing edge
   const strip = plate(
     [
-      [2.505, 0.56],
-      [2.53, 0.56],
-      [2.515, 0.88],
-      [2.49, 0.88],
+      [2.381, 0.72],
+      [2.399, 0.72],
+      [2.43, 0.88],
+      [2.412, 0.88],
     ],
     0.002,
     'zy',
-    REAR_SPAN + 0.0055,
+    REAR_PLATE_X + PLATE_THICKNESS / 2 + 0.0015,
     0.004,
   );
   bins.lights.push(lightPart(strip, LIGHT.rear), lightPart(mirrorX(strip), LIGHT.rear));
-  const plateProxy = proxyPlate(REAR_PLATE, 0.03, 'zy', REAR_SPAN - 0.01);
-  bins.proxy.push(proxyPlate(rect(-REAR_SPAN, 2.04, REAR_SPAN, 2.44), 0.16, 'xz', 0.79), plateProxy, mirrorX(plateProxy));
+  const plateProxy = proxyPlate(REAR_PLATE.slice(0, 5), 0.03, 'zy', REAR_PLATE_X - 0.01);
+  bins.proxy.push(proxyPlate(rect(-REAR_SPAN, 1.88, REAR_SPAN, 2.3), 0.1, 'xz', 0.84), plateProxy, mirrorX(plateProxy));
 };
 
-// Floor and diffuser in bare carbon (car-realism 8).
+// Floor and diffuser in bare carbon (car-realism 8, research car-2026 4.3).
 
 const FLOOR: [number, number][] = [
   [0.3, -1.2],
@@ -234,7 +294,24 @@ const FLOOR: [number, number][] = [
   [-0.62, -0.9],
   [-0.3, -1.2],
 ];
-const DIFFUSER = { from: 1.35, to: 2.1, roof: 0.3, halfWidth: 0.55 };
+// the wake boards ahead of the sidepods (RS-FLOOR-BOARD), (z, y)
+const BOARD: [number, number][] = [
+  [-1.025, 0.125],
+  [-0.4, 0.125],
+  [-0.4, 0.195],
+  [-0.65, 0.36],
+  [-1.025, 0.36],
+];
+// the floor's feet out toward the front tyres (RS-FLOOR-FOOT), (x, z)
+const FOOT: [number, number][] = [
+  [0.65, -0.475],
+  [0.7, -1.025],
+  [0.8, -1.025],
+  [0.85, -0.95],
+  [0.725, -0.475],
+];
+// half width 0.5 clears the wider rear tyres, whose inner faces sit at x 0.52
+const DIFFUSER = { from: 1.35, to: 2.1, roof: 0.3, halfWidth: 0.5 };
 const diffuserRoof = (z: number) => 0.047 + (DIFFUSER.roof - 0.047) * smoothstep(DIFFUSER.from, DIFFUSER.to, z);
 
 /** Prism of a closed polyline section; along 'z' the section is (x, y) clockwise seen from behind, along 'x' it is
@@ -294,6 +371,9 @@ const buildFloor = (bins: IBins, detail: number) => {
     );
     pieces.push(fence, mirrorX(fence));
   }
+  const board = plate(BOARD, 0.008, 'zy', 0.6, 0.02, corners);
+  const foot = plate(FOOT, 0.008, 'xz', 0.085, 0.02, corners);
+  pieces.push(board, mirrorX(board), foot, mirrorX(foot));
   for (const piece of pieces) bins.carbon.push(carbonPart(piece));
   bins.proxy.push(proxyPlate(FLOOR, 0.012, 'xz', 0.041));
 };
@@ -320,10 +400,10 @@ const buildDiffuser = (bins: IBins, detail: number) => {
   );
   pieces.push(wall, mirrorX(wall));
   // the strakes' lower edges rise toward the exit, so from behind they hang as fins under the roof rather than as teeth
-  for (const x of [0.15, 0.3, 0.45]) {
+  for (const x of [0.2, 0.4]) {
     const strake = plate(
-      [[1.5, 0.06], [DIFFUSER.to, 0.14], ...underside.filter(([z]) => z >= 1.5).reverse()],
-      0.004,
+      [[1.45, 0.045], [DIFFUSER.to, 0.1], ...underside.filter(([z]) => z >= 1.45).reverse()],
+      0.006,
       'zy',
       x,
       0.003,
@@ -335,6 +415,15 @@ const buildDiffuser = (bins: IBins, detail: number) => {
   // the roof shades the road under the diffuser, which otherwise lights its strakes up from behind like teeth
   bins.proxy.push(keep(roof.clone(), BIN_ATTRIBUTES.proxy));
 };
+
+/** The rivals' far mesh wings and floor: flat plates on the same outlines. */
+export const farAero = (): BufferGeometry[] => [
+  paintPart(plate(rect(-FRONT_SPAN, -2.9, FRONT_SPAN, -2.45), 0.03, 'xz', 0.14, 0.01, 1), PART.wing),
+  ...endplates(plate(FRONT_PLATE, PLATE_THICKNESS, 'zy', FRONT_PLATE_X, 0.01, 1), PART.frontPlate, FRONT_PLATE.slice(1, 4)),
+  paintPart(plate(rect(-REAR_SPAN, 1.875, REAR_SPAN, 2.31), 0.06, 'xz', 0.84, 0.01, 1), PART.wing),
+  ...endplates(plate(REAR_PLATE, PLATE_THICKNESS, 'zy', REAR_PLATE_X, 0.01, 1), PART.rearPlate, REAR_PLATE.slice(0, 3)),
+  paintPart(plate(FLOOR, 0.012, 'xz', 0.041, 0.01, 1), PART.carbon),
+];
 
 /** Build jobs for the wings, floor and diffuser. */
 export const aeroJobs = (bins: IBins, detail: number): IBuildJob[] => [

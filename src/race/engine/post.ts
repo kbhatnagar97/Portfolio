@@ -22,7 +22,6 @@ import type { IDisposable, ITier } from '../contracts';
 /** What the final pass needs each frame; the loop fills one preallocated object. */
 export interface IPostFrame {
   speedKmh: number;
-  tunnel: number; // 0..1, drives the exposure adaptation
   readonly exhaust: Vector3; // world position of the heat haze origin
   dt: number;
   timeS: number;
@@ -39,15 +38,13 @@ export interface IPost extends IDisposable {
   render(frame: Readonly<IPostFrame>, warm?: boolean): void; // warm also runs bloom on tiers without it, to compile it
 }
 
-const EXPOSURE = 0.8;
-const TUNNEL_EXPOSURE = 1.28;
-// time constant: 95 percent of the way in 0.6 s, so the tunnel exit blows out and then settles
-const ADAPT_S = 0.2;
+// linear HDR before exposure: sky, asphalt and paint stay under 1 so the dark sky never bands through the bloom chain
+const EXPOSURE = 1;
+const BLOOM = { strength: 0.5, radius: 0.55, threshold: 1, knee: 0.5 };
 const BLUR_FROM_KMH = 150;
 const BLUR_FULL_KMH = 300;
 const BLUR_MAX = 0.012; // share of the screen height at full speed
-const BLOOM = { strength: 0.3, radius: 0.4, threshold: 0.9 };
-// gdd 13.5: the plume in metres at the exhaust's distance, so it is the same size on every screen
+// the plume in metres at the exhaust's distance, so it is the same size on every screen
 const HAZE = { radiusM: 1, shiftM: 0.015 };
 const HIGH_PASS_INPUT = 'vec4 texel = texture2D( tDiffuse, vUv );';
 const ACROSS = new Vector2(1, 0);
@@ -117,9 +114,10 @@ void main() {
   color.rgb = ACESFilmicToneMapping(color.rgb);
   color = sRGBTransferOETF(color);
 
-  // interleaved gradient noise: a blue noise like dither that needs no texture
+  // two interleaved gradient noises make a triangular dither of one step either way: no banding in a dark 8 bit sky
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  gl_FragColor = vec4(color.rgb + (noise - 0.5) / 255.0, 1.0);
+  float noise2 = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 17.0, vec2(0.06711056, 0.00583715))));
+  gl_FragColor = vec4(color.rgb + (noise + noise2 - 1.0) / 255.0, 1.0);
 }
 `;
 
@@ -138,10 +136,6 @@ const drawAll = (renderer: WebGLRenderer, scene: Object3D, camera: Camera) => {
   for (const object of culled) object.frustumCulled = true;
 };
 
-// Exposure eases toward the tunnel value inside and back outside (gdd 15.1).
-const adapt = (exposure: number, { tunnel, dt }: Readonly<IPostFrame>) =>
-  exposure + (EXPOSURE + (TUNNEL_EXPOSURE - EXPOSURE) * tunnel - exposure) * (1 - Math.exp(-dt / ADAPT_S));
-
 /**
  * One render of the scene into one multisampled half float target per frame (one resolve, plus the depth on tiers
  * with haze), the bloom chain read from the resolved texture, then a final pass on three's OutputShader that adds
@@ -157,6 +151,8 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
   const bloom = new UnrealBloomPass(new Vector2(1, 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
   bloom.compositeMaterial.uniforms.bloomRadius.value = BLOOM.radius;
   const highPass = bloom.highPassUniforms as Record<string, IUniform>;
+  // a soft knee: a highlight hovering at the threshold fades in and out instead of flickering
+  highPass.smoothWidth.value = BLOOM.knee;
   const highPassMaterial = bloom.materialHighPassFilter;
   if (import.meta.env.DEV && !highPassMaterial.fragmentShader.includes(HIGH_PASS_INPUT)) throw new Error('post: bloom high pass input not found');
   // one NaN or infinite pixel would spread through the blur chain as a black block
@@ -299,7 +295,6 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       if (bloomOn || warm) runBloom(target.texture);
       u.uBloom.value = bloomOn ? 1 : 0;
 
-      u.toneMappingExposure.value = adapt(u.toneMappingExposure.value, frame);
       const speedShare = Math.min(1, Math.max(0, (frame.speedKmh - BLUR_FROM_KMH) / (BLUR_FULL_KMH - BLUR_FROM_KMH)));
       u.uBlur.value = tier?.radialBlur && !frame.calm ? speedShare * BLUR_MAX : 0;
       aimHaze(frame);
@@ -343,8 +338,7 @@ const canvasPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       renderer.setRenderTarget(null);
       drawAll(renderer, scene, camera);
     },
-    render(frame) {
-      renderer.toneMappingExposure = adapt(renderer.toneMappingExposure, frame);
+    render() {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
       calls = renderer.info.render.calls;
@@ -355,7 +349,7 @@ const canvasPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
 };
 
 /**
- * gdd 15.2 without EffectComposer, whose cloned targets would double the multisampled memory (web-engineering 8.6).
+ * The post pipeline without EffectComposer, whose cloned targets would double the multisampled memory.
  * Without EXT_color_buffer_float there is no half float target, so the scene draws straight to the canvas.
  */
 export const createPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, floatBuffers: boolean): IPost =>

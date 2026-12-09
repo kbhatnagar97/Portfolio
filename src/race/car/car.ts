@@ -1,7 +1,8 @@
 // createCar (gdd 13): builds the car in load jobs, places it at each frame's blend of two simulation steps, and moves
-// the body, wheels, brakes, lights, steering wheel, hands and sparks from the latest step. sync and update never
-// allocate; every per frame value reaches the shaders through shared uniforms, so nothing recompiles.
-import { Color, Group, Matrix4, Mesh, Object3D } from 'three';
+// the body, wheels, brakes, active flaps, lights, steering wheel, hands, sparks and the spin wobble from the latest
+// step. sync and update never allocate; every per frame value reaches the shaders through shared uniforms, so nothing
+// recompiles.
+import { Color, Group, Matrix4, Mesh, Object3D, Vector3 } from 'three';
 import type { BufferGeometry, Material } from 'three';
 import type { IBuildJob, ICarSnapshot, ICarView, TCreateCar } from '../contracts';
 import { aeroJobs } from './aero';
@@ -11,11 +12,11 @@ import type { ICockpit } from './cockpit';
 import { createContactShadow } from './contact-shadow';
 import type { IContactShadow } from './contact-shadow';
 import { clamp, mergeParts, smoothstep } from './geometry';
-import { createMaterials } from './materials';
+import { createMaterials, lampGain } from './materials';
 import type { ICarMaterials } from './materials';
 import { BIN_ATTRIBUTES, createBins } from './parts';
 import type { IBins } from './parts';
-import { createSparks } from './sparks';
+import { contactSpark, createSparks, floorSpark } from './sparks';
 import {
   ANCHOR_COCKPIT,
   ANCHOR_EXHAUST,
@@ -59,7 +60,7 @@ const COOLING = 0.18;
 const GLOW_FROM_C = 525;
 const GLOW_SPAN_C = 475;
 
-const PULSE_HZ = 2; // rear light while lifting: under the three flashes a second of WCAG 2.3.1
+const PULSE_HZ = 2; // rain light while harvesting: under the three flashes a second of WCAG 2.3.1
 const AMBER_BELOW_KMH = 20;
 
 // Rev lights as the HUD strip (gdd 11.3): 5 green, 5 red, 5 blue; LED k lights from 0.82 + k × 0.16 / 14.
@@ -78,8 +79,14 @@ const LEAN_MAX = 6 * DEG;
 const LOOK_MAX = 8 * DEG;
 const HEAD_SMOOTHING_S = 0.15;
 
+const SPARK_POOL = 160;
 const SPARK_SPEED = 200 / 3.6;
 const SPARK_RATE = 400; // per second from each skid block on the road
+const CONTACT_SPARKS = { perMs: 3, most: 40 }; // per frame of contact, per m/s of closing speed
+const PLANK_ON_ROAD = 0.008;
+
+// after a heavy hit the car's yaw swings about its pose while the simulation's spin01 decays
+const WOBBLE = { angle: 0.3, hz: 1.6 };
 
 /** Meshes merged from the build bins, the body ones on the sprung group. */
 const MESHES: readonly (readonly [keyof IBins, 'body' | 'root'])[] = [
@@ -97,9 +104,12 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
   const detail = load.carDetail;
   const root = new Group();
   root.name = 'car';
+  // the yaw wobble of a spin turns everything the car carries, while the pose stays the simulation's own
+  const spinner = new Group();
+  root.add(spinner);
   const body = new Group(); // the sprung mass: heave, roll and pitch about the car origin
   body.matrixAutoUpdate = false;
-  root.add(body);
+  spinner.add(body);
   const anchor = (at: readonly number[]) => {
     const point = new Object3D();
     point.position.fromArray(at);
@@ -116,8 +126,10 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
     d: 0,
     speed: 0,
   };
-  const sparks = createSparks();
+  const sparks = createSparks(SPARK_POOL);
   root.add(sparks.lines);
+  const sparkAt = new Vector3();
+  const sparkVelocity = new Vector3();
 
   let textures: ICarTextures | null = null;
   let materials: ICarMaterials | null = null;
@@ -130,6 +142,7 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
   let flake = 0;
   let liveContact = false;
   let share = 1;
+  let lamps = 1;
 
   // per frame state
   const spring = new Float64Array(6); // heave, roll, pitch, then their rates
@@ -220,7 +233,7 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = name !== 'proxy';
     mesh.castShadow = name === 'proxy';
-    (parent === 'body' ? body : root).add(mesh);
+    (parent === 'body' ? body : spinner).add(mesh);
     if (name === 'proxy') caster = geometry;
   };
 
@@ -256,7 +269,7 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
           weight: 0.5,
           run: async () => {
             contact = createContactShadow(need(caster, 'shadow caster'), load.contactSize);
-            root.add(contact.plane);
+            spinner.add(contact.plane);
             await contact.compile(renderer);
           },
         },
@@ -298,7 +311,9 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       u.sun.value += (props.sunVisibility - u.sun.value) * (dt > 0 ? 1 - Math.exp(-dt / SUN_SMOOTHING_S) : 1);
       u.sky.value = props.skyVisibility;
       u.flake.value = flake;
+      u.aero.value = state.aero01;
       moveBody(state.speed, state.accelLat, state.accelLong, state.onKerb, props.calm, dt);
+      spinner.rotation.y = state.spin01 * WOBBLE.angle * (props.calm ? 0.5 : 1) * Math.sin(TAU * WOBBLE.hz * clock);
       steerWheels(m, pose.steer);
 
       // wheels: textures turn with the wheels; blur follows speed, and also the turn per drawn frame, so a slow
@@ -315,9 +330,13 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
         u.glow.value[k] = props.effects ? clamp((brakeC[k] - GLOW_FROM_C) / GLOW_SPAN_C, 0, 1) : 0;
       }
 
+      // the amber mirror strips also show the battery deploying
       const parked = state.speed < 1;
-      const lifting = state.throttle < 0.05;
-      u.lights.value.set(props.calm || parked ? 1 : lifting ? 0.5 + 0.5 * Math.cos(TAU * PULSE_HZ * clock) : 0, kmh < AMBER_BELOW_KMH ? 1 : 0);
+      const blink = 0.5 + 0.5 * Math.cos(TAU * PULSE_HZ * clock);
+      u.lights.value.set(
+        (props.calm || parked ? 1 : state.harvesting ? blink : 0) * lamps,
+        (kmh < AMBER_BELOW_KMH || state.boosting ? 1 : 0) * lamps,
+      );
 
       // the HUD strip's level, steps and blink, so both read alike; in neutral on the grid it shows the rev charge
       const level = state.gear === 0 ? 0.82 + 0.16 * state.charge : state.rpm / RPM_MAX;
@@ -351,11 +370,23 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
         t.display.draw(state.gear, state.speed * 3.6, state.throttle, state.brake);
       }
 
+      const sparking = props.effects && !props.calm && share > 0;
       // the plank bottoms when heave and pitch press a skid block onto the road above 200 km/h
-      if (props.effects && !props.calm && share > 0 && state.speed > SPARK_SPEED) {
+      if (sparking && state.speed > SPARK_SPEED) {
         for (const z of SKIDS) {
           if (PLANK_UNDERSIDE + spring[0] - z * spring[2] > 0.001) continue;
-          sparks.burst(Math.floor(SPARK_RATE * share * dt + Math.random()), state.speed, z);
+          for (let n = Math.floor(SPARK_RATE * share * dt + Math.random()); n > 0; n--) {
+            floorSpark(z, state.speed, PLANK_ON_ROAD, sparkAt, sparkVelocity);
+            sparks.emit(sparkAt, sparkVelocity);
+          }
+        }
+      }
+      // contact: the flank that touched, or the nose when the car is slowed by the hit and the tail when pushed
+      if (sparking && state.impact > 0) {
+        const end = state.impactSide === 0 ? (state.accelLong > 0 ? 1 : -1) : 0;
+        for (let n = Math.min(CONTACT_SPARKS.most, Math.ceil(state.impact * CONTACT_SPARKS.perMs * share)); n > 0; n--) {
+          contactSpark(state.impactSide, end, state.speed, sparkAt, sparkVelocity);
+          sparks.emit(sparkAt, sparkVelocity);
         }
       }
       sparks.update(dt);
@@ -367,6 +398,7 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       flake = tier.name === 'high' ? 1 : 0;
       liveContact = tier.contactShadow === 'live';
       share = tier.particles;
+      lamps = lampGain(tier);
     },
     async rebuildGpu(next) {
       if (!contact) return;

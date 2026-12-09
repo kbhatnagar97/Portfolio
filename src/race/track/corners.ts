@@ -1,37 +1,20 @@
-// Corner rows from data.ts turned into the contract's ICorner, with grading and kiss windows (gdd 6.3, 6.4).
-// No corner zone crosses s 0, so plain comparisons hold.
+// Corner rows from data.ts as the contract's ICorner, with zones that never overlap.
 import type { ICorner } from '../contracts';
-import { CORNERS, TUNNEL_KISS } from './data';
+import { CORNERS } from './data';
 
-const ZONE_LEAD_M = 60; // a zone without a brake point starts this far before the marker
-const ZONE_TAIL_M = 60;
-const KISS_M = 80;
+const ZONE_LEAD_M = 60; // a corner without a braking point opens its zone this far before its marker
+const ZONE_TAIL_M = 40;
 
-/**
- * Graded zones run from the brake point to apex + 60, clipped at the next graded zone. Ungraded corners (T2, the
- * tunnel, T17) take what is left between graded zones, so cornerAt never sees two zones at one s.
- */
+/** Zones run from the braking point (or the marker less 60) to apex plus 40; where two touch, a braking zone keeps its start. */
 export const buildCorners = (): ICorner[] => {
-  const spans = CORNERS.map((row) => {
-    const kissFrom = row.apexS ?? TUNNEL_KISS.from;
-    const kissTo = row.apexS === null ? TUNNEL_KISS.to : row.apexS + KISS_M;
-    // the tunnel has no apex: its zone is its kiss window, so its grip covers the whole curve
-    const from = row.apexS === null ? TUNNEL_KISS.from : (row.brakeS ?? row.markerS - ZONE_LEAD_M);
-    const to = row.apexS === null ? TUNNEL_KISS.to : row.apexS + ZONE_TAIL_M;
-    return { row, from, to, kissFrom, kissTo };
-  });
-  const graded = spans.filter((span) => span.row.graded);
-  for (const span of graded) {
-    const next = graded.find((other) => other.from > span.from);
-    if (next) span.to = Math.min(span.to, next.from);
+  const zones = CORNERS.map((row) => ({ row, from: row.brakeS ?? row.markerS - ZONE_LEAD_M, to: row.apexS + ZONE_TAIL_M }));
+  for (let k = 0; k + 1 < zones.length; k++) {
+    const [a, b] = [zones[k], zones[k + 1]];
+    if (a.to <= b.from) continue;
+    if (b.row.brakeS !== null) a.to = b.from;
+    else b.from = a.to;
   }
-  for (const span of spans.filter((s) => !s.row.graded)) {
-    for (const g of graded) {
-      if (g.to > span.from && g.from <= span.from) span.from = g.to;
-      if (g.from < span.to && g.from > span.from) span.to = g.from;
-    }
-  }
-  return spans.map(({ row, from, to, kissFrom, kissTo }) => ({
+  return zones.map(({ row, from, to }) => ({
     id: row.id,
     label: row.label,
     name: row.name,
@@ -42,9 +25,6 @@ export const buildCorners = (): ICorner[] => {
     brakeS: row.brakeS,
     zoneFrom: from,
     zoneTo: to,
-    kissFrom,
-    kissTo,
-    graded: row.graded,
     sector: row.sector,
   }));
 };

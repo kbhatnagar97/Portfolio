@@ -1,6 +1,6 @@
-// The /race/ page (gdd 10): tokens, resets, the first screen over the poster, the Start slot with its notices and the
-// start lights test, the skip link, the racing lock, the dossier with its print sheet, and the footer. The overlay's
-// own styles are in app/hud.scss, which loads with the overlay and builds on the tokens, resets and lamps here.
+// The /race/ page: tokens, resets, the pinned stage under the hero, the dive and the debrief, the Start slot with its
+// notices, the racing lock, the chapters with their print sheet, and the footer. The overlay's own styles are in
+// app/hud.scss, which loads with the overlay and builds on the tokens and resets here.
 
 // metric matched local faces hold the layout while the web fonts swap in, the same faces as the site's static pages
 @font-face {
@@ -21,7 +21,6 @@
   line-gap-override: 0%;
 }
 
-// gdd 11.1
 :root {
   --ground: #0a1230;
   --panel: #111c42;
@@ -49,9 +48,16 @@
   box-sizing: border-box;
 }
 
+// a class that sets display must never unhide what the page or the overlay hid
+[hidden] {
+  display: none !important;
+}
+
 html {
   background: var(--ground);
   -webkit-text-size-adjust: 100%;
+  // the racing lock hides the scrollbar: the gutter stays, so the canvas keeps its width
+  scrollbar-gutter: stable;
 }
 
 body.race {
@@ -94,7 +100,7 @@ button {
   cursor: pointer;
 }
 
-// gdd 11.5; a label wears the ring of the hidden control inside it, as the overlay's choices do
+// a label wears the ring of the hidden control inside it, as the overlay's choices do
 :focus-visible,
 label:has(> :focus-visible) {
   outline: 2px solid var(--text);
@@ -148,24 +154,32 @@ label:has(> :focus-visible) {
   }
 }
 
-// #region First screen: stage, poster until the lap is live, the intro, the overlay on top
+// #region The race section: one pinned stage behind the hero, the lap screen and the debrief
 .race-root {
   position: relative;
-  min-height: 100vh;
-  min-height: 100svh;
-  overflow: hidden;
   isolation: isolate;
+  // on the poster path the pin outgrows the hero by a phone's toolbar: it must not cover the chapters
+  overflow: clip;
   outline: none;
 }
 
+// sticky until the end of #race, then it scrolls away with the debrief and the chapters never sit over a live canvas
+.race-pin {
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+}
+
 .race-stage,
-.race-poster,
-.race-app {
+.race-poster {
   position: absolute;
   inset: 0;
 }
 
-// before Start the page is a document: a finger on the scene scrolls it (gdd 21.1)
+// before the race the page is a document: a finger on the scene scrolls it
 .race-stage {
   touch-action: pan-y;
 }
@@ -178,7 +192,7 @@ label:has(> :focus-visible) {
     opacity 0.4s var(--ease),
     visibility 0s 0.4s;
 
-  [data-live] > & {
+  [data-live] & {
     opacity: 0;
     visibility: hidden;
   }
@@ -188,126 +202,107 @@ label:has(> :focus-visible) {
   }
 }
 
+// the small viewport, so the overlay's bottom row stays above a phone's toolbar
 .race-app {
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 3;
+  height: 100vh;
+  height: 100svh;
   pointer-events: none;
+}
 
-  // a summary or finale left open stays out of the first screen while the page is a document again (gdd 10.2 S10)
-  html:not(.is-racing) & {
+// one screen of scroll under the hero drives the dive; the page rests on it while racing, the pin's full height so
+// the pin is still at the top there
+.race-lap {
+  height: 100vh;
+  height: 100lvh;
+}
+
+// the poster path keeps the hero and the chapters: no dive, no debrief
+[data-mode='poster'] {
+  .race-lap,
+  .race-debrief,
+  .race-intro__cue {
     display: none;
   }
 }
+// #endregion
 
-// the Start slot comes last in the markup and sits beside the two links
+// #region Hero: one line title, one sentence, Start, the quiet skip link and the scroll cue, left aligned
 .race-intro {
   position: relative;
-  z-index: 2;
+  z-index: 1;
   display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas: 'eyebrow eyebrow' 'name name' 'lede lede' 'start actions' 'note note' 'stats stats';
   align-content: end;
-  gap: 0 0.75rem;
+  justify-items: start;
   max-width: calc(82.5rem + 2 * var(--gutter));
-  min-height: inherit;
-  margin: 0 auto;
-  padding: 5rem max(var(--gutter), env(safe-area-inset-right)) calc(1.75rem + env(safe-area-inset-bottom))
+  min-height: 100vh;
+  min-height: 100svh;
+  // back up over the pin, which keeps its height in the flow so its sticky range ends with #race
+  margin: -100vh auto 0;
+  margin: -100lvh auto 0;
+  padding: 5rem max(var(--gutter), env(safe-area-inset-right)) calc(1.5rem + env(safe-area-inset-bottom))
     max(var(--gutter), env(safe-area-inset-left));
 
-  // keeps the text legible over a bright sky in the poster or the live scene
+  // keeps the text legible over the lit towers and the poster; it fades out below the hero, never a hard line in the dive
   &::before {
     content: '';
     position: absolute;
-    inset: 0 calc(50% - 50vw);
+    inset: 0 calc(50% - 50vw) -8rem;
     z-index: -1;
     background:
-      linear-gradient(to top, rgb(10 18 48 / 0.94), rgb(10 18 48 / 0.7) 40%, transparent 75%),
-      linear-gradient(to right, rgb(10 18 48 / 0.55), transparent 60%);
+      linear-gradient(to top, rgb(10 18 48 / 0.9), rgb(10 18 48 / 0.55) 40%, transparent 70%),
+      linear-gradient(to right, rgb(10 18 48 / 0.6), transparent 60%);
+    mask-image: linear-gradient(to top, transparent, #000 8rem);
   }
 
-  &__eyebrow {
-    grid-area: eyebrow;
-    margin-bottom: 1rem;
-    color: var(--gold);
-    font: 500 0.8125rem/1.4 var(--mono);
-    letter-spacing: 0.06em;
-  }
-
-  &__name {
-    grid-area: name;
-    max-width: 12ch;
-    font-size: clamp(2.75rem, min(10vw, 15vh), 9.5rem);
+  &__title {
+    max-width: 16ch;
+    font-size: clamp(2.5rem, min(7vw, 11vh), 6.5rem);
     font-weight: 500;
-    line-height: 0.92;
-    letter-spacing: -0.05em;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
   }
 
   &__lede {
-    grid-area: lede;
-    max-width: 36rem;
+    max-width: 34rem;
     margin-top: 1.25rem;
     font-size: clamp(1rem, 1.5vw, 1.25rem);
     line-height: 1.5;
   }
 
-  &__actions {
-    display: flex;
-    flex-wrap: wrap;
-    grid-area: actions;
+  &__skip {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    margin-top: 2rem;
-
-    a {
-      @extend %pill;
-    }
-  }
-
-  &__note {
-    grid-area: note;
-    max-width: 38rem;
-    margin-top: 1rem;
+    min-height: 2.75rem;
+    margin-top: 0.75rem;
     color: var(--text-muted);
-    font-size: 0.875rem;
-    line-height: 1.5;
+    font-size: 0.9375rem;
+    text-decoration-color: rgb(163 174 203 / 0.5);
+
+    &:hover {
+      color: var(--text);
+    }
   }
 
-  // the homepage's row of four: one rule across the top, dividers between
-  &__stats {
-    display: grid;
-    grid-area: stats;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin-top: clamp(1.5rem, 6vh, 4rem);
-    border-top: 1px solid rgb(238 242 250 / 0.22);
-
-    li {
-      display: flex;
-      flex-direction: column;
-      padding: 1rem 0 0 1.25rem;
-      color: var(--text-muted);
-      font: 500 0.75rem/1.4 var(--mono);
-      letter-spacing: 0.04em;
-
-      & + li {
-        border-left: 1px solid var(--hairline);
-      }
-
-      &:first-child {
-        padding-left: 0;
-      }
-    }
-
-    strong {
-      color: var(--text);
-      font: 500 clamp(1.75rem, 3.4vw, 3rem) / 1.1 var(--sans);
-      letter-spacing: -0.04em;
-    }
+  // last on screen, under Start; it is aria-hidden, so the focus order is unchanged
+  &__cue {
+    order: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: clamp(1.5rem, 6vh, 3.5rem);
+    color: var(--text-muted);
+    font: 500 0.75rem/1.4 var(--mono);
+    letter-spacing: 0.06em;
   }
 }
 // #endregion
 
-// #region Start slot: the Start button, or a notice with its buttons, and the start lights test
+// #region Start slot: the Start button, or a notice with its buttons
 .race-start {
-  grid-area: start;
   margin-top: 2rem;
 }
 
@@ -334,48 +329,6 @@ label:has(> :focus-visible) {
     color: var(--text);
     font-variant-numeric: tabular-nums;
     cursor: progress;
-  }
-}
-
-// phones: one column, Start full width above the two links, the four numbers two by two
-@media (width < 700px) {
-  .race-intro {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'eyebrow' 'name' 'lede' 'start' 'actions' 'note' 'stats';
-    padding-top: 4.5rem;
-
-    &__actions {
-      gap: 0.5rem;
-      margin-top: 0.625rem;
-
-      a {
-        flex: 1;
-        min-height: 2.75rem;
-        padding: 0 1rem;
-      }
-    }
-
-    &__stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-
-      li:nth-child(3) {
-        padding-left: 0;
-        border-left: 0;
-      }
-
-      li:nth-child(n + 3) {
-        margin-top: 0.75rem;
-        border-top: 1px solid var(--hairline);
-      }
-    }
-  }
-
-  .race-start {
-    margin-top: 1.5rem;
-  }
-
-  .race-start__button {
-    width: 100%;
   }
 }
 
@@ -410,41 +363,50 @@ noscript > .race-notice {
   background: var(--panel);
 }
 
-.race-lights {
-  margin-top: 1rem;
-
-  // five 36 px lamps (gdd 11.3), also drawn by the HUD during the lights
-  &__lamps {
-    display: flex;
-    gap: 0.5rem;
-    width: max-content;
-    padding: 0.5rem;
-    border: 1px solid var(--hairline);
-    border-radius: 0.875rem;
-    background: #05070f;
+@media (width < 700px) {
+  .race-intro {
+    padding-top: 4.5rem;
   }
 
-  &__lamp {
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 50%;
-    background: #240a0e;
-
-    &.is-lit {
-      background: radial-gradient(circle at 46% 40%, #ffd9d2, #ff3030 34%, #b30d18 78%);
-      box-shadow: 0 0 1rem rgb(255 48 48 / 0.55);
-    }
+  .race-start {
+    width: 100%;
+    margin-top: 1.5rem;
   }
 
-  &__result {
-    min-height: 1.5em;
-    margin-top: 0.5rem;
-    font: 600 1rem/1.5 var(--mono);
+  .race-start__button {
+    width: 100%;
   }
 }
 // #endregion
 
-// #region Racing (gdd 10.1): the lap fills the screen and the page stops scrolling under it
+// #region Debrief: a page section that scrolls up over the parked car, the overlay renders inside it
+.race-debrief {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(6rem, 30vh, 16rem) max(var(--gutter), env(safe-area-inset-right)) 4rem max(var(--gutter), env(safe-area-inset-left));
+  // clear at the top so the car shows, then a ground dark enough for the tables
+  background: linear-gradient(to bottom, transparent, rgb(10 18 48 / 0.82) clamp(6rem, 30vh, 16rem), rgb(10 18 48 / 0.94));
+  outline: none;
+
+  &__title {
+    max-width: 62rem;
+    margin: 0 auto 1.5rem;
+    color: var(--gold);
+    font: 500 0.8125rem/1.4 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__body {
+    max-width: 62rem;
+    margin: 0 auto;
+  }
+}
+// #endregion
+
+// #region Racing: the stage covers the screen and the page holds still under it
 html.is-racing,
 html.is-racing body {
   overflow: hidden;
@@ -452,16 +414,16 @@ html.is-racing body {
 }
 
 .is-racing {
-  .race-root {
+  .race-pin {
     position: fixed;
     inset: 0;
     z-index: 10;
-    min-height: 0;
+    height: auto;
   }
 
-  .race-intro,
-  .race-poster {
-    display: none;
+  // the pin has left the flow, so the hero stays where it was without climbing over it
+  .race-intro {
+    margin-top: 0;
   }
 
   .race-stage {
@@ -474,7 +436,7 @@ html.is-racing body {
 }
 // #endregion
 
-// #region Dossier (gdd 9.7 and 10.5) and footer
+// #region Chapters and footer, below #race: the pinned stage has left with it, so the page ground shows here
 .dossier,
 .race-footer {
   max-width: 50rem;
@@ -536,6 +498,7 @@ html.is-racing body {
     padding: 2.5rem 0;
     border-bottom: 1px solid var(--hairline);
     scroll-margin-top: 4rem;
+    outline: none;
   }
 
   &__section-title {
@@ -549,7 +512,7 @@ html.is-racing body {
     margin-bottom: 1rem;
   }
 
-  &__group + &__group {
+  &__group-title {
     margin-top: 2rem;
   }
 
@@ -574,39 +537,15 @@ html.is-racing body {
     margin-top: 0.25rem;
   }
 
-  &__label,
-  &__state {
+  &__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
     margin: 0.5rem 0.5rem 0 0;
     padding: 0 0.5rem;
     border: 1px solid var(--hairline);
     border-radius: 999px;
     color: var(--text-muted);
     font-size: 0.75rem;
-  }
-
-  // the collected state reads in words; the dot only repeats it
-  &__state::before {
-    content: '';
-    width: 0.4375rem;
-    height: 0.4375rem;
-    border: 1px solid;
-    border-radius: 50%;
-  }
-
-  [data-collected] &__state {
-    border-color: var(--gold);
-    color: var(--gold);
-
-    &::before {
-      background: currentColor;
-    }
-  }
-
-  &__state[hidden] {
-    display: none;
   }
 
   &__links {
@@ -630,21 +569,40 @@ html.is-racing body {
   color: var(--text-muted);
   font-size: 0.8125rem;
 
+  &__contact {
+    margin-bottom: 2rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--hairline);
+    color: var(--text);
+    font-size: 1rem;
+  }
+
+  &__title {
+    margin-bottom: 0.5rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
   &__line {
     margin-bottom: 0.5rem;
   }
 
-  &__credits,
-  &__about {
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+  }
+
+  &__link {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
-    margin-right: 1.25rem;
     color: var(--text);
   }
 }
 
-// gdd 9.7: the print holds the dossier only, in black on white
+// the print holds the chapters only, in black on white
 @media print {
   html,
   body.race {

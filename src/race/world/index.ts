@@ -1,108 +1,112 @@
-// createWorld: Monaco around the circuit. Composes the sky, sun, land and sea, the city, the landmarks and the
-// track builder's road into the one scene the integration draws: the far band (land, sea, far city) first through
-// its own 9 km projection, then a depth reset, then the track world under the tier's far plane and the haze.
+// createWorld: Las Vegas at night round the circuit. Composes the sky, the key light, the valley floor, the city (masts,
+// towers, the orb, the wheel), neon, the lake and its fountains, the stands and the pit building, and the track
+// builder's road into the one scene the integration draws: the far band first through its own 9 km projection, then a
+// depth reset and the city's depth twin, then the track world under the tier's far plane and the haze.
 import { FogExp2, Scene, Vector3 } from 'three';
-import type { ILightProbe, IWorld, TCreateWorld } from '../contracts';
+import type { IWorld, IWorldDeps } from '../contracts';
 import { createBackdrop, HAZE } from './backdrop';
-import { createChunkSet } from './chunks';
 import { createCity } from './city';
-import { createFacades } from './facade';
 import { createFarBand } from './far';
-import { createLandmarks } from './landmarks';
+import { createFloodlights } from './floodlights';
+import { createFountains } from './fountains';
+import { createNeon } from './neon';
+import { createPlace, type TSide } from './place';
 import { createRoad } from './road';
-import { createShade } from './shade';
-import { createSite } from './site';
 import { createSky } from './sky';
+import { createStructures } from './structures';
 import { createSun } from './sun';
 
-export const createWorld: TCreateWorld = (deps) => {
+const VERGE_FLOOR = -0.5; // the road's verges drop to this height, under the ground laid here
+const GROUND_BELOW_ROAD = 0.8;
+
+/** The world as the contract has it, plus where the orb stands, for the lab's shots. */
+export interface IWorldWithLandmarks extends IWorld {
+  orb(): Vector3 | null;
+}
+
+export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
   const { track, renderer, load } = deps;
-  let tier = deps.tier;
   const scene = new Scene();
   const band = createFarBand();
-  const site = createSite(track);
-  const shade = createShade(track);
-  const chunks = createChunkSet(track.length);
-  const reach = { value: tier.far };
-  const facades = createFacades(load.anisotropy, band);
-  const sky = createSky({ renderer, load, scene });
-  const sun = createSun(tier);
-  const landmarks = createLandmarks({ track, site, shade, facades, chunks, reach, band, anisotropy: load.anisotropy });
-  const land = createBackdrop({ site, shade, load, renderer, band, isGarden: landmarks.isGarden });
-  const city = createCity({ track, site, shade, facades, chunks, reach, band, isReserved: landmarks.isReserved });
+  const place = createPlace(track);
+  const floodlights = createFloodlights(place);
+  const time = { value: 0 }; // shared by every animated world material
+  const reach = { value: deps.tier.far };
+  let lowest = Infinity;
+  for (let i = 0; i < track.tables.count; i++) lowest = Math.min(lowest, track.tables.y[i]);
+  const groundY = Math.max(VERGE_FLOOR + 0.1, lowest - GROUND_BELOW_ROAD);
+  const { bounds } = place;
+  const centre = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
+  const boulevard = place.section('boulevard');
+  const strip = boulevard ? place.point(place.at(boulevard, 0.5), 0, new Vector3()) : centre;
+
+  const sky = createSky({ renderer, load, scene, band });
+  const sun = createSun(deps.tier);
+  const backdrop = createBackdrop({ band, centre, strip: { x: strip.x, z: strip.z }, groundY });
+  const structures = createStructures({ place, groundY, reach, sunAt: floodlights.sunAt });
+  const fountains = createFountains({ place, band, groundY, time, sunAt: floodlights.sunAt });
+  const city = createCity({ place, band, masts: floodlights.masts, groundY, time });
+  const screenSide = place.pit ? (-place.pit.side as TSide) : null; // the big screens face the pits across the start
+  const neon = createNeon({ place, band, fronts: city.fronts, groundY, time, screenSide });
   const road = createRoad(deps);
 
   scene.fog = new FogExp2(0xffffff, HAZE);
   scene.fog.color.copy(sky.horizon);
-  scene.add(band.reset, sun.root, land.root, city.near, city.far, landmarks.root, road.root);
+  scene.add(backdrop.mesh, city.mesh, neon.mesh, fountains.lake, fountains.jets, band.reset, city.twin, sun.root, structures.mesh, road.root);
 
-  const eye = new Vector3(0, 0, 1e6);
-  const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
-  const showChunks = (force: boolean) => {
-    if (chunks.update(eye, reach.value) || force) {
-      city.show(chunks.visible, tier.density);
-      landmarks.show(chunks.visible, tier.density);
-    }
-  };
-  // painted on canvases that are freed once uploaded, so a lost context paints them again
-  const canvases = [...facades.canvases, ...landmarks.canvases];
-
-  const world: IWorld = {
+  const world: IWorldWithLandmarks = {
     scene,
-    jobs: () => [
-      ...sky.jobs(),
-      ...canvases.flatMap((canvas) => canvas.jobs(renderer)),
-      ...site.jobs(),
-      ...landmarks.layoutJobs(),
-      ...city.layoutJobs(),
-      ...road.jobs(),
-      ...shade.jobs(),
-      ...road.shadeJobs(shade.sunAt),
-      ...city.finishJobs(),
-      ...landmarks.finishJobs(),
-      ...land.jobs(),
-      { label: 'city', weight: 1, run: () => showChunks(true) },
-    ],
+    orb: () => city.orb(),
+    jobs: () => {
+      const reflections = sky.jobs();
+      return [
+        ...reflections.prepare,
+        ...place.jobs(),
+        // what claims ground beside the track first, then the city round it
+        ...structures.layoutJobs(),
+        ...fountains.jobs(),
+        ...city.jobs(),
+        ...reflections.capture,
+        ...neon.jobs(),
+        ...floodlights.jobs(),
+        ...road.jobs(),
+        ...road.shadeJobs(floodlights.sunAt),
+        ...structures.buildJobs(),
+      ];
+    },
     update(camera, pose, timeS) {
-      shade.lightAt(pose.s, pose.d, probe);
+      time.value = timeS;
       band.follow(camera);
+      sky.follow(camera);
       sun.follow(pose.position);
-      sky.setTunnel(probe.tunnel, track.tables.heading[Math.min(track.tables.count - 1, Math.floor(track.wrap(pose.s)))], pose.s);
-      eye.copy(camera.position);
-      showChunks(false);
-      land.update(timeS);
       road.update(camera, timeS);
     },
     setTier(next) {
-      tier = next;
       reach.value = next.far;
-      facades.setReach(next.far, next.density);
+      city.setDensity(next.density);
       sun.setTier(next);
-      land.setTier(next);
       road.setTier(next);
-      showChunks(true);
     },
-    lightAt: (s, d, out) => shade.lightAt(s, d, out),
+    lightAt: (s, d, out) => floodlights.lightAt(s, d, out),
     setStartLights: (lit) => road.setStartLights(lit),
     signal: (kind) => road.signal(kind),
     async rebuildGpu(next) {
       await sky.rebuildGpu(next);
-      for (const canvas of canvases) canvas.upload(next);
       await road.rebuildGpu(next);
     },
     dispose() {
       road.dispose();
+      structures.dispose();
+      neon.dispose();
+      fountains.dispose();
       city.dispose();
-      landmarks.dispose();
-      land.dispose();
-      facades.dispose();
+      backdrop.dispose();
       sun.dispose();
       sky.dispose();
       band.dispose();
       scene.clear();
     },
   };
-  facades.setReach(tier.far, tier.density);
-  land.setTier(tier);
+  city.setDensity(deps.tier.density);
   return world;
 };

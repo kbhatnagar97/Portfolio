@@ -1,6 +1,4 @@
-// The road's procedural maps: asphalt colour and its normal map from one seeded stone field, and the chain link of
-// the debris fences as a coverage mask. The asphalt maps are built a few rows at a time inside timed load jobs and
-// keep their pixels, so a restored context uploads them again as they are; the fence canvas lives only while it uploads.
+// Built a few rows per timed load job; the asphalt keeps its pixels so a context restore needs no rebuild.
 import {
   Color,
   DataTexture,
@@ -19,7 +17,7 @@ import { createRandom } from '../random';
 import type { ITask } from './slices';
 
 const ASPHALT_PX = 512; // over a 2.5 m tile: 5 mm a texel, so the aggregate reads as 10 to 20 mm stones
-const ASPHALT_BASE = new Color('#5a5b5d');
+const ASPHALT_BASE = new Color('#46474b'); // fresh, dark street asphalt
 /** The asphalt map's mean linear value, for shaders that reuse its grain on other surfaces. */
 export const ASPHALT_MEAN = ASPHALT_BASE.r;
 const NORMAL_STRENGTH = 2.2;

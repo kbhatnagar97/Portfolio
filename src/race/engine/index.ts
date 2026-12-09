@@ -1,19 +1,6 @@
 import type { WebGLRenderer } from 'three';
-import type {
-  IAudio,
-  ICameraRig,
-  ICarView,
-  IDisposable,
-  IGame,
-  IGhostView,
-  IGovernor,
-  ILoadQuality,
-  IRaceStats,
-  ITier,
-  IWorld,
-  TRenderMode,
-  TTierName,
-} from '../contracts';
+import type { IRaceAudio } from '../audio';
+import type { ICameraRig, ICarView, IDisposable, IGame, IGovernor, ILoadQuality, IRaceStats, IRivalViews, ITier, IWorld, TRenderMode, TTierName } from '../contracts';
 import { restStats } from '../testing';
 import { createGpu, type IContextHandlers } from './gpu';
 import { runJobs } from './jobs';
@@ -27,7 +14,6 @@ export type { THold } from './loop';
 
 export interface IEngineDeps {
   readonly stage: HTMLElement; // #race-stage, receives the canvas
-  readonly root: HTMLElement; // #race, holds [data-gauges]
   readonly tier: TTierName;
   readonly floatBuffers: boolean; // EXT_color_buffer_float, from the probe: without it the scene draws straight to the canvas
   readonly onSteady: () => void; // once, after 10 s of drawn frames
@@ -36,10 +22,10 @@ export interface IEngineDeps {
 export interface IEngineParts {
   readonly world: IWorld;
   readonly car: ICarView;
-  readonly ghost: IGhostView;
+  readonly rivals: IRivalViews;
   readonly rig: ICameraRig;
   readonly game: IGame;
-  readonly audio: IAudio;
+  readonly audio: IRaceAudio;
 }
 
 export interface IEngine {
@@ -49,9 +35,9 @@ export interface IEngine {
   own<T extends IDisposable>(item: T): T; // disposed with the engine, rebuilt after a context restore when IGpuResident
   prepare(parts: IEngineParts, onProgress: (share: number) => void): Promise<void>;
   hold(reason: THold, on: boolean): void;
+  setIntro(t01: number, snap?: boolean): void; // the hero dive's target; the camera eases toward it unless snapped
   renderOnce(): void;
   setCalm(on: boolean): void;
-  setTimeScale(scale: number): void; // simulation speed: 0.35 in the slow motion of a full finish celebration
   watch(handlers: IContextHandlers): void;
   stats(mode: TRenderMode, reducedMotion: boolean): IRaceStats;
   dispose(): void;
@@ -76,8 +62,9 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
   let post: IPost | null = null;
   let loop: ILoop | null = null;
   let calm = false;
-  // holds asked for while the lap still builds, such as a hidden tab or the hero scrolled away
+  // holds asked for while the race still builds, such as a hidden tab or the stage scrolled away
   const early = new Map<THold, boolean>();
+  let intro = 0;
 
   const applyTier = (tier: ITier) => {
     if (!parts || !post || !loop) return;
@@ -85,6 +72,7 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
     post.setTier(tier);
     parts.world.setTier(tier);
     parts.car.setTier(tier);
+    parts.rivals.setTier(tier);
     parts.rig.camera.far = tier.far;
     parts.rig.camera.updateProjectionMatrix();
     parts.game.setEffects(calm ? 0 : tier.particles);
@@ -98,14 +86,15 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
     own: gpu.own,
     async prepare(next, onProgress) {
       parts = next;
-      const { world, car, ghost, rig, game } = next;
-      world.scene.add(car.root, ghost.root, game.view);
-      await runJobs([...world.jobs(), ...car.jobs(), ...game.jobs()], BUILD_SLICE_MS, (share) => onProgress(share * 0.9));
+      const { world, car, rivals, rig, game } = next;
+      world.scene.add(car.root, rivals.root, game.view);
+      await runJobs([...world.jobs(), ...car.jobs(), ...rivals.jobs(), ...game.jobs()], BUILD_SLICE_MS, (share) => onProgress(share * 0.9));
       const pipeline = gpu.own(createPost(renderer, world.scene, rig.camera, deps.floatBuffers));
-      const frames = createLoop({ ...next, renderer, root: deps.root, post: pipeline, governor, onSteady: deps.onSteady }, governor.tier);
+      const frames = createLoop({ ...next, renderer, post: pipeline, governor, onSteady: deps.onSteady }, governor.tier);
       post = pipeline;
       loop = frames;
       frames.calm = calm;
+      frames.intro(intro, true);
       early.forEach((on, reason) => frames.hold(reason, on));
       applyTier(governor.tier);
       governor.onChange((tier, reason) => {
@@ -131,6 +120,10 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
       if (loop) loop.hold(reason, on);
       else early.set(reason, on);
     },
+    setIntro(t01, snap = false) {
+      intro = t01;
+      loop?.intro(t01, snap);
+    },
     renderOnce() {
       loop?.renderOnce();
     },
@@ -138,9 +131,6 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
       calm = on;
       if (loop) loop.calm = on;
       parts?.game.setEffects(on ? 0 : governor.tier.particles);
-    },
-    setTimeScale(scale) {
-      if (loop) loop.timeScale = scale;
     },
     watch(handlers) {
       gpu.watch({

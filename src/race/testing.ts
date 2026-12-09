@@ -1,9 +1,9 @@
-import type { IRaceStats, TRaceTestHooks, TRenderMode } from './contracts';
+import type { IFieldStat, IGame, IRaceStats, TRaceTestHooks, TRenderMode } from './contracts';
 
-/** What stats() reports before a live view exists, on the poster path and while the lap loads. */
+/** What stats() reports before a live view exists, on the poster path and while the race loads. */
 export const restStats = (mode: TRenderMode, reducedMotion: boolean): IRaceStats => ({
   phase: 'intro',
-  assist: 'cruise',
+  assist: 'assisted',
   s: 0,
   d: 0,
   speedKmh: 0,
@@ -13,11 +13,14 @@ export const restStats = (mode: TRenderMode, reducedMotion: boolean): IRaceStats
   gear: 0,
   rpm: 0,
   trauma: 0,
-  lapMs: 0,
-  chips: 0,
-  sparks: 0,
-  score: 0,
-  chain: 0,
+  raceMs: 0,
+  position: 12,
+  points: 0,
+  overtakes: 0,
+  contacts: 0,
+  energy01: 0,
+  tow01: 0,
+  aero01: 0,
   mode,
   tier: 'low',
   camera: 'chase',
@@ -41,17 +44,13 @@ export const restStats = (mode: TRenderMode, reducedMotion: boolean): IRaceStats
   calm: false,
 });
 
-/** setSet: the game owns race:v1 and offers no setter, so the saved set is replaced on disk; a game reads it when it is created. */
-const replaceSavedSet = (ids: readonly string[]) => {
-  try {
-    const save: unknown = JSON.parse(localStorage.getItem('race:v1') ?? '{}');
-    localStorage.setItem('race:v1', JSON.stringify({ ...(save as object), set: [...ids] }));
-  } catch (error) {
-    console.error('[race test] the saved set was not replaced', error);
-  }
-};
+/** All 12 cars for the field() hook, the player first. */
+export const fieldStats = ({ state, car, field }: Pick<IGame, 'state' | 'car' | 'field'>): IFieldStat[] => [
+  { car: 0, position: state.position, s: car.s, d: car.d, speedKmh: car.speed * 3.6, progress: field.playerProgress },
+  ...field.rivals.map((rival) => ({ car: rival.index + 1, position: rival.place, s: rival.s, d: rival.d, speedKmh: rival.speed * 3.6, progress: rival.progress })),
+];
 
-/** window.__race with ?test: main.ts installs it at boot, app/mount.tsx fills it in once the lap is ready. */
+/** window.__race with ?test: main.ts installs it at boot, app/mount.tsx fills it in once the race is ready. */
 export const installTestHooks = (mode: TRenderMode): TRaceTestHooks => {
   const idle = () => {};
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -63,8 +62,10 @@ export const installTestHooks = (mode: TRenderMode): TRaceTestHooks => {
     setCamera: idle,
     setTier: idle,
     setAssist: idle,
-    setSet: replaceSavedSet,
+    setField: idle,
+    setIntro: idle,
     autopilot: idle,
+    field: () => [],
     loseContext: idle,
     restoreContext: idle,
     stats: () => restStats(hooks.mode, reducedMotion),

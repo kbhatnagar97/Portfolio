@@ -1,7 +1,8 @@
-// Eight gears with band tops spaced geometrically from 105 to 310 km/h (gdd 5.8): each upshift drops the revs 14 percent.
+// Eight gears with band tops spaced geometrically from 110 to 350 km/h (gdd 5.8, raised for the v3 top speeds): each
+// upshift drops the revs about 15 percent, and only boost on an open wing runs into the limiter.
 const GEARS = 8;
-const FIRST_TOP = 105 / 3.6;
-const LAST_TOP = 310 / 3.6;
+const FIRST_TOP = 110 / 3.6;
+const LAST_TOP = 350 / 3.6;
 const RPM_MAX = 12000;
 export const RPM_IDLE = 4000;
 const UPSHIFT_AT = 0.97;

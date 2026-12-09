@@ -1,5 +1,4 @@
-// Vertex data for the lap wide ribbons. Each chunk job fills its own part; the parts then join in s order, so a
-// chunk is one contiguous index range and IRoad.update can draw a run of chunks as one geometry group.
+// Parts join in s order, so a run of chunks is one contiguous index range: one geometry group, one draw.
 import { BufferAttribute, BufferGeometry } from 'three';
 
 /** Attribute names and item sizes, in vertex order; position and normal always come first. */

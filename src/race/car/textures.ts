@@ -1,18 +1,19 @@
 // Every car texture is drawn on a canvas at build time (nothing is downloaded): the polar wheel atlas with its blur
-// bands, the carbon twill, the livery decals, the helmet design, and the steering wheel's face plate and display.
+// bands, the carbon twill, the helmet design, the steering wheel's face plate and display, and the car number the
+// livery paints on the nose and the fin.
 import { CanvasTexture, ClampToEdgeWrapping, LinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
 import type { IBuildJob, ILoadQuality } from '../contracts';
-import { COLOURS } from './spec';
+import { CAR_NUMBER, COLOURS } from './spec';
 import { FACE_RADIUS } from './wheels';
 
-const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
+export const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 const NAVY = css(COLOURS.navy);
 const RED = css(COLOURS.red);
 const YELLOW = css(COLOURS.yellow);
-const CREAM = css(COLOURS.text);
+const TCAM = css(COLOURS.tcam);
 export const FONT = '"Geist", "Helvetica Neue", Arial, sans-serif';
 
-const canvas = (width: number, height: number) => {
+export const canvas = (width: number, height: number) => {
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
@@ -68,29 +69,29 @@ const drawWheelFace = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
   }
   ctx.globalAlpha = 1;
   fill('#1b1c1f', 0.25, FACE_RADIUS);
-  // sidewall: the red soft compound band, broken four times so rotation reads at low speed
-  for (let k = 0; k < 4; k++) fill(RED, 0.3, 0.316, k / 4 + 0.035, (k + 1) / 4 - 0.035);
-  fill('#2a2c31', 0.24, 0.25); // graphite rim
-  fill(NAVY, 0.05, 0.24); // cover
-  fill('#0f1730', 0.05, 0.075); // shadowed hub ring
-  fill(RED, 0.192, 0.198, 0.04, 0.96); // cover ring with a gap
-  ctx.fillStyle = '#0c1226';
-  for (const u of [0.13, 0.38, 0.63, 0.88]) {
+  // sidewall: two 150 degree arcs in the soft compound's colour, so rotation reads at low speed
+  for (let k = 0; k < 2; k++) fill(RED, 0.298, 0.312, k / 2 + 1 / 24, (k + 1) / 2 - 1 / 24);
+  fill(NAVY, 0.235, 0.25); // lip ring; the shader paints it in the car's own colour
+  fill('#111214', 0.095, 0.235); // satin black cover
+  fill('#24272d', 0.05, 0.095); // anodised hub well
+  ctx.fillStyle = '#121418';
+  for (let k = 0; k < 6; k++) {
     ctx.beginPath();
-    ctx.arc(u * w, y(0.15), Math.max(2, (y(0.14) - y(0.16)) * 0.6), 0, Math.PI * 2);
+    ctx.arc(((k + 0.5) / 6) * w, y(0.072), Math.max(2, (y(0.064) - y(0.08)) * 0.6), 0, Math.PI * 2);
     ctx.fill();
   }
-  // hexagonal centre nut, red anodised, on a dark ring: the hexagon's radius at each angle u
-  fill('#20232a', 0, 0.035);
-  ctx.fillStyle = RED;
+  // the single centre nut, fluorescent so it reads at a glance: the hexagon's radius at each angle u
+  fill('#16181c', 0, 0.05);
+  ctx.fillStyle = TCAM;
   ctx.beginPath();
   ctx.moveTo(0, y(0));
   for (let x = 0; x <= w; x++) {
     const sector = ((x / w) * Math.PI * 2) % (Math.PI / 3);
-    ctx.lineTo(x, y(0.026 / Math.cos(sector - Math.PI / 6)));
+    ctx.lineTo(x, y(0.04 / Math.cos(sector - Math.PI / 6)));
   }
   ctx.lineTo(w, y(0));
   ctx.fill();
+  fill('#16181c', 0, 0.014);
 };
 
 /**
@@ -120,7 +121,7 @@ const blurBand = (c: HTMLCanvasElement, ctx: CanvasRenderingContext2D, b: number
 };
 
 /** 2x2 twill tile; the carbon shader projects it along the dominant axis. */
-const weave = (load: ILoadQuality) => {
+export const weave = (load: ILoadQuality) => {
   const size = load.carDetail >= 1 ? 256 : 128;
   const { c, ctx } = canvas(size, size);
   const tows = 16;
@@ -139,87 +140,9 @@ const weave = (load: ILoadQuality) => {
   return texture(c, load, true);
 };
 
-// Decals: our own "97" drawn as vector strokes, and the driver's name once the page fonts are ready.
-
-/** Atlas cells as (u, v, width, height) in texture coordinates; the paint shader samples these. */
-export const DECAL_NUMBER = [0, 0.25, 0.5, 0.75] as const;
-export const DECAL_NAME = [0, 0, 1, 0.25] as const;
-
-/** Width of the 97 drawing for a height of 1. */
-const NUMBER_WIDTH = 1.56;
-
-/** Bold slanted 97 with its top left at (x, y); strokes only, so no font is involved. Squeeze narrows it. */
-const drawNumber = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  height: number,
-  fill: string,
-  outline: string,
-  squeeze = 1,
-) => {
-  ctx.save();
-  ctx.translate(x, y + height);
-  ctx.scale(height * squeeze, -height);
-  ctx.transform(1, 0, Math.tan((10 * Math.PI) / 180), 1, 0, 0);
-  const glyphs = () => {
-    ctx.beginPath();
-    ctx.arc(0.33, 0.69, 0.2, 0, Math.PI * 2);
-    ctx.moveTo(0.53, 0.69);
-    ctx.lineTo(0.53, 0.36);
-    ctx.quadraticCurveTo(0.53, 0.1, 0.12, 0.1);
-    ctx.moveTo(0.78, 0.9);
-    ctx.lineTo(1.3, 0.9);
-    ctx.lineTo(0.95, 0.1);
-  };
-  ctx.lineJoin = 'miter';
-  ctx.lineCap = 'butt';
-  glyphs();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.27;
-  ctx.stroke();
-  glyphs();
-  ctx.strokeStyle = fill;
-  ctx.lineWidth = 0.19;
-  ctx.stroke();
-  ctx.restore();
-};
-
-const decals = (load: ILoadQuality, fontsReady: Promise<unknown>) => {
-  // gdd 13.6: the livery atlas is 2048 by 1024 on every tier, the one car texture allowed past maxTexture
-  const { c, ctx } = canvas(2048, 1024);
-  const cell = (rect: readonly number[]) => ({
-    x: rect[0] * c.width,
-    y: (1 - rect[1] - rect[3]) * c.height,
-    w: rect[2] * c.width,
-    h: rect[3] * c.height,
-  });
-  const n = cell(DECAL_NUMBER);
-  const height = Math.min(n.h * 0.84, (n.w * 0.96) / NUMBER_WIDTH);
-  drawNumber(ctx, n.x + (n.w - height * NUMBER_WIDTH) / 2, n.y + (n.h - height) / 2, height, YELLOW, NAVY);
-  const t = texture(c, load);
-  t.premultiplyAlpha = true;
-  void fontsReady.then(() => {
-    const m = cell(DECAL_NAME);
-    ctx.fillStyle = CREAM;
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.round(m.h * 0.72)}px ${FONT}`;
-    const text = 'K. BHATNAGAR';
-    const measured = ctx.measureText(text).width;
-    const scale = Math.min(1, (m.w * 0.96) / measured);
-    ctx.save();
-    ctx.translate(m.x + (m.w - measured * scale) / 2, m.y + m.h / 2);
-    ctx.scale(scale, 1);
-    ctx.fillText(text, 0, 0);
-    ctx.restore();
-    t.needsUpdate = true;
-  });
-  return t;
-};
-
 /**
- * Our own helmet design: navy shell, a yellow band around the crown line, a red centre stripe over the top and 97 on
- * both sides and the back. u runs around (0 left, 0.25 front, 0.5 right, 0.75 back), v from chin to crown.
+ * Our own helmet design: a navy shell, a yellow band around the crown line edged in red, and a red stripe over the top
+ * front to back. u runs around (0 left, 0.25 front, 0.5 right, 0.75 back), v from chin to crown.
  */
 const helmet = (load: ILoadQuality) => {
   const size = load.carDetail >= 1 ? 512 : 256;
@@ -237,14 +160,6 @@ const helmet = (load: ILoadQuality) => {
     g.addColorStop(1, '#b01a2e');
     ctx.fillStyle = g;
     ctx.fillRect((u - 0.03) * size, y(1), 0.06 * size, y(0.66) - y(1));
-  }
-  // the shell is about twice as long around as from chin to crown, so the number is drawn half as wide
-  const squeeze = 0.51;
-  const h = size * 0.16;
-  for (const u of [0, 0.5, 0.75]) {
-    const x = u * size - (h * squeeze * NUMBER_WIDTH) / 2;
-    drawNumber(ctx, x, y(0.5), h, YELLOW, NAVY, squeeze);
-    if (x < 0) drawNumber(ctx, x + size, y(0.5), h, YELLOW, NAVY, squeeze);
   }
   ctx.fillStyle = '#0b0f1e';
   ctx.fillRect(0, y(0.08), size, y(0) - y(0.08));
@@ -368,15 +283,51 @@ const display = (load: ILoadQuality, fontsReady: Promise<unknown>): IDisplay => 
   };
 };
 
+/** A car number centred in a square cell, as painted on the nose and the fin. */
+export const drawNumber = (ctx: CanvasRenderingContext2D, number: number, colour: string, x: number, y: number, cell: number) => {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = colour;
+  ctx.font = `800 ${Math.round(cell * 0.72)}px ${FONT}`;
+  ctx.fillText(String(number), x + cell / 2, y + cell * 0.53, cell - 12);
+};
+
+/** The car's own number on a small texture of its own, drawn once the fonts are ready. */
+const carNumber = (load: ILoadQuality, fontsReady: Promise<unknown>) => {
+  const { c, ctx } = canvas(128, 128);
+  const t = texture(c, load);
+  void fontsReady.then(() => {
+    drawNumber(ctx, CAR_NUMBER, css(COLOURS.text), 0, 0, 128);
+    t.needsUpdate = true;
+  });
+  return t;
+};
+
 export interface ICarTextures {
   readonly wheel: CanvasTexture;
   readonly weave: CanvasTexture;
-  readonly decals: CanvasTexture;
   readonly helmet: CanvasTexture;
   readonly face: CanvasTexture;
   readonly display: IDisplay;
+  readonly number: CanvasTexture;
   dispose(): void;
 }
+
+/** Draws the wheel atlas onto a square canvas: the face and tread, then its two blurred bands. */
+export const drawWheelAtlas = (c: HTMLCanvasElement) => {
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('2d canvas unavailable');
+  drawWheelFace(ctx, c.width, c.height);
+  blurBand(c, ctx, 1, 0.09);
+  blurBand(c, ctx, 2, 1);
+};
+
+/** The wheel atlas as a texture that wraps around the wheel. */
+export const wheelTexture = (c: HTMLCanvasElement, load: ILoadQuality) => {
+  const t = texture(c, load);
+  t.wrapS = RepeatWrapping;
+  return t;
+};
 
 /** Load jobs that draw the car's textures: the wheel atlas, then the rest; the last one hands the set to `ready`. */
 export const textureJobs = (load: ILoadQuality, fontsReady: Promise<unknown>, ready: (textures: ICarTextures) => void): IBuildJob[] => {
@@ -386,30 +337,24 @@ export const textureJobs = (load: ILoadQuality, fontsReady: Promise<unknown>, re
     {
       label: 'wheel texture',
       weight: 1,
-      run: () => {
-        drawWheelFace(wheelAtlas.ctx, size, size);
-        blurBand(wheelAtlas.c, wheelAtlas.ctx, 1, 0.09);
-        blurBand(wheelAtlas.c, wheelAtlas.ctx, 2, 1);
-      },
+      run: () => drawWheelAtlas(wheelAtlas.c),
     },
     {
-      label: 'livery textures',
+      label: 'car textures',
       weight: 1,
       run: () => {
-        const wheel = texture(wheelAtlas.c, load);
-        wheel.wrapS = RepeatWrapping;
         const all = {
-          wheel,
+          wheel: wheelTexture(wheelAtlas.c, load),
           weave: weave(load),
-          decals: decals(load, fontsReady),
           helmet: helmet(load),
           face: face(load, fontsReady),
           display: display(load, fontsReady),
+          number: carNumber(load, fontsReady),
         };
         ready({
           ...all,
           dispose() {
-            for (const t of [all.wheel, all.weave, all.decals, all.helmet, all.face, all.display.texture]) t.dispose();
+            for (const t of [all.wheel, all.weave, all.helmet, all.face, all.display.texture, all.number]) t.dispose();
           },
         });
       },

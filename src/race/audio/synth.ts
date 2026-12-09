@@ -1,9 +1,10 @@
-import type { IAudioFrame, TCue } from '../contracts';
+import type { TCue } from '../contracts';
+import type { ISoundFrame } from './index';
 import { db, reap, seeded } from './util';
 
 export interface ISynth {
   fade(on: boolean): void;
-  update(frame: Readonly<IAudioFrame>): void;
+  update(frame: Readonly<ISoundFrame>): void;
   cue(cue: TCue, strength: number): void;
 }
 
@@ -13,14 +14,14 @@ const ENGINE = db(-10);
 const TYRES = db(-8);
 const WIND = db(-14);
 const KERB = db(-12);
-const TUNNEL_WET = 0.35;
+// the race layers stay under the engine: they colour it, never cover it (brief 13)
+const BOOST = db(-17);
+const TOW = db(-19);
+const NEAR = db(-15);
 const MAX_VOICES = 8;
 const HARMONICS = 24;
 // the two band passes keep about a quarter of the pulse train's peak, so they are lifted back before the body sine joins
 const FORMANT_LIFT = 4;
-// major pentatonic semitones; 15 rungs span three octaves from C5
-const PENTATONIC = [0, 2, 4, 7, 9];
-const C5 = 523.25;
 
 const softClip = () => {
   const curve = new Float32Array(1024);
@@ -31,20 +32,17 @@ const softClip = () => {
   return curve;
 };
 
-const noiseBuffer = (ctx: BaseAudioContext, seconds: number, channels: number, decay: number) => {
+const noiseBuffer = (ctx: BaseAudioContext, seconds: number) => {
   const random = seeded(97);
-  const buffer = ctx.createBuffer(channels, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
-  for (let c = 0; c < channels; c++) {
-    const data = buffer.getChannelData(c);
-    // decay 0 keeps flat noise; otherwise -60 dB at the end of the buffer
-    for (let i = 0; i < data.length; i++) data[i] = (random() * 2 - 1) * (decay ? Math.exp((-6.9 * i) / data.length) : 1);
-  }
+  const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
   return buffer;
 };
 
 /**
- * Every sound of gdd 16 from oscillators and noise, nothing downloaded: engine, tyres, wind and kerb layers
- * updated at 30 Hz, a generated tunnel reverb, and short cue voices (at most 8) that disconnect when they end.
+ * Every sound of the race from oscillators and noise, nothing downloaded: engine, tyres, wind, kerb, boost, slipstream
+ * and nearby car layers updated at 30 Hz, and short cue voices (at most 8) that disconnect when they end.
  */
 export const createSynth = (ctx: AudioContext): ISynth => {
   const limiter = ctx.createDynamicsCompressor();
@@ -62,13 +60,7 @@ export const createSynth = (ctx: AudioContext): ISynth => {
   const cues = ctx.createGain();
   cues.connect(master);
 
-  const reverb = ctx.createConvolver();
-  reverb.buffer = noiseBuffer(ctx, 0.8, 2, 1);
-  const wet = ctx.createGain();
-  wet.gain.value = 0;
-  drive.connect(reverb).connect(wet).connect(master);
-
-  const noise = noiseBuffer(ctx, 1, 1, 0);
+  const noise = noiseBuffer(ctx, 1);
   const loop = () => {
     const source = ctx.createBufferSource();
     source.buffer = noise;
@@ -128,10 +120,33 @@ export const createSynth = (ctx: AudioContext): ISynth => {
   const kerbLevel = gain(0);
   kerb.connect(filter('lowpass', 140)).connect(kerbLevel).connect(drive);
 
+  // boost: the electric motor's whine four times the firing frequency over a band of rushing air
+  const boostAir = loop();
+  const whine = oscillator('sine', 1600);
+  const boostLevel = gain(0);
+  boostAir.connect(filter('bandpass', 2400, 1.2)).connect(boostLevel);
+  whine.connect(gain(db(-6))).connect(boostLevel);
+  boostLevel.connect(drive);
+
+  // slipstream: a low, wide rush of air behind the car ahead
+  const towAir = loop();
+  const towTone = filter('lowpass', 500);
+  const towLevel = gain(0);
+  towAir.connect(towTone).connect(towLevel).connect(drive);
+
+  // a car alongside: its air brightens and swells as the gap closes, the passing whoosh
+  const nearAir = loop();
+  const nearTone = filter('bandpass', 500, 1.4);
+  const nearLevel = gain(0);
+  nearAir.connect(nearTone).connect(nearLevel).connect(drive);
+
   const start = ctx.currentTime;
-  for (const source of [firing, body, kerb]) source.start(start);
+  for (const source of [firing, body, kerb, whine]) source.start(start);
   tyres.start(start);
   wind.start(start, 0.5);
+  boostAir.start(start, 0.25);
+  towAir.start(start, 0.75);
+  nearAir.start(start, 0.4);
 
   let voices = 0;
   const play = (build: (t: number, srcs: AudioScheduledSourceNode[], nodes: AudioNode[]) => void) => {
@@ -158,70 +173,55 @@ export const createSynth = (ctx: AudioContext): ISynth => {
     srcs.push(source);
     nodes.push(source, level);
   };
-  const burst = (srcs: AudioScheduledSourceNode[], nodes: AudioNode[], t: number, length: number, peak: number, type: BiquadFilterType, from: number, to = from, q = 1, pan = 0) => {
+  const burst = (srcs: AudioScheduledSourceNode[], nodes: AudioNode[], t: number, length: number, peak: number, type: BiquadFilterType, from: number, to = from, q = 1) => {
     const source = ctx.createBufferSource();
     source.buffer = noise;
     const band = filter(type, from, q);
     if (to !== from) band.frequency.exponentialRampToValueAtTime(to, t + length);
     const level = envelope(t, length, peak);
-    const panner = ctx.createStereoPanner();
-    panner.pan.value = pan;
-    source.connect(band).connect(level).connect(panner).connect(cues);
+    source.connect(band).connect(level).connect(cues);
     source.start(t, Math.random() * 0.5);
     source.stop(t + length + 0.02);
     srcs.push(source);
-    nodes.push(source, band, level, panner);
+    nodes.push(source, band, level);
   };
   const chord = (notes: readonly number[], spacing: number, length: number, peak: number) =>
     play((t, srcs, nodes) => notes.forEach((note, i) => tone(srcs, nodes, t + i * spacing, note, length, peak, i % 2 ? 'triangle' : 'sine')));
-  const bell = (t: number, srcs: AudioScheduledSourceNode[], nodes: AudioNode[], frequency: number) => {
-    tone(srcs, nodes, t, frequency, 0.3, 0.2);
-    tone(srcs, nodes, t, frequency * 2.76, 0.18, 0.07);
-  };
+  const twoNote = (from: number, to: number, peak: number) =>
+    play((t, s, n) => {
+      tone(s, n, t, from, 0.12, peak, 'triangle');
+      tone(s, n, t + 0.09, to, 0.22, peak, 'triangle');
+    });
 
   const recipes: Record<TCue, (strength: number) => void> = {
     light: () => play((t, s, n) => tone(s, n, t, 880, 0.08, 0.25)),
     go: () => play((t, s, n) => burst(s, n, t, 0.3, 0.5, 'lowpass', 400)),
-    spark: (rung) =>
-      play((t, s, n) => {
-        const step = Math.min(14, Math.max(0, Math.round(rung)));
-        tone(s, n, t, C5 * 2 ** ((12 * Math.floor(step / 5) + PENTATONIC[step % 5]) / 12), 0.06, 0.18);
-      }),
-    tool: () =>
-      play((t, s, n) => {
-        tone(s, n, t, 1318.5, 0.15, 0.15);
-        tone(s, n, t + 0.08, 1975.5, 0.2, 0.12);
-      }),
-    trail: () => chord([1046.5, 1318.5, 1568], 0.09, 0.25, 0.14),
-    chip: () => play((t, s, n) => bell(t, s, n, 880)),
-    gold: () =>
-      play((t, s, n) => {
-        burst(s, n, t, 0.03, 0.3, 'bandpass', 2500, 2500, 2);
-        bell(t + 0.04, s, n, 1046.5);
-      }),
-    kiss: (side) => play((t, s, n) => burst(s, n, t, 0.25, 0.4, 'bandpass', 2000, 600, 1.5, 1 - 2 * side)),
     perfect: () =>
       play((t, s, n) => {
         tone(s, n, t, 784, 0.12, 0.2);
         tone(s, n, t + 0.08, 1175, 0.2, 0.2);
       }),
-    good: () =>
+    // a pass rises, a lost place falls; a clean pass rings a little brighter
+    overtake: (clean) => twoNote(659.25, 987.77, 0.12 + 0.06 * clean),
+    lost: () => twoNote(659.25, 493.88, 0.1),
+    bump: (impact) =>
       play((t, s, n) => {
-        tone(s, n, t, 659.25, 0.12, 0.11);
-        tone(s, n, t + 0.08, 988, 0.2, 0.11);
+        tone(s, n, t, 70, 0.22, 0.25 + 0.45 * impact);
+        burst(s, n, t, 0.06, 0.1 + 0.3 * impact, 'lowpass', 900);
       }),
+    // the moment the battery deploys; the layer carries the rest while the button is held
+    boost: (on) => {
+      if (on) play((t, s, n) => burst(s, n, t, 0.28, 0.16, 'bandpass', 600, 2400, 1.2));
+    },
+    tow: (on) => {
+      if (on) play((t, s, n) => burst(s, n, t, 0.35, 0.08, 'lowpass', 400, 900));
+    },
     contact: (impact) =>
       play((t, s, n) => {
         tone(s, n, t, 60, 0.25, 0.3 + 0.4 * impact);
         burst(s, n, t, 0.08, 0.2 + 0.4 * impact, 'highpass', 1800);
       }),
     scrape: () => play((t, s, n) => burst(s, n, t, 0.4, 0.25, 'bandpass', 1500, 1500, 3)),
-    chain: (level) =>
-      play((t, s, n) => {
-        const base = 880 * 2 ** (level / 2);
-        tone(s, n, t, base, 0.2, 0.15);
-        tone(s, n, t + 0.06, base * 1.5, 0.25, 0.15);
-      }),
     // strength 1 purple (bright), 0.5 green (warm), 0 yellow (flat)
     sector: (state) =>
       play((t, s, n) => {
@@ -230,9 +230,8 @@ export const createSynth = (ctx: AudioContext): ISynth => {
         tone(s, n, t + 0.1, high, 0.25, 0.16);
       }),
     best: () => chord([523.25, 659.25, 784, 1046.5], 0.03, 0.6, 0.1),
-    lap: () => chord([523.25, 784], 0.04, 0.4, 0.1),
-    medal: (rank) => chord(rank >= 0.75 ? [523.25, 659.25, 784, 1046.5, 1318.5] : [523.25, 659.25, 784], 0.05, 0.7, 0.09),
-    set: () => chord([523.25, 659.25, 784, 1046.5, 1318.5, 1568], 0.12, 1.6, 0.08),
+    finish: () => chord([523.25, 784], 0.04, 0.5, 0.1),
+    win: () => chord([523.25, 659.25, 784, 1046.5, 1318.5], 0.07, 1.2, 0.09),
     shift: () => {
       const t = ctx.currentTime;
       shiftDip.gain.cancelScheduledValues(t);
@@ -262,7 +261,12 @@ export const createSynth = (ctx: AudioContext): ISynth => {
       windTone.frequency.setTargetAtTime(300 + 1500 * speed01, t, RAMP_S);
       windLevel.gain.setTargetAtTime(WIND * speed01 * speed01, t, RAMP_S);
       kerbLevel.gain.setTargetAtTime(frame.kerb ? KERB : 0, t, RAMP_S);
-      wet.gain.setTargetAtTime(frame.enclosed ? TUNNEL_WET : 0, t, RAMP_S);
+      whine.frequency.setTargetAtTime(f0 * 4, t, RAMP_S);
+      boostLevel.gain.setTargetAtTime(BOOST * frame.boost01, t, RAMP_S);
+      towTone.frequency.setTargetAtTime(500 + 700 * frame.tow01, t, RAMP_S);
+      towLevel.gain.setTargetAtTime(TOW * frame.tow01 * speed01, t, RAMP_S);
+      nearTone.frequency.setTargetAtTime(500 + 1500 * frame.near01, t, RAMP_S);
+      nearLevel.gain.setTargetAtTime(NEAR * frame.near01 * frame.near01 * speed01, t, RAMP_S);
     },
     cue(cue, strength) {
       recipes[cue](strength);

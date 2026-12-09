@@ -1,9 +1,12 @@
-// The car's limits (gdd 5.2): drive, drag, brakes and the grip that grows with downforce. Tiny pure functions, so the
-// optimiser inlines them into the step and no double is boxed on the way in or out.
+// The car's limits (gdd 5.2, v3 section 5): drive, drag, brakes and the grip that grows with downforce. Tiny pure
+// functions, so the optimiser inlines them into the step and no double is boxed on the way in or out.
 export const G = 9.81;
 const DRIVE_CAP = 11; // m/s², traction at launch
-const DRIVE_POWER = 600; // m²/s³: full throttle gives 600 / v
-const DRAG = 0.00095; // per metre: drag deceleration is DRAG v²
+export const DRIVE_POWER = 640; // m²/s³: full throttle gives 640 / v
+export const DRAG = 0.000877; // per metre with the aero closed: 315 km/h at full power
+export const AERO_DRAG = 0.78; // drag share with the straight line mode fully open: 343 km/h
+export const TOW_DRAG = 0.25; // drag share a full tow removes
+export const BOOST_POWER = 80; // m²/s³ on top of the drive term while boosting: 356 km/h with the aero open
 const ROLLING = 0.6; // m/s²
 const ENGINE_BRAKE = 1.0; // m/s² with the throttle shut
 const BRAKE_G = 2;
@@ -15,10 +18,13 @@ const GRIP_CAP_G = 4;
 const AERO_CAP_V2 = (GRIP_CAP_G - GRIP_G) / GRIP_AERO_G; // v² where grip reaches its cap
 export const TOP_SPEED = 120; // m/s, faster than any corner allows
 
-/** Longitudinal acceleration in m/s² at speed v; drive scales the engine's push alone (the launch of gdd 8.2). */
-export const accel = (v: number, throttle: number, brake: number, drive: number) =>
-  throttle * Math.min(DRIVE_CAP, DRIVE_POWER / Math.max(v, 1)) * drive -
-  DRAG * v * v -
+/**
+ * Longitudinal acceleration in m/s² at speed v. power is the car's drive term in m²/s³ with any boost, drag its v²
+ * coefficient with aero and tow applied; drive scales the engine's push alone (the launch of gdd 8.2).
+ */
+export const accel = (v: number, throttle: number, brake: number, drive: number, power: number, drag: number) =>
+  throttle * Math.min(DRIVE_CAP, power / Math.max(v, 1)) * drive -
+  drag * v * v -
   ROLLING -
   ENGINE_BRAKE * (1 - throttle) -
   brake * brakeCapability(v);
@@ -37,4 +43,11 @@ export const cornerSpeed = (k: number, grip: number) => {
   const v2 = den > 0 ? (G * grip * GRIP_G) / den : Infinity;
   const capped = v2 > AERO_CAP_V2 ? Math.max(AERO_CAP_V2, (GRIP_CAP_G * grip * G) / a) : v2;
   return Math.min(Math.sqrt(capped), TOP_SPEED);
+};
+
+/** Terminal speed in m/s on a flat straight at full throttle, found by stepping accel: the lab's top speed rows. */
+export const terminalSpeed = (power: number, drag: number) => {
+  let v = 60;
+  for (let i = 0; i < 20000; i++) v += accel(v, 1, 0, 1, power, drag) * 0.01;
+  return v;
 };

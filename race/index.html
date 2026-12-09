@@ -48,21 +48,26 @@
     <!--race-jsonld-->
   </head>
   <body class="race">
-    <a class="skip-link" href="#dossier">Skip the lap, read the dossier</a>
-    <div id="race" class="race-root" tabindex="-1">
-      <div id="race-stage" class="race-stage" aria-hidden="true"></div>
-      <img class="race-poster" src="./poster.jpg" width="1600" height="900" alt="" fetchpriority="high" decoding="async" />
+    <a class="skip-link" href="#dossier" data-skip>Skip to the chapters</a>
+    <!-- poster until main.ts chooses the 3D race: without JavaScript the page is the hero and the chapters -->
+    <div id="race" class="race-root" tabindex="-1" data-mode="poster">
+      <div class="race-pin">
+        <div id="race-stage" class="race-stage" aria-hidden="true"></div>
+        <img class="race-poster" src="./poster.jpg" width="1600" height="900" alt="" fetchpriority="high" decoding="async" />
+        <div id="race-app" class="race-app"></div>
+      </div>
       <header class="race-intro">
         <!--race-intro-->
         <div class="race-start" data-start-slot></div>
       </header>
-      <div id="race-app" class="race-app"></div>
+      <div class="race-lap" aria-hidden="true"></div>
+      <!--race-debrief-->
     </div>
     <main id="dossier" class="dossier" tabindex="-1" aria-labelledby="dossier-title">
       <!--race-dossier-->
     </main>
     <footer class="race-footer"><!--race-footer--></footer>
-    <noscript><p class="race-notice">The lap needs JavaScript. Everything it holds is in the dossier below.</p></noscript>
+    <noscript><p class="race-notice">The race needs JavaScript. Every chapter is below.</p></noscript>
     <!--race-templates-->
     <script type="module" src="/src/race/main.ts"></script>
   </body>

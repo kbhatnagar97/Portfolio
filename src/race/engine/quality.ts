@@ -16,6 +16,7 @@ export const TIERS: Readonly<Record<TTierName, ITier>> = {
     contactShadow: 'live',
     density: 1,
     far: 1500,
+    rivalNearM: 70,
   },
   medium: {
     name: 'medium',
@@ -31,6 +32,7 @@ export const TIERS: Readonly<Record<TTierName, ITier>> = {
     contactShadow: 'baked',
     density: 0.6,
     far: 900,
+    rivalNearM: 45,
   },
   low: {
     name: 'low',
@@ -46,6 +48,7 @@ export const TIERS: Readonly<Record<TTierName, ITier>> = {
     contactShadow: 'baked',
     density: 0.35,
     far: 550,
+    rivalNearM: 25,
   },
 };
 

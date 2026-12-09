@@ -1,14 +1,9 @@
-// The overlay over the lap (gdd 11): racing HUD, start card, lights, radio card, toasts, sector card, pause menu,
-// summary, finale and notices. race.scss holds the tokens, the resets and the focus ring. Sizes are in rem, so the HUD
-// grows with browser zoom. Numbers are set in Geist Mono, whose figures all share one width, so they are tabular
-// without font-variant-numeric and can take the font shorthand.
+// The overlay over the race (tower, cluster, message slot, chapter card, start card, pause, notices) and the debrief
+// it portals into the page below. The HUD keeps its own night palette so it reads over any frame of the canvas. Sizes
+// are in rem, so it grows with browser zoom; numbers are set in Geist Mono, whose figures share one width.
 
-// gdd 11.4 phones, widened to portrait tablets, where the desktop top row would collide
-$phone: '(width < 900px) and (height >= 500px)';
-$flat: '(height < 500px)';
-// the top row fits the 50 pips from 1050 px and the button labels from 1200 px
-$narrow: '(width < 1050px)';
-$compact: '(width < 1200px)';
+$phone: '(width < 720px)';
+$flat: '(height < 520px) and (width >= 720px)';
 
 @mixin sr {
   position: absolute;
@@ -19,44 +14,41 @@ $compact: '(width < 1200px)';
   white-space: nowrap;
 }
 
-%panel {
-  border: 1px solid var(--hairline);
-  border-radius: 0.75rem;
-  background: rgb(17 28 66 / 0.85);
+// #region Tokens, resets and the pointer rule: panels let presses through to the stage, controls and layers take them
+.hud,
+.hud-debrief {
+  --hud-bg: rgb(9 11 20 / 0.84);
+  --hud-solid: #0b0e19;
+  --hud-raised: #182036;
+  --hud-line: rgb(255 255 255 / 0.16);
+  --hud-text: #f3f5fb;
+  --hud-muted: #aab2c8;
+  --hud-accent: #f5c04a;
+  --hud-energy: #4fd7ff;
+  --hud-good: #3ddc84;
+  --hud-bad: #ff6b74;
+  --hud-purple: #c08bff;
+  --hud-yellow: #ffd23f;
+  --hud-go: #d61f33;
+  --hud-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--hud-text);
+  font: 400 1rem/1.35 var(--sans);
+
+  :where(p, h2, h3, h4, ol, ul, dl, dd, figure) {
+    margin: 0;
+  }
+
+  :where(ol, ul) {
+    padding: 0;
+    list-style: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--hud-accent);
+    outline-offset: 2px;
+  }
 }
 
-%label {
-  font-size: 0.75rem;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
-}
-
-%pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-// New on a toast, Clean on a sector tile, Not in your set on a missed chip
-%gold-pill {
-  @extend %pill;
-  border-color: var(--gold);
-  color: var(--gold);
-}
-
-%centre {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  width: min(var(--w), calc(100% - 2 * var(--m)));
-}
-
-// #region Root: margins, the paused scrim, sector colours, leaving parts and the pointer rule of gdd 10.5
 .hud {
   --m: 1.5rem;
   --top: calc(var(--m) + env(safe-area-inset-top));
@@ -65,45 +57,53 @@ $compact: '(width < 1200px)';
   --left: calc(var(--m) + env(safe-area-inset-left));
   position: absolute;
   inset: 0;
-  font: 400 1rem/1.35 var(--sans);
-  // presses and touches on panels reach the stage; only controls and the open layers take them
   pointer-events: none;
 
-  [data-state='purple'] {
-    --c: var(--sector-purple);
-    --on-c: var(--ground);
-  }
-
-  [data-state='green'] {
-    --c: var(--sector-green);
-    --on-c: var(--ground);
-  }
-
-  [data-state='yellow'] {
-    --c: var(--sector-yellow);
-    --on-c: var(--ground);
-  }
-
-  // gdd 11.3: out in 200 ms, back the way the part came in
-  [data-leaving] {
-    animation: hud-in 0.2s ease-in reverse both;
+  @media #{$phone}, #{$flat} {
+    --m: 0.75rem;
   }
 }
 
 [data-hud],
 .hud-pause,
-.hud-summary,
-.hud-finale,
 .hud-notice {
   pointer-events: auto;
 }
 
-.hud-panel {
-  @extend %panel;
-}
-
 .hud-sr {
   @include sr;
+}
+
+.hud-box {
+  border: 1px solid var(--hud-line);
+  border-radius: 0.625rem;
+  background: var(--hud-bg);
+}
+
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+@keyframes hud-slide {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+:is(.hud, .hud-debrief)[data-calm] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.hud, .hud-debrief) * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 // #endregion
 
@@ -115,48 +115,35 @@ $compact: '(width < 1200px)';
   gap: 0.5rem;
   min-height: 2.75rem;
   padding: 0 1.125rem;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--hud-line);
   border-radius: 0.625rem;
-  background: var(--raised);
-  font-size: 0.9375rem;
-  font-weight: 500;
+  background: var(--hud-raised);
+  color: var(--hud-text);
+  font: 500 0.9375rem/1 var(--sans);
   text-decoration: none;
   white-space: nowrap;
-  transition: 0.15s;
+  cursor: pointer;
+  transition: border-color 0.15s, filter 0.15s;
 
   &:hover {
-    border-color: var(--text-muted);
+    border-color: var(--hud-muted);
   }
 
   &--go {
-    background: var(--red-button);
+    border-color: var(--hud-go);
+    background: var(--hud-go);
     color: #fff;
-  }
-
-  &--gold {
-    background: var(--gold);
-    color: var(--ground);
-  }
-
-  // solid buttons darken on hover, which keeps their text above 4.5:1
-  &--go,
-  &--gold {
-    border: 0;
     font-weight: 600;
 
     &:hover {
-      filter: brightness(0.88);
+      filter: brightness(0.9);
     }
   }
 
   &--warn {
-    border-color: var(--red-text);
-    color: var(--red-text);
-  }
-
-  &--warn,
-  &--quiet {
+    border-color: var(--hud-bad);
     background: none;
+    color: var(--hud-bad);
   }
 }
 
@@ -164,8 +151,82 @@ $compact: '(width < 1200px)';
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hud-text);
+  font: inherit;
   font-size: 0.875rem;
   text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.hud-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--hud-line);
+  border-radius: 0.625rem;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--hud-muted);
+  }
+
+  &[aria-pressed='false'] {
+    color: var(--hud-muted);
+  }
+}
+
+.hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hud-note {
+  font-size: 0.8125rem;
+  color: var(--hud-muted);
+}
+
+.hud-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--hud-line);
+  border-radius: 1rem;
+  background: var(--hud-solid);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--hud-muted);
+  white-space: nowrap;
+
+  &--accent {
+    border-color: var(--hud-accent);
+    color: var(--hud-accent);
+  }
+}
+
+.hud-chip {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.25rem;
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  font: 700 0.75rem/1 var(--mono);
+
+  &--ghost {
+    color: var(--hud-muted);
+  }
 }
 
 // a .hud-button with a knob that slides to the right when on
@@ -175,9 +236,9 @@ $compact: '(width < 1200px)';
   &__knob {
     width: 2.25rem;
     padding: 0.1875rem;
-    border-radius: 999px;
-    background: var(--ground);
-    box-shadow: inset 0 0 0 1px var(--hairline);
+    border-radius: 1rem;
+    background: var(--hud-solid);
+    box-shadow: inset 0 0 0 1px var(--hud-line);
 
     &::after {
       content: '';
@@ -185,21 +246,22 @@ $compact: '(width < 1200px)';
       width: 0.875rem;
       height: 0.875rem;
       border-radius: 50%;
-      background: var(--text-muted);
-      transition: translate 0.2s var(--ease);
+      background: var(--hud-muted);
+      transition: translate 0.2s var(--hud-ease);
     }
   }
 
   &[aria-checked='true'] &__knob {
-    background: var(--text);
+    background: var(--hud-text);
 
     &::after {
       translate: 1rem 0;
-      background: var(--ground);
+      background: var(--hud-solid);
     }
   }
 }
 
+// a segmented control on native radios; the board tabs share its look
 .hud-choice {
   min-width: 0;
   margin: 0;
@@ -207,749 +269,605 @@ $compact: '(width < 1200px)';
   border: 0;
 
   &__legend {
-    @extend %label;
     margin-bottom: 0.375rem;
     padding: 0;
-  }
-
-  &__track {
-    display: flex;
-    padding: 0.1875rem;
-    border: 1px solid var(--hairline);
-    border-radius: 0.75rem;
-    background: var(--ground);
-  }
-
-  &__option {
-    position: relative;
-    display: grid;
-    flex: 1 1 auto;
-    place-items: center;
-    min-height: 2.75rem;
-    padding: 0 0.875rem;
-    border-radius: 0.5625rem;
-    color: var(--text-muted);
-    font-size: 0.875rem;
-    font-weight: 500;
-    white-space: nowrap;
-
-    &:hover {
-      color: var(--text);
-    }
-
-    &:has(:checked) {
-      background: var(--text);
-      color: var(--ground);
-    }
-
-    input {
-      position: absolute;
-      inset: 0;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
+    font-size: 0.75rem;
+    color: var(--hud-muted);
   }
 
   &__note {
     margin-top: 0.375rem;
     font-size: 0.8125rem;
-    color: var(--text-muted);
+    color: var(--hud-muted);
   }
 }
 
-.hud-card {
-  @extend %panel;
-  --shift: scale(0.94);
-  padding: 1.5rem;
-  background: rgb(17 28 66 / 0.96);
-  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.4);
-  animation: hud-in 0.22s var(--ease) both;
+.hud-choice__track,
+.hud-board__tabs {
+  display: flex;
+  padding: 0.1875rem;
+  border: 1px solid var(--hud-line);
+  border-radius: 0.75rem;
+  background: var(--hud-solid);
+}
 
-  &__title {
-    font-size: 1.25rem;
-    font-weight: 600;
+.hud-choice__option,
+.hud-tab {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.5625rem;
+  background: none;
+  color: var(--hud-muted);
+  font: 500 0.875rem/1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--hud-text);
+  }
+
+  &:has(:checked),
+  &[aria-pressed='true'] {
+    background: var(--hud-text);
+    color: var(--hud-solid);
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
   }
 }
 // #endregion
 
-// #region Timer, top left
-.hud-timer {
+// #region Racing: on the phone the tower, the transients and the start card stack in one column at the top
+.hud-stack,
+.hud-feed {
+  display: contents;
+}
+
+@media #{$phone} {
+  .hud-stack {
+    position: absolute;
+    top: var(--top);
+    right: var(--right);
+    left: var(--left);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .hud-feed {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    gap: 0.5rem;
+
+    > .hud-box {
+      position: static;
+      width: auto;
+      max-width: none;
+      translate: none;
+    }
+  }
+
+  // one transient at a time: the card wins over the message, the message over the hint
+  .hud-feed:has(.hud-chapter) > :is(.hud-strap, .hud-hint),
+  .hud-feed:has(.hud-strap) > .hud-hint {
+    display: none;
+  }
+}
+
+.hud-tower {
   position: absolute;
   top: var(--top);
   left: var(--left);
-  width: 16.25rem;
-  padding: 0.625rem 0.875rem 0.75rem;
+  width: 15rem;
+  padding: 0.625rem 0.75rem 0.5rem;
 
-  &__lap {
-    @extend %label;
+  &__head {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
+    margin-bottom: 0.375rem;
+  }
+
+  &__place {
+    font: 700 1.75rem/1 var(--mono);
+    letter-spacing: -0.02em;
+
+    small {
+      margin-left: 0.125rem;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--hud-muted);
+    }
+  }
+
+  &__time {
+    font: 500 1rem/1 var(--mono);
   }
 
   &__row {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  &__clock {
-    font: 600 2.5rem/1.05 var(--mono);
-    letter-spacing: -0.02em;
-  }
-
-  &__delta {
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.3125rem;
-    background: var(--c, var(--raised));
-    color: var(--on-c, var(--text));
-    font: 600 1rem var(--mono);
-  }
-
-  &__sectors {
-    display: flex;
-    gap: 0.25rem;
-    margin-top: 0.5rem;
-  }
-
-  &__sector {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
     height: 1.75rem;
-    border-radius: 0.375rem;
-    background: var(--c, none);
-    box-shadow: inset 0 0 0 1px var(--c, var(--hairline));
-    color: var(--on-c, var(--text-muted));
-    font: 500 0.8125rem var(--mono);
+    border-top: 1px solid var(--hud-line);
+    font-size: 0.875rem;
+  }
 
-    &[data-state='live'] {
-      box-shadow: inset 0 0 0 1px var(--text-muted);
-      color: var(--text);
+  &__row--empty {
+    color: var(--hud-muted);
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__gap {
+    font: 500 0.875rem/1 var(--mono);
+  }
+
+  &__progress {
+    height: 2px;
+    margin: 0.375rem 0 0.3125rem;
+    overflow: hidden;
+    background: var(--hud-line);
+
+    i {
+      display: block;
+      height: 100%;
+      background: var(--hud-text);
+      transform-origin: left;
     }
   }
 
-  &__target {
-    color: var(--gold);
+  &__points {
+    font-size: 0.75rem;
+    color: var(--hud-muted);
+  }
+
+  @media #{$phone}, #{$flat} {
+    width: 12.5rem;
+    padding: 0.5rem 0.625rem 0.375rem;
+
+    &__place {
+      font-size: 1.375rem;
+    }
+
+    &__time {
+      font-size: 0.875rem;
+    }
+
+    &__row {
+      height: 1.5rem;
+      font-size: 0.8125rem;
+    }
+  }
+
+  @media #{$phone} {
+    position: static;
   }
 }
-// #endregion
 
-// #region Chips counter, trail meter, launch line, toasts and lights, top centre
-.hud-top {
+.hud-cluster {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  width: 15rem;
+  padding: 0.5rem 0.75rem 0.625rem;
+
+  &__tags {
+    position: absolute;
+    bottom: calc(100% + 0.375rem);
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    gap: 0.375rem;
+
+    .hud-tag {
+      background: var(--hud-bg);
+    }
+  }
+
+  &__speed {
+    font: 700 2.75rem/1 var(--mono);
+    letter-spacing: -0.03em;
+
+    small {
+      margin-left: 0.375rem;
+      font: 500 0.75rem var(--sans);
+      letter-spacing: 0;
+      color: var(--hud-muted);
+    }
+  }
+
+  &__gear {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--hud-line);
+    border-radius: 0.5rem;
+    font: 700 1.375rem/1 var(--mono);
+  }
+
+  &__energy {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.6875rem;
+    color: var(--hud-muted);
+
+    div {
+      flex: 1;
+      height: 0.375rem;
+      overflow: hidden;
+      border-radius: 1rem;
+      background: rgb(255 255 255 / 0.14);
+      transition: box-shadow 0.2s;
+    }
+
+    i {
+      display: block;
+      height: 100%;
+      background: var(--hud-energy);
+      transform-origin: left;
+      transition: transform 0.1s linear;
+    }
+  }
+
+  &[data-boosting] &__energy {
+    div {
+      box-shadow: 0 0 0.75rem var(--hud-energy);
+    }
+
+    i {
+      background: #c9f3ff;
+    }
+  }
+
+  @media #{$phone}, #{$flat} {
+    width: 11rem;
+    padding: 0.375rem 0.625rem 0.5rem;
+
+    &__speed {
+      font-size: 2rem;
+    }
+
+    &__gear {
+      width: 2rem;
+      height: 2rem;
+      font-size: 1.125rem;
+    }
+  }
+}
+
+.hud-strap,
+.hud-lights {
   position: absolute;
   top: var(--top);
   left: 50%;
   translate: -50% 0;
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
+  animation: hud-in 0.25s var(--hud-ease) both;
 }
 
-.hud-chips {
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.875rem 0.625rem;
-
-  &__count {
-    font: 500 1.25rem var(--mono);
-    white-space: nowrap;
-  }
-
-  &__short {
-    display: none;
-  }
-
-  &[data-full] {
-    border-color: var(--gold);
-    color: var(--gold);
-  }
-}
-
-// one pip per chip in lap order (gdd 11.3): c this lap, n this lap and new to the set, s in the set, o not yet;
-// the minimap's chip markers read the same --p
-.hud-pips li,
-.hud-set li,
-.hud-map__chip {
-  --p: var(--text);
-
-  &[data-gold] {
-    --p: var(--gold);
-  }
-}
-
-.hud-pips li,
-.hud-set li {
-  border-radius: 1px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p) 32%, transparent);
-
-  &[data-state='s'] {
-    box-shadow: inset 0 0 0 1px var(--p);
-  }
-
-  &:is([data-state='c'], [data-state='n']) {
-    background: var(--p);
-    box-shadow: none;
-  }
-}
-
-.hud-pips {
-  display: flex;
-  gap: 0.5rem;
-
-  &__bar {
-    display: flex;
-    gap: 2px;
-  }
-
-  li {
-    width: 0.375rem;
-    height: 0.625rem;
-  }
-
-  [data-full] & li {
-    --p: var(--gold);
-  }
-
-  [data-state='n'] {
-    animation: hud-pip 0.6s var(--ease);
-  }
-}
-
-.hud-trail {
+.hud-strap {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
+  min-width: 12rem;
+  max-width: min(24rem, calc(100% - 34rem));
+  min-height: 2.75rem;
+  padding: 0.375rem 1.25rem;
+  font-weight: 600;
+  text-align: center;
 
-  &__pips {
+  &[data-kind]::before {
+    content: '';
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--kind, var(--hud-muted));
+  }
+
+  &[data-kind='overtake'] {
+    --kind: var(--hud-good);
+  }
+
+  &[data-kind='lost'],
+  &[data-kind='contact'] {
+    --kind: var(--hud-bad);
+  }
+
+  &[data-kind='sector'] {
+    --kind: var(--hud-purple);
+  }
+
+  &[data-kind='boost'] {
+    --kind: var(--hud-energy);
+  }
+
+  &[data-kind='finish'] {
+    --kind: var(--hud-accent);
+    font-family: var(--mono);
+  }
+}
+
+.hud-lights {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.625rem 0.875rem;
+
+  i {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: #2b0d12;
+    box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.5);
+  }
+
+  [data-lit] {
+    background: radial-gradient(circle at 40% 35%, #ff9a9a, #ff1e2d 60%);
+    box-shadow: 0 0 1rem rgb(255 30 45 / 0.8);
+  }
+
+  @media #{$phone} {
+    align-self: center;
+  }
+}
+
+.hud-chapter {
+  position: absolute;
+  top: calc(var(--top) + 3.75rem);
+  right: var(--right);
+  width: 21rem;
+  padding: 0.875rem 1rem 0.25rem;
+  animation: hud-slide 0.35s var(--hud-ease) both;
+
+  &__kicker {
     display: flex;
-    gap: 0.1875rem;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.375rem;
+  }
 
-    i {
-      width: 0.375rem;
-      height: 0.375rem;
+  &__place {
+    font: 700 1.125rem/1 var(--mono);
+  }
+
+  &__title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  &__years {
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    color: var(--hud-muted);
+  }
+
+  &__line {
+    font-size: 0.875rem;
+  }
+
+  &__items {
+    margin-top: 0.5rem;
+    padding-top: 0.375rem;
+    border-top: 1px solid var(--hud-line);
+    font-size: 0.8125rem;
+
+    li::before {
+      content: '';
+      display: inline-block;
+      width: 0.3125rem;
+      height: 0.3125rem;
+      margin-right: 0.5rem;
       border-radius: 50%;
-      box-shadow: inset 0 0 0 1px var(--text-muted);
-    }
-
-    [data-got] {
-      background: var(--text);
-      box-shadow: none;
+      background: var(--hud-muted);
+      vertical-align: middle;
     }
   }
-}
 
-.hud-feed,
-.hud-toasts {
-  display: grid;
-  justify-items: center;
-  gap: 0.375rem;
-}
+  @media #{$phone} {
+    padding: 0.625rem 0.75rem 0;
 
-.hud-launch,
-.hud-toast {
-  @extend %panel;
-  --shift: translateY(-0.5rem);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.875rem;
-  border-radius: 999px;
-  font-size: 0.9375rem;
-  white-space: nowrap;
-  animation: hud-in 0.24s var(--ease) both;
-}
-
-.hud-launch {
-  font: 600 0.9375rem var(--mono);
-}
-
-.hud-toast {
-  &:is([data-kind='gold'], [data-kind='set']) {
-    border-color: var(--gold);
+    &__line {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
   }
 
-  &[data-kind='warn'] {
-    border-color: var(--red-text);
-  }
+  @media #{$flat} {
+    top: calc(var(--top) + 3.25rem);
+    width: 18rem;
 
-  &__new {
-    @extend %gold-pill;
+    &__items {
+      display: none;
+    }
   }
 }
-// #endregion
 
-// #region Pause, Dossier and Sound, top right
+.hud-hint {
+  position: absolute;
+  bottom: calc(var(--bottom) + 8rem);
+  left: 50%;
+  translate: -50% 0;
+  max-width: calc(100% - 2 * var(--m));
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  text-align: center;
+  animation: hud-in 0.25s var(--hud-ease) both;
+}
+
 .hud-chrome {
   position: absolute;
   top: var(--top);
   right: var(--right);
   display: flex;
   gap: 0.5rem;
-
-  &__icon {
-    width: 1.25rem;
-    height: 1.25rem;
-  }
-}
-// #endregion
-
-// #region Radio card, right; sector card, centre
-.hud-radio {
-  --shift: translateX(110%);
-  position: absolute;
-  top: calc(var(--top) + 6rem);
-  right: var(--right);
-  display: grid;
-  gap: 0.25rem;
-  width: 20rem;
-  padding: 0.875rem 1rem 1rem;
-  border-left: 3px solid var(--gold);
-  animation: hud-in 0.24s var(--ease) both;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.25rem;
-    color: var(--gold);
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-
-  &__title {
-    font-weight: 600;
-  }
-
-  &__line {
-    font-size: 1.125rem;
-  }
-
-  &__label {
-    @extend %pill;
-    justify-self: start;
-    margin-top: 0.25rem;
-  }
-
-  &__foot {
-    margin-top: 0.375rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
 }
 
-.hud-sector {
-  --shift: scale(0.94);
-  position: absolute;
-  top: 24%;
-  left: 50%;
-  translate: -50% 0;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 1rem;
-  width: min(21rem, calc(100% - 2 * var(--m)));
-  padding: 0.875rem 1.25rem 0.875rem 0.875rem;
-  animation: hud-in 0.24s var(--ease) both;
-
-  &__letter {
-    display: grid;
-    grid-row: span 3;
-    place-items: center;
-    width: 3.25rem;
-    height: 3.25rem;
-    border-radius: 0.5rem;
-    background: var(--c, var(--raised));
-    color: var(--on-c, var(--text));
-    font: 700 1.75rem var(--mono);
-  }
-
-  &__title {
-    font-weight: 600;
-  }
-
-  &__split {
-    font: 600 1.5rem/1.15 var(--mono);
-  }
-
-  &__count {
-    font-size: 0.875rem;
-    color: var(--text-muted);
-  }
-
-  &__badges {
-    display: flex;
-    flex-wrap: wrap;
-    grid-column: 1 / -1;
-    gap: 0.375rem;
-    margin-top: 0.625rem;
-
-    li {
-      @extend %pill;
-      color: var(--text);
-    }
-  }
-}
-// #endregion
-
-// #region Minimap, bottom left
-.hud-map {
-  position: absolute;
-  left: var(--left);
-  bottom: var(--bottom);
-  width: 13.75rem;
-  padding: 0.5rem 0.5rem 0.625rem;
-
-  &__svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-    stroke-width: 3px;
-
-    // strokes stay in screen pixels at any panel size
-    * {
-      vector-effect: non-scaling-stroke;
-    }
-  }
-
-  &__base {
-    stroke: rgb(238 242 250 / 0.22);
-  }
-
-  // gdd 8.3: purple thick, green solid, yellow dashed, so the line style carries the state too
-  &__sector {
-    stroke: var(--c, none);
-
-    &[data-state='live'] {
-      stroke: rgb(238 242 250 / 0.6);
-    }
-
-    &[data-state='purple'] {
-      stroke-width: 5px;
-    }
-
-    &[data-state='yellow'] {
-      stroke-dasharray: 5 4;
-    }
-  }
-
-  &__chip {
-    fill: var(--ground);
-    stroke: color-mix(in srgb, var(--p) 45%, transparent);
-    stroke-width: 1px;
-
-    &[data-state='s'] {
-      stroke: var(--p);
-    }
-
-    &:is([data-state='c'], [data-state='n']) {
-      fill: var(--p);
-      stroke: none;
-    }
-  }
-
-  &__ghost,
-  &__car {
-    stroke-width: 1.5px;
-    transition: transform 0.1s linear;
-  }
-
-  &__ghost {
-    fill: rgb(10 18 48 / 0.6);
-    stroke: var(--text);
-  }
-
-  &__car {
-    fill: var(--text);
-    stroke: var(--ground);
-  }
-
-  // two lines are reserved, so a caption that wraps never grows the panel
-  &__next {
-    min-height: 2.6em;
-    margin-top: 0.375rem;
-    padding: 0 0.25rem;
-    font-size: 0.875rem;
-    line-height: 1.3;
-  }
-}
-// #endregion
-
-// #region Speed, gear and rev strip, bottom centre; hint above it
-.hud-speed {
-  position: absolute;
-  bottom: var(--bottom);
-  left: 50%;
-  translate: -50% 0;
-  display: grid;
-  justify-items: center;
-  gap: 0.375rem;
-}
-
-.hud-gauges {
-  @extend %panel;
-  --led: 0.625rem;
-  --gap: 0.25rem;
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem 0.625rem;
-
-  &__read {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  &__speed {
-    min-width: 3ch;
-    font: 600 3.5rem/1 var(--mono);
-    letter-spacing: -0.03em;
-    text-align: right;
-  }
-
-  &__unit {
-    align-self: flex-end;
-    margin-bottom: 0.375rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
-
-  &__gear {
-    display: grid;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    margin-left: 0.25rem;
-    border: 1px solid var(--hairline);
-    border-radius: 0.5rem;
-    background: var(--ground);
-    font: 600 2rem var(--mono);
-  }
-}
-
-.hud-revs {
-  position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  gap: var(--gap);
-
-  // gdd 8.2: the Perfect launch band, outlined on the grid and through the lights; as an absolute grid child it takes
-  // the area of LEDs 10 to 13 without moving them
-  [data-launch] &::before {
-    content: '';
-    position: absolute;
-    grid-column: 10 / 14;
-    inset: -0.25rem;
-    border: 1.5px solid var(--text);
-    border-radius: 999px;
-  }
-
-  // a dim lens until --rpm, written by the loop in steps of 1/200, reaches the LED's threshold --t; the factor keeps
-  // every step below it fully dim, and --blink flashes the whole strip
-  i {
-    width: var(--led);
-    height: var(--led);
-    border-radius: 50%;
-    background: currentColor;
-    box-shadow: 0 0 0.5rem currentColor;
-    color: #3ae374;
-    opacity: clamp(0.15, ((var(--rpm, 0) - var(--t)) * 10000 + 1) * (1 - var(--blink, 0)), 1);
-
-    &:nth-child(n + 6) {
-      color: var(--red);
-    }
-
-    &:nth-child(n + 11) {
-      color: #4d8dff;
-    }
-  }
-}
-
-.hud-tags {
-  display: flex;
-  gap: 0.375rem;
-
-  &:empty {
-    display: none;
-  }
-
-  span {
-    @extend %pill;
-    background: rgb(17 28 66 / 0.85);
-  }
-}
-
-.hud-hint {
-  @extend %panel;
-  position: absolute;
-  bottom: calc(var(--bottom) + 8.5rem);
-  left: 50%;
-  translate: -50% 0;
-  // an absolute box at left 50% shrinks to the half it starts in, which wrapped the hint on phones
-  width: max-content;
-  max-width: calc(100% - 2 * var(--m));
-  padding: 0.375rem 0.875rem;
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-  text-align: center;
-  animation: hud-in 0.2s both;
-}
-// #endregion
-
-// #region Score, bottom right
-.hud-score {
+.hud-boost {
   position: absolute;
   right: var(--right);
   bottom: var(--bottom);
-  display: grid;
-  justify-items: end;
-  gap: 0.125rem;
-  min-width: 8.5rem;
-  padding: 0.625rem 0.875rem;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 2px solid var(--hud-energy);
+  border-radius: 50%;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font: 700 0.875rem/1 var(--sans);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 
-  &__label {
-    @extend %label;
-  }
-
-  &__value {
-    font: 600 1.75rem/1.1 var(--mono);
-  }
-
-  &__chain {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.25rem;
-  }
-
-  &__multiplier {
-    padding: 0.125rem 0.375rem;
-    border: 1px solid var(--hairline);
-    border-radius: 0.3125rem;
-    font: 600 0.875rem var(--mono);
-
-    &[data-hot] {
-      border-color: var(--gold);
-      background: var(--gold);
-      color: var(--ground);
-    }
-  }
-
-  &__bar {
-    width: 4rem;
-    height: 0.25rem;
-    border-radius: 2px;
-    background: linear-gradient(90deg, var(--gold) calc(var(--chain) * 100%), rgb(238 242 250 / 0.16) 0);
-  }
-
-  &__pending {
-    font-size: 0.75rem;
-    color: var(--text-muted);
+  &[data-on] {
+    background: var(--hud-energy);
+    box-shadow: 0 0 1.25rem var(--hud-energy);
+    color: var(--hud-solid);
   }
 }
 // #endregion
 
-// #region Start card, pause menu, Ready and notices
+// #region Start card, pause menu, Ready and the notices
 .hud-start {
-  @extend %centre;
-  --w: 28rem;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -65%;
   display: grid;
-  gap: 1rem;
+  gap: 0.5rem;
+  width: min(30rem, calc(100% - 2 * var(--m)));
+  padding: 1.25rem 1.25rem 1rem;
+  animation: hud-in 0.3s var(--hud-ease) both;
+
+  &__title {
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+
+  &__car {
+    color: var(--hud-muted);
+  }
 
   &__controls {
-    display: grid;
-    gap: 0.25rem;
-    font-size: 0.9375rem;
-  }
-
-  &__goal,
-  &__hint,
-  &__caption {
-    color: var(--text-muted);
-  }
-
-  &__goal {
     font-size: 0.875rem;
   }
 
-  &__sound,
-  &__go {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
   }
 
-  &__hint,
-  &__caption {
-    flex: 1 1 11rem;
-    font-size: 0.8125rem;
+  .hud-choice__legend {
+    @include sr;
   }
 
-  &__go {
-    padding-top: 0.25rem;
+  // as tall as the driving choice beside it: an option, the track's padding and its border
+  .hud-button--go {
+    min-height: calc(3.125rem + 2px);
+  }
 
-    .hud-button {
-      min-height: 3.25rem;
-      padding: 0 2.25rem;
-      font-size: 1.0625rem;
+  @media #{$phone} {
+    gap: 0.375rem;
+    padding: 0.75rem;
+
+    &__title {
+      @include sr;
+    }
+
+    &__controls {
+      font-size: 0.8125rem;
     }
   }
+}
+
+.hud-pause,
+.hud-notice,
+.hud-ready {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+
+.hud-pause,
+.hud-notice {
+  display: grid;
+  gap: 1rem;
+  width: min(34rem, calc(100% - 2 * var(--m)));
+  max-height: calc(100% - 2 * var(--m));
+  padding: 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--hud-solid);
+  // the scrim follows the layer, so it needs no element of its own
+  box-shadow: 0 0 0 100vmax rgb(4 5 10 / 0.55);
+  animation: hud-in 0.2s var(--hud-ease) both;
+
+  @media #{$phone} {
+    gap: 0.875rem;
+    padding: 1rem;
+
+    // lets Sound and Calm motion share one row on a 360 px screen
+    .hud-button {
+      padding: 0 0.875rem;
+    }
+  }
+}
+
+.hud-notice {
+  width: min(26rem, calc(100% - 2 * var(--m)));
 }
 
 .hud-pause {
-  @extend %centre;
-  --w: 44rem;
-  display: grid;
-  gap: 1.25rem;
-  max-height: calc(100% - var(--top) - var(--bottom));
-  overflow: auto;
-
-  &__actions,
-  &__switches,
-  &__confirm {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+  &__title {
+    font-size: 1.25rem;
+    font-weight: 600;
   }
 
-  &__settings {
+  &__autodrive {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem 1.5rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--hairline);
-
-    > :first-child {
-      grid-column: 1 / -1;
-    }
+    justify-items: start;
+    gap: 0.375rem;
   }
 
-  &__switches {
-    align-self: end;
-  }
+  &__pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
 
-  &__keys {
-    h3 {
-      @extend %label;
-      margin-bottom: 0.375rem;
-      font-weight: 400;
-    }
-
-    ul {
-      display: grid;
-      gap: 0.25rem;
-      font-size: 0.875rem;
-      color: var(--text-muted);
+    @media #{$phone} {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
@@ -957,779 +875,515 @@ $compact: '(width < 1200px)';
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.5rem 1rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--hairline);
+    gap: 0 1rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--hud-line);
   }
 
   &__confirm {
-    margin-top: 0.25rem;
-
-    p {
-      flex-basis: 100%;
-      font-size: 0.875rem;
-      color: var(--text-muted);
-    }
+    display: grid;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
   }
 }
 
 .hud-ready {
-  @extend %panel;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  padding: 0.75rem 1.75rem;
-  font: 600 1.5rem var(--mono);
-  animation: hud-in 0.2s both;
-}
-
-// the frozen lap dims behind the menu and the notices, fading in with them
-.hud-pause,
-.hud-notice {
-  box-shadow: 0 0 0 100vmax rgb(10 18 48 / 0.55);
-}
-
-.hud-notice {
-  @extend %centre;
-  --w: 30rem;
-  display: grid;
-  gap: 1rem;
-
-  &__text {
-    font-size: 1.0625rem;
-    line-height: 1.45;
-  }
-
-  &__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
+  padding: 0.75rem 1.5rem;
+  font: 700 1.25rem/1 var(--mono);
 }
 // #endregion
 
-// #region Summary (gdd 8.5): a card whose parts scroll while the action row stays stuck to the bottom
-.hud-summary {
-  // the parts rise into place; the inner margin narrows on phones
-  --shift: translateY(0.5rem);
-  --pad: clamp(1rem, 4vw, 1.75rem);
-  position: absolute;
-  top: var(--top);
-  bottom: var(--bottom);
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  width: min(46rem, calc(100% - 2 * var(--m)));
-  padding: var(--pad) var(--pad) 0;
-  overflow: auto;
-  animation: hud-in 0.3s both;
+// #region Debrief: a page section of tiles, two columns on wide screens
+.hud-debrief {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: min(72rem, 100%);
+  margin: 0 auto;
+  font-variant-numeric: tabular-nums;
 
-  &__title {
-    font-size: 1.125rem;
-    font-weight: 600;
+  @media #{$phone} {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  &__time {
-    margin-top: 0.125rem;
-    font: 600 clamp(2.75rem, 11vw, 3.5rem) / 1 var(--mono);
+  &__full {
+    grid-column: 1 / -1;
+  }
+}
+
+.hud-tile {
+  min-width: 0;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--hud-line);
+  border-radius: 0.75rem;
+  background: rgb(9 11 20 / 0.92);
+
+  &__title {
+    margin-bottom: 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--hud-muted);
+  }
+
+  @media #{$phone} {
+    padding: 0.875rem 0.75rem;
+  }
+}
+
+.hud-result {
+  display: grid;
+  grid-column: 1 / -1;
+  justify-items: start;
+  gap: 0.875rem;
+
+  &__place {
+    font: 700 3rem/1 var(--mono);
     letter-spacing: -0.03em;
   }
 
-  &__marks {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.875rem;
+  &__points dd {
+    font-size: 2.25rem;
+    color: var(--hud-accent);
   }
 
-  // the panel carries the medal too, so the pill inherits its colour
-  &[data-medal='bronze'] {
-    --medal: #d79a6b;
+  &__goal strong {
+    margin-right: 0.375rem;
+    color: var(--hud-accent);
   }
 
-  &[data-medal='silver'] {
-    --medal: #c9d2e3;
-  }
-
-  &[data-medal='gold'] {
-    --medal: var(--gold);
-  }
-
-  &[data-medal='author'] {
-    --medal: var(--sector-purple);
-  }
-
-  &__medal {
-    padding: 0.25rem 0.75rem;
-    border: 1px solid var(--medal, var(--hairline));
-    border-radius: 999px;
-    background: var(--medal, none);
-    color: var(--ground);
-    font-size: 0.9375rem;
-    font-weight: 600;
-
-    &[data-medal='none'] {
-      color: var(--text);
+  @media #{$phone} {
+    &__place {
+      font-size: 2.25rem;
     }
   }
+}
 
-  &__best {
-    @extend %pill;
-    min-height: 1.875rem;
-    padding-inline: 0.75rem;
-    font-size: 0.875rem;
+.hud-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 2rem;
 
-    span {
-      color: var(--text);
-      font-family: var(--mono);
-    }
-
-    &[data-new] {
-      border-color: var(--sector-green);
-      background: var(--sector-green);
-      color: var(--ground);
-      font-weight: 600;
-    }
-  }
-
-  &__beaten {
-    margin-top: 0.75rem;
-    color: var(--gold);
-    font-weight: 500;
-  }
-
-  &__sectors {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  &__lines {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.375rem 1.5rem;
-    font-size: 0.9375rem;
-
-    li {
-      padding-left: 0.625rem;
-      border-left: 2px solid var(--hairline);
-    }
-  }
-
-  &__goal {
-    padding-left: 0.75rem;
-    border-left: 3px solid var(--gold);
-    font-weight: 500;
-  }
-
-  &__assist,
-  &__note,
-  &__hint {
-    font-size: 0.875rem;
-    color: var(--text-muted);
-  }
-
-  &__label {
-    @extend %label;
-  }
-
-  &__note {
-    margin-top: 0.25rem;
-  }
-
-  &__actions {
-    position: sticky;
-    bottom: 0;
-    order: 1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin: 0 calc(-1 * var(--pad));
-    padding: 1rem var(--pad) 1.25rem;
-    border-top: 1px solid var(--hairline);
-    background: var(--panel);
-  }
-
-  &__list h3 {
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  &__foot {
+  div {
     display: grid;
     gap: 0.25rem;
-    padding: 1rem 0 1.25rem;
-    border-top: 1px solid var(--hairline);
+  }
+
+  dt {
     font-size: 0.75rem;
-    color: var(--text-muted);
+    color: var(--hud-muted);
+  }
+
+  dd {
+    font: 600 1.25rem/1.1 var(--mono);
+  }
+
+  &--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    margin-top: 1rem;
   }
 }
 
-.hud-tile {
-  display: grid;
-  align-content: start;
-  gap: 0.125rem;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--raised);
-  box-shadow: inset 0 3px var(--c, var(--hairline));
+.hud-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
 
-  &__name {
-    @extend %label;
+  th {
+    padding: 0 0.375rem 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--hud-muted);
+    text-align: left;
   }
 
-  &__split {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font: 600 1.375rem var(--mono);
-
-    b {
-      display: grid;
-      place-items: center;
-      width: 1.5rem;
-      height: 1.5rem;
-      border-radius: 0.3125rem;
-      background: var(--c);
-      color: var(--on-c);
-      font-size: 0.875rem;
-    }
+  td {
+    height: 2.25rem;
+    padding: 0.125rem 0.375rem;
+    border-top: 1px solid var(--hud-line);
   }
 
-  &__chips {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
+  :is(td, th):first-child {
+    padding-left: 0.5rem;
   }
 
-  &__clean {
-    @extend %gold-pill;
-    justify-self: start;
-    margin-top: 0.25rem;
+  td:first-child {
+    font-family: var(--mono);
+  }
+
+  :is(td, th):nth-child(n + 3) {
+    text-align: right;
+  }
+
+  .hud-link {
+    justify-content: flex-end;
+    min-width: 2.75rem;
+  }
+
+  tr[data-you] td {
+    background: rgb(245 192 74 / 0.12);
+    font-weight: 600;
+  }
+
+  tr[data-me] td {
+    border-top: 1px dashed var(--hud-muted);
+  }
+
+  .hud-tag {
+    margin-left: 0.5rem;
   }
 }
 
-.hud-set {
-  display: grid;
-  gap: 0.375rem;
+.hud-car {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
 
-  ol {
+  .hud-tag {
+    margin: 0;
+  }
+}
+
+.hud-passes {
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.75rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--hud-line);
+  }
+
+  &__points {
+    font-family: var(--mono);
+    color: var(--hud-good);
+  }
+
+  &__meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    color: var(--hud-muted);
   }
+}
+
+.hud-lines {
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0;
+    border-top: 1px solid var(--hud-line);
+  }
+
+  dd {
+    font-family: var(--mono);
+  }
+
+  &__total {
+    font-weight: 700;
+
+    dd {
+      color: var(--hud-accent);
+    }
+  }
+}
+
+.hud-sectors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
 
   li {
-    width: 0.5rem;
-    height: 0.75rem;
+    position: relative;
+    display: grid;
+    gap: 0.125rem;
+    padding: 0.5rem 0.625rem;
+    border-top: 3px solid var(--c, var(--hud-line));
+    border-radius: 0.5rem;
+    background: var(--hud-raised);
+  }
+
+  span {
+    font-size: 0.75rem;
+    color: var(--hud-muted);
+  }
+
+  b {
+    font: 600 1rem var(--mono);
+  }
+
+  i {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.5rem;
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 0.25rem;
+    background: var(--c);
+    color: var(--hud-solid);
+    font: 700 0.75rem/1 var(--mono);
+  }
+
+  [data-state='purple'] {
+    --c: var(--hud-purple);
+  }
+
+  [data-state='green'] {
+    --c: var(--hud-good);
+  }
+
+  [data-state='yellow'] {
+    --c: var(--hud-yellow);
   }
 }
 
-.hud-roll {
-  &__digits {
+.hud-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.375rem 0.5rem;
+
+  &__y {
     display: flex;
-    font: 600 2.25rem/1 var(--mono);
+    flex-direction: column;
+    justify-content: space-between;
+    font: 500 0.6875rem/1 var(--mono);
+    color: var(--hud-muted);
   }
 
-  &__digit {
-    height: 1em;
-    overflow: hidden;
+  &__plot {
+    position: relative;
+    height: 14rem;
+    margin-top: 1rem;
 
-    // one character per line, so the reel stops on digit --d
-    > span {
+    // beside the map on wide screens, alone on a phone
+    @media #{$phone} {
+      height: 9rem;
+    }
+
+    svg {
       display: block;
-      width: 1ch;
-      word-break: break-all;
-      transform: translateY(calc(var(--d) * -1em));
+      width: 100%;
+      height: 100%;
+      overflow: visible;
     }
   }
-}
 
-.hud-item {
-  display: grid;
-  gap: 0.125rem;
-  padding: 0.25rem 0 0.75rem;
-  border-bottom: 1px solid var(--hairline);
+  &__y {
+    margin-top: 1rem;
+  }
 
-  &__link {
+  &__x {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    align-content: center;
-    gap: 0.125rem 0.5rem;
-    min-height: 2.75rem;
-    text-decoration: none;
+    grid-column: 2;
+    justify-content: space-between;
+    font-size: 0.6875rem;
+    color: var(--hud-muted);
   }
 
-  // only the title is underlined, in the same muted line as every overlay link
-  &__title {
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: var(--text-muted);
+  &__sector {
+    position: absolute;
+    bottom: 100%;
+    padding-left: 0.25rem;
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    color: var(--hud-muted);
+    white-space: nowrap;
   }
 
-  &__tag,
-  &__label {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
+  path {
+    fill: none;
+    vector-effect: non-scaling-stroke;
   }
 
-  &__mark {
-    @extend %gold-pill;
-    justify-self: start;
+  &__grid {
+    stroke: var(--hud-line);
+    stroke-dasharray: 3 4;
   }
 
   &__line {
-    font-size: 0.9375rem;
+    stroke: var(--hud-text);
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+
+  &__gain,
+  &__loss {
+    stroke-width: 7;
+    stroke-linecap: round;
+  }
+
+  &__gain {
+    stroke: var(--hud-good);
+  }
+
+  &__loss {
+    stroke: var(--hud-bad);
   }
 }
 
-// gdd 8.4: one 120 ms light sweep along the line at 100 ms, never full white
-.hud-sweep {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.2), transparent 62%);
-  animation: hud-sweep 0.12s linear 0.1s both;
-}
-
-// the celebration timeline (gdd 8.4): each .hud-beat part arrives at its --at, 1050 ms unless set below; a short
-// celebration runs the same beats at 0.4 times
-.hud-summary {
-  --k: 1;
-
-  &[data-celebration='short'] {
-    --k: 0.4;
-  }
-
-  &:not([data-celebration='done']) {
-    .hud-beat {
-      animation: hud-in 0.3s var(--ease) calc(var(--at, 1050ms) * var(--k)) both;
-    }
-
-    .hud-summary__medal {
-      --shift: scale(1.6);
-      animation: hud-in 0.18s cubic-bezier(0.3, 1.3, 0.5, 1) calc(300ms * var(--k)) both;
-    }
-
-    .hud-roll__digit > span {
-      animation: hud-roll 1.2s cubic-bezier(0.2, 0.6, 0.2, 1) calc(1050ms * var(--k)) both;
-    }
-
-    .hud-set [data-state='n'] {
-      --shift: scale(1.6);
-      animation: hud-in 0.3s var(--ease) calc((2300ms + var(--n) * var(--step) * 1ms) * var(--k)) both;
-    }
-  }
-
-  &[data-celebration='short'] .hud-roll__digit > span {
-    animation-duration: 0.6s;
-  }
-}
-
-.hud-summary__title,
-.hud-summary__time {
-  --at: 0ms;
-}
-
-.hud-summary__best,
-.hud-summary__beaten {
-  --at: 450ms;
-}
-
-// --i is the tile's index: 150 ms apart from 600 ms
-.hud-tile {
-  --at: calc(600ms + var(--i) * 150ms);
-}
-
-.hud-summary__lines {
-  --at: 900ms;
-}
-
-.hud-summary__actions {
-  --at: 2700ms;
-}
-// #endregion
-
-// #region Finale (gdd 7.3): tiles from 1 s at 40 ms apart, the title at 2.8 s, the buttons at 3.5 s
-.hud-finale {
-  --shift: translateY(0.5rem);
-  position: absolute;
-  inset: 0;
+.hud-map {
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 1.25rem;
-  padding: var(--top) var(--right) var(--bottom) var(--left);
-  background: linear-gradient(transparent 40%, rgb(10 18 48 / 0.8) 75%);
-  text-align: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem;
+
+  svg {
+    display: block;
+    width: 100%;
+    max-height: 17rem;
+    aspect-ratio: 1;
+    overflow: visible;
+  }
+
+  path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  &__track {
+    stroke: rgb(255 255 255 / 0.55);
+    stroke-width: 3;
+  }
+
+  &__start {
+    stroke: var(--hud-text);
+    stroke-width: 11;
+  }
+
+  [data-kind='overtake'] {
+    --k: var(--hud-good);
+  }
+
+  [data-kind='lost'] {
+    --k: var(--hud-bad);
+  }
+
+  [data-kind='bump'] {
+    --k: var(--hud-accent);
+  }
+
+  &__mark {
+    stroke: var(--k);
+    stroke-width: 9;
+  }
+
+  &__legend {
+    display: grid;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+
+    li::before {
+      content: '';
+      display: inline-block;
+      width: 0.625rem;
+      height: 0.625rem;
+      margin-right: 0.5rem;
+      border-radius: 50%;
+      background: var(--k);
+    }
+
+    b {
+      margin-left: 0.25rem;
+      font-family: var(--mono);
+    }
+  }
+}
+
+.hud-chapters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0 1rem;
+  margin-top: 0.5rem;
+
+  .hud-link {
+    gap: 0.625rem;
+    width: 100%;
+    text-decoration: none;
+  }
 
   &__text {
-    @extend %panel;
-    --at: 2.8s;
-    justify-self: center;
-    max-width: 44rem;
-    padding: 1.25rem 2rem 1.5rem;
+    display: grid;
   }
 
   &__title {
-    color: var(--gold);
-    font-size: clamp(1.75rem, 4vw, 3rem);
-    font-weight: 600;
-    line-height: 1.1;
-    letter-spacing: -0.02em;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
-  &__body {
-    margin-top: 0.5rem;
-    color: var(--text-muted);
+  small {
+    font-size: 0.75rem;
+    color: var(--hud-muted);
   }
 
-  &__tiles {
-    display: grid;
-    // the camera keeps the free space above; the tiles sit on the buttons
-    align-self: end;
-    // two columns at least, even on a 320 px phone
-    grid-template-columns: repeat(auto-fill, minmax(min(11rem, 40%), 1fr));
-    gap: 0.375rem;
-    width: min(76rem, 100%);
-    max-height: 45vh;
-    margin: 0 auto;
-    overflow: auto;
-    text-align: left;
-
-    li {
-      @extend %panel;
-      padding: 0.375rem 0.625rem;
-      border-radius: 0.5rem;
-      font-size: 0.8125rem;
-      line-height: 1.3;
-    }
-
-    [data-gold] {
-      border-color: var(--gold);
-      color: var(--gold);
-    }
+  li:not([data-reached]) .hud-link {
+    color: var(--hud-muted);
   }
+}
 
-  &__actions {
-    --at: 3.5s;
+.hud-board {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem;
+
+  &__head {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.75rem;
-  }
-
-  &:not([data-ended]) {
-    .hud-finale__tiles li {
-      --shift: scale(0.94);
-      animation: hud-in 0.3s var(--ease) calc(1s + var(--i) * 40ms) both;
-    }
-
-    :is(.hud-finale__text, .hud-finale__actions) {
-      animation: hud-in 0.4s var(--ease) var(--at) both;
-    }
-  }
-}
-// #endregion
-
-// #region Calm and reduced motion (gdd 10.4): 200 ms fades instead of moves, steady LEDs, no sweep or pulses
-.hud[data-calm] {
-  // important, so every part's own move and timing gives way; the beats keep their delays
-  * {
-    --shift: none !important;
-    animation-duration: 0.2s !important;
-  }
-
-  // the finale tiles fade in together
-  .hud-finale li {
-    animation-delay: 1s;
-  }
-
-  :is(.hud-pips [data-state='n'], .hud-roll__digit > span) {
-    animation: none;
-  }
-
-  .hud-sweep {
-    display: none;
-  }
-
-  .hud-revs i {
-    --blink: 0;
-  }
-}
-// #endregion
-
-// #region Layouts: icons and bars as the width shrinks, phones, short landscape screens
-@media #{$compact} {
-  .hud-chrome__label {
-    @include sr;
-  }
-
-  .hud-chrome .hud-button {
-    width: 2.75rem;
-    padding: 0;
-  }
-}
-
-@media #{$narrow} {
-  .hud-chips__count {
-    font-size: 1rem;
-  }
-
-  // the pips collapse into three bars: solid this lap, lighter for the rest of the set
-  .hud-pips {
-    width: 13rem;
-
-    &__bar {
-      flex: 1;
-      height: 0.25rem;
-      border-radius: 1px;
-      background: linear-gradient(
-        90deg,
-        var(--text) calc(var(--lap) * 100%),
-        rgb(238 242 250 / 0.45) 0 calc(var(--set) * 100%),
-        rgb(238 242 250 / 0.16) 0
-      );
-    }
-
-    li {
-      display: none;
-    }
-
-    [data-full] &__bar {
-      background: var(--gold);
-    }
-  }
-}
-
-@media #{$phone} {
-  .hud {
-    --m: 0.75rem;
-  }
-
-  .hud-timer {
-    right: calc(var(--right) + 9.75rem);
-    width: auto;
-    max-width: 15rem;
-    padding: 0.5rem 0.625rem 0.625rem;
-
-    &__clock {
-      font-size: 1.75rem;
-    }
-
-    &__delta {
-      font-size: 0.875rem;
-    }
-
-    &__sector {
-      gap: 0.25rem;
-      height: 1.5rem;
-      font-size: 0.6875rem;
-    }
-  }
-
-  // the counter becomes the second row; toasts and the hint move above the speed
-  .hud-top {
-    position: static;
-    translate: none;
-  }
-
-  .hud-chips,
-  .hud-lights {
-    position: absolute;
-    top: calc(var(--top) + 6.25rem);
-  }
-
-  .hud-chips {
-    left: var(--left);
-    right: var(--right);
-    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.375rem 0.75rem;
+    justify-content: space-between;
+    gap: 0.5rem;
 
-    &__long,
-    .hud-trail__label {
-      @include sr;
-    }
-
-    &__short {
-      display: inline;
-    }
-  }
-
-  // the bars fill the space between the count and the trail meter
-  .hud-pips {
-    width: 100%;
-  }
-
-  .hud-lights {
-    left: 50%;
-    translate: -50% 0;
-  }
-
-  .hud-feed {
-    position: absolute;
-    left: var(--left);
-    right: var(--right);
-    bottom: calc(var(--bottom) + 10.75rem);
-  }
-
-  .hud-radio {
-    top: calc(var(--top) + 9rem);
-    left: var(--left);
-    right: var(--right);
-    width: auto;
-  }
-
-  .hud-map {
-    width: 7rem;
-    padding: 0.25rem;
-
-    &__next {
-      @include sr;
-    }
-  }
-
-  // centred between the minimap and the score, which take the same width
-  .hud-speed {
-    left: calc(var(--left) + 7.5rem);
-    right: calc(var(--right) + 7.5rem);
-    translate: none;
-  }
-
-  .hud-gauges {
-    --led: 0.3125rem;
-    --gap: 0.125rem;
-    gap: 0.375rem;
-    padding: 0.5rem 0.375rem 0.375rem;
-
-    &__read {
-      gap: 0.375rem;
-    }
-
-    &__speed {
-      font-size: 2.5rem;
-    }
-
-    &__unit {
-      display: none;
-    }
-
-    &__gear {
-      width: 2rem;
-      height: 2rem;
+    .hud-tile__title {
       margin: 0;
-      font-size: 1.375rem;
     }
   }
 
-  .hud-score {
-    width: 7rem;
-    min-width: 0;
-    padding: 0.375rem 0.625rem;
+  &__local {
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--hud-muted);
+  }
 
-    &__label,
-    &__pending {
-      display: none;
+  &__signin {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+  }
+
+  &__button {
+    min-height: 2.75rem;
+  }
+
+  &__account {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+  }
+
+  &__rename {
+    display: grid;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+
+    input {
+      min-height: 2.75rem;
+      padding: 0 0.75rem;
+      border: 1px solid var(--hud-line);
+      border-radius: 0.5rem;
+      background: var(--hud-solid);
+      color: var(--hud-text);
+      font: inherit;
+      font-size: 1rem;
     }
-
-    &__value {
-      font-size: 1.25rem;
-    }
-
-    &__bar {
-      width: 2.5rem;
-    }
-  }
-
-  // a bottom sheet that rises from the edge
-  .hud-start {
-    --shift: translateY(100%);
-    top: auto;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    max-height: 85%;
-    padding: 1.25rem var(--right) var(--bottom) var(--left);
-    overflow: auto;
-    translate: none;
-    border-width: 1px 0 0;
-    border-radius: 1rem 1rem 0 0;
-  }
-
-  :is(.hud-pause__settings, .hud-summary__sectors, .hud-summary__lines) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-// 360 px phones: the bottom row shares 336 px, so the minimap and the score give the gauges 1rem each
-@media (width < 380px) and (height >= 500px) {
-  .hud-map,
-  .hud-score {
-    width: 6rem;
-  }
-
-  .hud-speed {
-    left: calc(var(--left) + 6.5rem);
-    right: calc(var(--right) + 6.5rem);
-  }
-
-  .hud-gauges__speed {
-    font-size: 2.25rem;
-  }
-
-  .hud-score__bar {
-    width: 2rem;
-  }
-}
-
-@media #{$flat} {
-  .hud {
-    zoom: 0.8;
-  }
-
-  .hud-map {
-    display: none;
-  }
-
-  // 280 px on screen at the 0.8 scale
-  .hud-radio {
-    width: 21.875rem;
   }
 }
 // #endregion
-
-// every entrance, and in reverse every exit: --shift is where the part comes from or goes to, a plain fade when unset
-@keyframes hud-in {
-  from {
-    opacity: 0;
-    transform: var(--shift, none);
-  }
-}
-
-@keyframes hud-pip {
-  from {
-    background: var(--gold);
-    box-shadow: 0 0 0 0.1875rem rgb(240 180 76 / 0.45);
-  }
-}
-
-@keyframes hud-roll {
-  from {
-    transform: none;
-  }
-}
-
-@keyframes hud-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(100%);
-  }
-}

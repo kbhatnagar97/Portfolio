@@ -1,28 +1,29 @@
+// The key light of the night race: the floodlight pools over the circuit, drawn as one high directional light whose
+// share on each surface is its baked pool visibility (the module keeps the day race's name, which the road imports).
 import { Color, DirectionalLight, HemisphereLight, Object3D, ShaderChunk, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { ITier } from '../contracts';
 
-// GDD 15.1: 18:30 on race weekend, azimuth 277.4 and elevation 25.7 degrees. The GDD's 3.0 was a starting point: with
-// the sky light held at half (sky.ts), 3.6 keeps sunlit ground as bright as before and puts the shade at about a third.
-export const SUN_DIRECTION = new Vector3(-0.894, 0.434, -0.116).normalize();
-export const SUN_COLOR = new Color('#ffdcb2');
-export const SUN_INTENSITY = 3.6;
-export const SKY_FILL = new Color('#a9c4e8');
-export const GROUND_FILL = new Color('#6b5a48');
-const FILL_INTENSITY = 0.6; // GDD 15.1; the light patches scale it by sky visibility, so it fades in the tunnel
-const LIGHT_DISTANCE = 60; // from the car toward the sun, inside the shadow camera's far plane
+// Toward the light: high over the track and a little off vertical, so a car's flanks and nose read apart.
+export const SUN_DIRECTION = new Vector3(0.3, 0.92, 0.25).normalize();
+export const SUN_COLOR = new Color('#eef2ff'); // LED floodlights, a touch cooler than daylight
+export const SUN_INTENSITY = 3.4;
+export const SKY_FILL = new Color('#2b3767'); // the night sky and the city glow above
+export const GROUND_FILL = new Color('#4a3527'); // warm street light bouncing off the asphalt
+const FILL_INTENSITY = 0.55; // the light patches scale it by sky visibility
+const LIGHT_DISTANCE = 60; // from the car toward the light, inside the shadow camera's far plane
 
-/** The lights chunk with the sun's direct light scaled by a GLSL expression: how baked shade reaches a material. */
+/** The lights chunk with the key light's direct share scaled by a GLSL expression: how baked pools reach a material. */
 export const shadedLights = (factor: string) =>
   ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     `getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ${factor};`,
   );
 
-/** GDD 14.4: the one light patch of world materials, part of every world material's program key. */
+/** The one light patch of world materials, part of every world material's program key. */
 export const WORLD_LIGHT = 'world-light-v1';
 export const OPEN_SKY = '1.0'; // sky visibility of every surface out in the open
 
-/** Applies the world light patch to a fragment shader: sun visibility scales the direct light, sky visibility the
+/** Applies the world light patch to a fragment shader: pool visibility scales the key light, sky visibility the
  * hemisphere fill and the environment light. Both are GLSL expressions. */
 export const worldLight = (fragmentShader: string, sun: string, sky: string) =>
   fragmentShader.replace('#include <lights_fragment_begin>', shadedLights(sun)).replace(
@@ -37,10 +38,10 @@ export const worldLight = (fragmentShader: string, sun: string, sky: string) =>
 #include <lights_fragment_end>`,
   );
 
-const FADE_SPAN = 60; // metres over which instances dissolve before the tier's far plane
+export const FADE_SPAN = 60; // metres over which near objects dissolve before the tier's far plane
 
-// 4 by 4 ordered dither, so fading instances dissolve without sorting or blending
-const DITHER = /* glsl */ `
+// 4 by 4 ordered dither, so fading objects dissolve without sorting or blending
+export const DITHER = /* glsl */ `
 float ditherThreshold( vec2 pixel ) {
   const float bayer[ 16 ] = float[ 16 ]( 0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0 );
   ivec2 cell = ivec2( mod( pixel, 4.0 ) );
@@ -48,19 +49,21 @@ float ditherThreshold( vec2 pixel ) {
 }
 `;
 
+/** Vertex lines that set vFade from a world position named by centre: 1 near the camera, 0 at the reach. */
+export const fadeVertex = (centre: string) =>
+  `vFade = 1.0 - smoothstep( fadeReach - ${FADE_SPAN.toFixed(1)}, fadeReach, distance( ${centre}, cameraPosition ) );`;
+
 export interface ISunPatch {
   /** Dissolve over the last 60 m before this distance: whole instances, or per vertex on merged meshes. */
   readonly reach?: { value: number };
-  /** Columns and rows of an atlas in the map; an aCell attribute (column, row) picks each instance's cell. */
-  readonly atlas?: readonly [number, number];
   /** A further patch, applied after this one. */
   readonly then?: (shader: WebGLProgramParametersWithUniforms) => void;
 }
 
-/** Gives a lit material the world light patch, its sun visibility read from a sunVisibility attribute (0..1, per
+/** Gives a lit material the world light patch, its pool visibility read from a sunVisibility attribute (0..1, per
  * vertex or per instance), with the options above. */
 export const withSunVisibility = <T extends Material>(material: T, key: string, options: ISunPatch = {}): T => {
-  const { reach, atlas, then } = options;
+  const { reach, then } = options;
   material.onBeforeCompile = (shader) => {
     const fade = reach !== undefined;
     if (fade) shader.uniforms.fadeReach = reach;
@@ -74,19 +77,12 @@ export const withSunVisibility = <T extends Material>(material: T, key: string, 
         '#else',
         'vec3 fadeCentre = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
         '#endif',
-        `vFade = 1.0 - smoothstep( fadeReach - ${FADE_SPAN.toFixed(1)}, fadeReach, distance( fadeCentre, cameraPosition ) );`,
+        fadeVertex('fadeCentre'),
       );
     }
-    if (atlas) pars.push('attribute vec2 aCell;');
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${pars.join('\n')}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${main.join('\n')}`);
-    if (atlas) {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <uv_vertex>',
-        `#include <uv_vertex>\nvMapUv = ( uv + aCell ) / vec2( ${atlas[0].toFixed(1)}, ${atlas[1].toFixed(1)} );`,
-      );
-    }
     shader.fragmentShader = worldLight(
       shader.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying float vSunVisibility;\n${fade ? `varying float vFade;\n${DITHER}` : ''}`)
@@ -101,13 +97,13 @@ export const withSunVisibility = <T extends Material>(material: T, key: string, 
 };
 
 export interface ISun {
-  readonly root: Object3D; // light, its target and the hemisphere fill
+  readonly root: Object3D; // key light, its target and the hemisphere fill
   follow(position: Vector3): void; // re-centres the car's shadow box on whole shadow texels
   setTier(tier: ITier): void; // map size and box only: no compile
   dispose(): void;
 }
 
-/** The sun and sky fill of the main scene. The car is the only shadow caster, in a box that follows it. */
+/** The key light and sky fill of the main scene. The car is the only shadow caster, in a box that follows it. */
 export const createSun = (tier: ITier): ISun => {
   const root = new Object3D();
   const light = new DirectionalLight(SUN_COLOR, SUN_INTENSITY);

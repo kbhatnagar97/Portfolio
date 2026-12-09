@@ -1,6 +1,6 @@
-import type { ISaveV1, TCameraMode, TTierName } from './contracts';
+import type { ISavedRace, ISaveV2, TCameraMode, TTierName } from './contracts';
 
-// The page's own saved choices (gdd 8.7). Storage throws in private mode or when full, so every key falls back to memory.
+// The page's own saved choices. Storage throws in private mode or when full, so every key falls back to memory.
 const memory = new Map<string, string | null>();
 
 const read = (key: string): string | null => {
@@ -34,6 +34,13 @@ const readJson = <T>(key: string): Partial<T> | null => {
 const TIER_NAMES: readonly string[] = ['high', 'medium', 'low'];
 const CAMERAS: readonly string[] = ['chase', 'tcam', 'cockpit'];
 const crashes = () => Number(read('race-booting')) || 0;
+// the game owns race:v2 and writes it at the finish and on pagehide; the page only reads it
+const saved = () => readJson<ISaveV2>('race:v2');
+
+const isSavedRace = (race: unknown): race is ISavedRace => {
+  const { ms, position, points, day } = (race ?? {}) as Partial<ISavedRace>;
+  return Number.isFinite(ms) && Number.isFinite(position) && Number.isFinite(points) && typeof day === 'string';
+};
 
 export const prefs = {
   sound: () => read('race-sound') === 'on',
@@ -41,8 +48,8 @@ export const prefs = {
 
   // the tier the governor settled on last visit: the next visit starts there and skips calibration
   tier: (): TTierName | null => {
-    const saved = readJson<{ tier: TTierName; v: number }>('race-tier');
-    return saved?.v === 1 && TIER_NAMES.includes(saved.tier ?? '') ? (saved.tier ?? null) : null;
+    const value = readJson<{ tier: TTierName; v: number }>('race-tier');
+    return value?.v === 1 && TIER_NAMES.includes(value.tier ?? '') ? (value.tier ?? null) : null;
   },
   saveTier: (tier: TTierName) => write('race-tier', JSON.stringify({ tier, v: 1 })),
 
@@ -51,21 +58,25 @@ export const prefs = {
   markBooting: () => write('race-booting', String(crashes() + 1)),
   clearBooting: () => write('race-booting', null),
 
-  // true after the visitor left a slow lap for the dossier, false after Load 3D anyway
+  // true after the visitor left a slow race for the chapters, false after Load 3D anyway
   poster: (): boolean | null => {
     const value = read('race-poster');
     return value === null ? null : value === '1';
   },
   setPoster: (on: boolean) => write('race-poster', on ? '1' : '0'),
 
-  // the game owns race:v1; its calm override decides whether reduced motion still asks before driving
+  // the saved calm override decides whether reduced motion still asks before driving
   calm: (): boolean | null => {
-    const calm = readJson<ISaveV1>('race:v1')?.calm;
+    const calm = saved()?.calm;
     return typeof calm === 'boolean' ? calm : null;
   },
-  // the game saves ui.camera, which the integration writes, into race:v1; the next visit starts on it
   camera: (): TCameraMode => {
-    const camera = readJson<ISaveV1>('race:v1')?.camera;
+    const camera = saved()?.camera;
     return camera && CAMERAS.includes(camera) ? camera : 'chase';
+  },
+  // this device's finished races, newest first
+  races: (): readonly ISavedRace[] => {
+    const history: unknown = saved()?.history;
+    return Array.isArray(history) ? history.filter(isSavedRace) : [];
   },
 };

@@ -1,243 +1,285 @@
-// The car lab (?lab=car): the car, its ghost and the camera rig in the real world, through the real post pipeline.
-// With ?test it installs window.__race. seek(n) shows preset n for n from 0 to 9 (the gdd 21.6 views and studio
-// angles); any other n puts the car at s = n metres in the current camera mode, with the ghost 12 m ahead.
-// stats() adds the car's triangles, draw calls and build times, and how many programs switching camera and tier
-// compiled (it must be 0). ?tier=medium or low builds at that load tier; ?neutral takes the pipeline's canvas path
-// with Neutral in place of ACES tone mapping, for the owner to compare the two (gdd 13.3, open question 16).
-import { InstancedMesh, LineSegments, Matrix4, Mesh, NeutralToneMapping, Quaternion, Sprite, Vector3 } from 'three';
+// The car lab (?lab=car): the player's car on grid slot 12 and the 11 rivals on a stand in night road (lab-stage.ts),
+// through the real post pipeline. window.__carLab.seek(n) shows preset n: the hero dive, the chase camera on the grid,
+// studio angles with the flaps shut and open, traffic with tags, the onboard cameras, contact and the finish orbit.
+// Cars stand still while their wheels, lights and flaps live as if moving. stats() counts draw calls and triangles of
+// the player's car, of the rivals and of the whole frame. ?tier=medium or low builds at that load tier.
+import { InstancedMesh, LineSegments, Mesh, Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import type {
-  ICarRigProps,
-  ICarState,
-  IGhostPose,
-  ILightProbe,
-  IRaceStats,
-  ITier,
-  ITrackSample,
-  TCameraMode,
-  TCameraShot,
-  TTierName,
-} from '../contracts';
+import type { ICarRigProps, ICarState, IFieldState, IRivalState, ITier, TCameraMode, TCameraShot, TTierName } from '../contracts';
+import { RIVALS } from '../content';
 import { fontsReady } from '../engine/fonts';
 import { createPost } from '../engine/post';
 import type { IPostFrame } from '../engine/post';
 import { LOADS, TIERS } from '../engine/quality';
 import { createSurface } from '../engine/renderer';
-import { restStats } from '../testing';
-import { createTrack } from '../track';
-import { createWorld } from '../world';
-import { createCameraRig, createCar, createGhostCar } from '.';
-import { DEG, FRONT_AXLE, REAR_AXLE, STEERING_RATIO } from './spec';
+import { createCameraRig, createCar, createRivals } from '.';
+import { createLabStage, POLE_S } from './lab-stage';
+import { DEG, FRONT_AXLE, REAR_AXLE } from './spec';
 
 type TVec = readonly [number, number, number];
+const TAU = Math.PI * 2;
+const PLAYER_SLOT = 11;
+const TRAFFIC_S = POLE_S - 70; // the player's s in traffic, inside the floodlit stretch
 
-/** A lab view: where the car stands, how fast it runs in place, and the camera that looks at it. */
+/** One rival's place in traffic, relative to the player. */
+interface IPlace {
+  readonly ds: number;
+  readonly d: number;
+  readonly aero?: number;
+  readonly harvesting?: boolean;
+  readonly spin?: number;
+  readonly impact?: number;
+  readonly impactSide?: number;
+}
+
+// by rival index: the car directly ahead in race order is rival 10 at 32 m; rival 9 runs alongside, just behind
+const TRAFFIC: readonly IPlace[] = [
+  { ds: 520, d: 1 },
+  { ds: 450, d: 0 },
+  { ds: 380, d: -2 },
+  { ds: 300, d: 2 },
+  { ds: 240, d: -1 },
+  { ds: 190, d: 1 },
+  { ds: 150, d: -2 },
+  { ds: 105, d: 2, spin: 0.8 },
+  { ds: 68, d: -1.5, aero: 1 },
+  { ds: -3, d: -3.4, aero: 1 },
+  { ds: 32, d: 1.2, harvesting: true },
+];
+
 interface IPreset {
-  readonly s: number;
+  readonly name: string;
+  readonly traffic: boolean;
   readonly kmh: number;
   readonly camera: TCameraMode;
   readonly shot?: TCameraShot;
-  readonly studio?: { readonly eye: TVec; readonly aim: TVec; readonly fov: number }; // car frame
-  readonly steerDeg?: number; // road wheel, positive to the left
-  readonly gear?: number;
-  readonly rpm?: number;
-  readonly throttle?: number;
-  readonly brake?: number;
-  readonly ghost?: boolean;
+  readonly intro?: number;
+  readonly studio?: { readonly car: number; readonly eye: TVec; readonly aim: TVec; readonly fov: number }; // car -1 is the player; car frame
+  readonly aero?: number;
+  readonly steerDeg?: number;
+  readonly impact?: number;
+  readonly impactSide?: number;
+  readonly harvesting?: boolean;
 }
 
-const TAU = Math.PI * 2;
-const BACKLIT_HEADING = 82.6 * DEG; // driving straight into the low sun (world/sun.ts SUN_DIRECTION)
-const GHOST_AHEAD = 12;
+const studio = (car: number, eye: TVec, aim: TVec, fov: number) => ({ car, eye, aim, fov });
 
-const studio = (eye: TVec, aim: TVec, fov: number) => ({ eye, aim, fov });
+const PRESETS: readonly IPreset[] = [
+  { name: 'hero', traffic: false, kmh: 0, camera: 'chase', shot: 'intro', intro: 0 },
+  { name: 'dive', traffic: false, kmh: 0, camera: 'chase', shot: 'intro', intro: 0.5 },
+  { name: 'grid chase', traffic: false, kmh: 0, camera: 'chase', shot: 'intro', intro: 1 },
+  { name: 'side', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-7.5, 0.9, 0], [0, 0.45, 0], 32) },
+  { name: 'rear three quarter, flaps shut', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [4.6, 1.6, 6.6], [0, 0.55, 0.6], 34) },
+  { name: 'rear three quarter, flaps open', traffic: false, kmh: 0, camera: 'chase', aero: 1, studio: studio(-1, [4.6, 1.6, 6.6], [0, 0.55, 0.6], 34) },
+  { name: 'top', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [0, 10, 1.2], [0, 0, 0.2], 38) },
+  { name: 'low front', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-1.7, 0.3, -5.6], [0, 0.35, -1.2], 40) },
+  { name: 'front wheel on lock', traffic: false, kmh: 0, camera: 'chase', steerDeg: 18, studio: studio(-1, [-2.2, 0.55, -3.4], [-0.8, 0.35, -1.7], 30) },
+  { name: 'traffic chase', traffic: true, kmh: 250, camera: 'chase', aero: 1 },
+  { name: 'traffic roof camera', traffic: true, kmh: 250, camera: 'tcam', aero: 1 },
+  { name: 'traffic cockpit', traffic: true, kmh: 250, camera: 'cockpit', aero: 1 },
+  { name: 'tag close up', traffic: true, kmh: 250, camera: 'chase', studio: studio(10, [0.8, 1.6, 9.5], [0, 1.1, 0], 30) },
+  { name: 'rival side', traffic: false, kmh: 0, camera: 'chase', studio: studio(10, [7.5, 1.0, 0], [0, 0.5, 0], 32) },
+  { name: 'rival nose and fin', traffic: false, kmh: 0, camera: 'chase', studio: studio(10, [-2.6, 2.4, -4.4], [0, 0.5, -0.8], 38) },
+  { name: 'contact', traffic: true, kmh: 200, camera: 'chase', impact: 6, impactSide: -1 },
+  { name: 'finish orbit', traffic: false, kmh: 0, camera: 'chase', shot: 'finish' },
+  { name: 'field from behind', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [6, 6, 60], [0, 0.5, -40], 30) },
+  { name: 'rear wing from above, flaps shut', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [0.9, 2.1, 3.4], [0, 0.78, 2.1], 26) },
+  { name: 'rear wing from above, flaps open', traffic: false, kmh: 0, camera: 'chase', aero: 1, studio: studio(-1, [0.9, 2.1, 3.4], [0, 0.78, 2.1], 26) },
+  { name: 'front wing from above, flaps shut', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-1.2, 1.4, -4.6], [-0.3, 0.2, -2.5], 30) },
+  { name: 'front wing from above, flaps open', traffic: false, kmh: 0, camera: 'chase', aero: 1, studio: studio(-1, [-1.2, 1.4, -4.6], [-0.3, 0.2, -2.5], 30) },
+  { name: 'rear wing from behind', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [0.6, 1.3, 5.2], [0, 0.7, 2], 30) },
+  { name: 'rival alongside, from the player', traffic: true, kmh: 250, camera: 'chase', studio: studio(9, [-1.6, 1.3, 5], [0, 0.3, 0], 40) },
+  { name: 'far mesh through a long lens', traffic: false, kmh: 0, camera: 'chase', studio: studio(1, [9, 4, -95], [0, 0.4, 0], 3.2) },
+];
 
-/** The straight whose heading points closest into the sun, outside the tunnel. */
-const backlitStraight = (heading: Float32Array, curvature: Float32Array) => {
-  let best = 0;
-  for (let s = 0; s < heading.length; s++) {
-    if (Math.abs(curvature[s]) > 0.002 || (s > 1450 && s < 2010)) continue;
-    const miss = Math.abs(Math.atan2(Math.sin(heading[s] - BACKLIT_HEADING), Math.cos(heading[s] - BACKLIT_HEADING)));
-    const was = Math.abs(Math.atan2(Math.sin(heading[best] - BACKLIT_HEADING), Math.cos(heading[best] - BACKLIT_HEADING)));
-    if (miss < was) best = s;
-  }
-  return best;
-};
+/** A state with every field the views read, at rest. */
+const carState = (): ICarState => ({
+  position: new Vector3(),
+  quaternion: new Quaternion(),
+  steer: 0,
+  wheelSpin: new Float32Array(4),
+  s: 0,
+  d: 0,
+  speed: 0,
+  vd: 0,
+  yaw: 0,
+  accelLong: 0,
+  accelLat: 0,
+  rpm: 4000,
+  gear: 0,
+  throttle: 0,
+  brake: 0,
+  charge: 0,
+  slip: 0,
+  pushing: false,
+  onKerb: false,
+  kerbSide: 0,
+  wallContact: false,
+  wallGap: 2,
+  trauma: 0,
+  distance: 0,
+  energy01: 1,
+  boosting: false,
+  overtakeMode: false,
+  tow01: 0,
+  aero01: 0,
+  harvesting: false,
+  impact: 0,
+  impactSide: 0,
+  spin01: 0,
+});
 
-/** Draw calls and triangles under root: every mesh, or only what the current view draws. */
-const count = (root: Object3D, visibleOnly: boolean) => {
+/** Draw calls and triangles under root: every mesh and line set that draws, instances counted. */
+const measure = (root: Object3D) => {
   let calls = 0;
   let triangles = 0;
-  const visit = (object: Object3D) => {
-    if (!(object instanceof Mesh || object instanceof LineSegments || object instanceof Sprite)) return;
+  root.traverseVisible((object) => {
+    if (object instanceof LineSegments) calls++;
+    if (!(object instanceof Mesh)) return;
+    const instances = object instanceof InstancedMesh ? object.count : 1;
+    if (instances === 0) return;
     calls++;
-    if (object instanceof Mesh) {
-      const geometry = object.geometry;
-      const instances = object instanceof InstancedMesh ? object.count : 1;
-      triangles += ((geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3) * instances;
-    }
-  };
-  if (visibleOnly) root.traverseVisible(visit);
-  else root.traverse(visit);
+    const geometry = object.geometry;
+    triangles += ((geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3) * instances;
+  });
   return { calls, triangles: Math.round(triangles) };
+};
+
+const trianglesOf = (object: Object3D | undefined) => {
+  if (!(object instanceof Mesh)) return 0;
+  const index = object.geometry.index;
+  return index ? index.count / 3 : 0;
 };
 
 export default async (stage: HTMLElement) => {
   const params = new URLSearchParams(location.search);
   const asked = params.get('tier') ?? 'high';
   const tierName: TTierName = asked === 'medium' || asked === 'low' ? asked : 'high';
-  const neutral = params.has('neutral');
-  let tier = TIERS[tierName];
+  let tier: ITier = TIERS[tierName];
   const load = LOADS[tierName];
 
-  // the canvas path has no multisampled target, so its canvas anti aliases instead
-  const surface = createSurface(stage, tier, neutral);
+  const surface = createSurface(stage, tier, false);
   const { renderer } = surface;
-  const track = createTrack();
-  const world = createWorld({ track, renderer, load, tier });
+  const lab = createLabStage(renderer);
+  const { track, scene } = lab;
   const deps = { track, renderer, load, reducedMotion: false, fontsReady: fontsReady() };
   const car = createCar(deps);
-  const ghostStart = performance.now();
-  const ghost = createGhostCar(deps);
-  const ghostMs = performance.now() - ghostStart;
+  const rivals = createRivals(deps, RIVALS);
   const rig = createCameraRig({ track, reducedMotion: false });
   const camera = rig.camera;
-  world.scene.add(car.root, ghost.root);
+  scene.add(car.root, rivals.root);
 
-  const worldStart = performance.now();
-  for (const job of world.jobs()) await job.run();
-  const worldMs = performance.now() - worldStart;
   const timings: [number, string][] = [];
-  let waitMs = 0;
-  for (const job of car.jobs()) {
+  for (const job of [...car.jobs(), ...rivals.jobs()]) {
     const start = performance.now();
-    // an async job's own work ends where it first waits; the rest is the GPU compiling shaders while the page runs on
-    const running = job.run();
-    const busy = performance.now() - start;
-    await running;
-    waitMs += performance.now() - start - busy;
-    timings.push([busy, job.label]);
+    await job.run();
+    timings.push([performance.now() - start, job.label]);
   }
-  const buildMs = timings.reduce((sum, [ms]) => sum + ms, 0);
+  const buildMs = (prefix: string, rival: boolean) =>
+    Math.round(timings.filter(([, label]) => label.startsWith(prefix) === rival).reduce((sum, [ms]) => sum + ms, 0));
   const slowJobs = [...timings]
     .sort((a, b) => b[0] - a[0])
-    .slice(0, 5)
-    .map(([ms, label]) => `${label} ${ms.toFixed(1)} ms`)
-    .join(', ');
-  console.info(
-    `[car lab] car build ${buildMs.toFixed(1)} ms plus ${waitMs.toFixed(1)} ms waiting on shaders (${slowJobs}); ghost ${ghostMs.toFixed(1)} ms; world ${worldMs.toFixed(0)} ms`,
-  );
+    .slice(0, 6)
+    .map(([ms, label]) => `${label} ${ms.toFixed(1)} ms`);
 
-  // the car's state, held in place: wheels turn and the body, lights and steering wheel live as if it were moving
-  const state: ICarState = {
-    position: new Vector3(), quaternion: new Quaternion(), steer: 0, wheelSpin: new Float32Array(4), s: 0, d: 0, speed: 0,
-    vd: 0, yaw: 0, accelLong: 0, accelLat: 0, rpm: 4000, gear: 0, throttle: 0, brake: 0, charge: 0, slip: 0, pushing: false,
-    onKerb: false, kerbSide: 0, wallContact: false, wallGap: 2, trauma: 0, distance: 0,
-  };
-  const ghostPose: IGhostPose = { visible: false, position: new Vector3(), quaternion: new Quaternion(), opacity: 0.35, label: 'Best' };
-  const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
+  const player = carState();
+  const states: IRivalState[] = RIVALS.map((info) => ({ ...carState(), index: info.index, place: 0, progress: 0, finished: false, finishMs: NaN, passed: false }));
+  const field: IFieldState = { info: RIVALS, rivals: states, prev: states, order: new Uint8Array(12), playerProgress: 0, enabled: true };
   const props: ICarRigProps = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: 'chase', calm: false, effects: true };
-  const postFrame: IPostFrame = { speedKmh: 0, tunnel: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
-  const sample: ITrackSample = {
-    s: 0, position: new Vector3(), tangent: new Vector3(), left: new Vector3(), up: new Vector3(), heading: 0, curvature: 0,
-    grade: 0, edgeLeft: 0, edgeRight: 0, wallLeft: 0, wallRight: 0, line: 0, grip: 1, sector: 0,
-  };
-  const basis = new Matrix4();
-  const right = new Vector3();
-  const back = new Vector3();
+  const postFrame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
   const point = new Vector3();
 
-  /** Sets a pose on the road at (s, d), level with its surface and facing along it. */
-  const orient = (s: number, d: number, position: Vector3, quaternion: Quaternion) => {
-    track.sample(s, sample);
-    track.toWorld(s, d, position);
-    right.copy(sample.left).negate();
-    back.copy(sample.tangent).negate();
-    quaternion.setFromRotationMatrix(basis.makeBasis(right, sample.up, back));
-  };
-
-  const { heading, curvature, line } = track.tables;
-  const hairpin = Math.sign(curvature[1266]) || 1;
-  const PRESETS: readonly IPreset[] = [
-    { s: 0, kmh: 0, camera: 'chase' }, // 21.6 #36: the grid in the chase camera
-    { s: 0, kmh: 0, camera: 'chase', shot: 'intro' },
-    { s: 0, kmh: 0, camera: 'chase', studio: studio([-7.5, 0.9, 0], [0, 0.45, 0], 32) }, // side
-    { s: 0, kmh: 0, camera: 'chase', studio: studio([5, 1.5, 6.5], [0, 0.5, 0.4], 35) }, // rear three quarter
-    { s: 0, kmh: 0, camera: 'chase', studio: studio([0, 10, 1.5], [0, 0, 0.2], 38) }, // top
-    { s: 0, kmh: 0, camera: 'chase', studio: studio([-1.6, 0.28, -5.2], [0, 0.35, -1.2], 40) }, // low front
-    { s: 0, kmh: 0, camera: 'chase', studio: studio([-2.1, 0.55, -3.3], [-0.8, 0.35, -1.7], 30), steerDeg: 18 }, // front wheel on lock
-    // 21.6 #37: the hairpin apex with the steering wheel near 150 degrees
-    { s: 1266, kmh: 44, camera: 'cockpit', steerDeg: (hairpin * 150) / STEERING_RATIO, gear: 1, rpm: 11300, throttle: 0.5 },
-    { s: 1400, kmh: 150, camera: 'tcam', gear: 3, rpm: 10800, brake: 0.8 }, // 21.6 #38
-    { s: backlitStraight(heading, curvature), kmh: 270, camera: 'chase', gear: 7, rpm: 11600, throttle: 1 },
-  ];
-
-  let preset = PRESETS[0];
-  let freeCamera: TCameraMode = 'chase';
-  let autopilot = false;
-
-  const show = (next: IPreset) => {
-    preset = next;
-    const moving = next.kmh > 0;
-    const s = track.wrap(next.s);
-    const d = moving ? line[Math.floor(s)] : 0;
-    orient(s, d, state.position, state.quaternion);
+  const place = (state: ICarState, s: number, d: number, kmh: number) => {
     state.s = s;
     state.d = d;
-    state.speed = next.kmh / 3.6;
-    state.steer = (next.steerDeg ?? 0) * DEG;
-    state.gear = next.gear ?? 0;
-    state.rpm = next.rpm ?? 4000;
-    state.throttle = next.throttle ?? 0;
-    state.brake = next.brake ?? 0;
-    state.accelLat = state.speed * state.speed * curvature[Math.floor(s)];
-    state.accelLong = state.brake > 0 ? -40 * state.brake : 4 * state.throttle;
-    ghostPose.visible = next.ghost === true;
-    orient(track.wrap(s + GHOST_AHEAD), line[Math.floor(track.wrap(s + GHOST_AHEAD))], ghostPose.position, ghostPose.quaternion);
+    state.speed = kmh / 3.6;
+    track.toWorld(s, d, state.position);
+    state.quaternion.identity();
+  };
+
+  /** Race order by progress, leader first; the player is car 0. */
+  const order = () => {
+    const ids = [0, ...states.map((_, k) => k + 1)];
+    const progress = (id: number) => (id === 0 ? field.playerProgress : states[id - 1].progress);
+    ids.sort((a, b) => progress(b) - progress(a));
+    field.order.set(ids);
+    ids.forEach((id, i) => {
+      if (id > 0) states[id - 1].place = i + 1;
+    });
+  };
+
+  let preset = PRESETS[0];
+  const show = (next: IPreset) => {
+    preset = next;
+    const playerS = next.traffic ? TRAFFIC_S : track.grid[PLAYER_SLOT];
+    place(player, playerS, next.traffic ? 0 : track.gridD[PLAYER_SLOT], next.kmh);
+    player.aero01 = next.aero ?? 0;
+    player.steer = (next.steerDeg ?? 0) * DEG;
+    player.impact = next.impact ?? 0;
+    player.impactSide = next.impactSide ?? 0;
+    player.harvesting = next.harvesting ?? false;
+    player.gear = next.kmh > 0 ? 7 : 0;
+    player.rpm = next.kmh > 0 ? 11200 : 4000;
+    player.throttle = next.kmh > 0 ? 1 : 0;
+    field.playerProgress = playerS - POLE_S;
+    states.forEach((state, k) => {
+      const traffic = TRAFFIC[k];
+      if (next.traffic) place(state, playerS + traffic.ds, traffic.d, next.kmh);
+      else place(state, track.grid[k], track.gridD[k], 0);
+      state.progress = state.s - POLE_S;
+      state.aero01 = next.traffic ? (traffic.aero ?? 0) : 0;
+      state.harvesting = next.traffic && traffic.harvesting === true;
+      state.spin01 = next.traffic ? (traffic.spin ?? 0) : 0;
+      state.impact = next.traffic && next.impact && k === 9 ? next.impact : 0;
+      state.impactSide = -(next.impactSide ?? 0);
+    });
+    order();
     rig.mode = next.camera;
     rig.shot = next.shot ?? 'race';
+    if (next.intro !== undefined) rig.setIntro(next.intro);
     rig.snap();
   };
 
+  const post = createPost(renderer, scene, camera, true);
+
   /** One frame in the order of engine/loop.ts; a studio preset places the camera itself instead of the rig. */
   const draw = (dt: number, timeS: number) => {
-    car.sync(state, state, 1);
-    world.lightAt(car.pose.s, car.pose.d, probe);
-    props.sunVisibility = probe.sun;
-    props.skyVisibility = probe.sky;
-    props.tunnel = probe.tunnel;
+    for (const state of [player, ...states]) {
+      for (let k = 0; k < 4; k++) {
+        const spin = state.wheelSpin[k] + (state.speed / (k < 2 ? FRONT_AXLE : REAR_AXLE).radius) * dt;
+        state.wheelSpin[k] = spin - TAU * Math.floor(spin / TAU);
+      }
+    }
+    car.sync(player, player, 1);
+    rivals.sync(field, 1);
     props.camera = rig.mode;
     props.effects = tier.name !== 'low';
-    car.update(state, props, dt);
-    if (preset.studio) {
-      const { eye, aim, fov } = preset.studio;
-      camera.position.fromArray(eye).applyQuaternion(car.pose.quaternion).add(car.pose.position);
-      camera.lookAt(point.fromArray(aim).applyQuaternion(car.pose.quaternion).add(car.pose.position));
-      camera.fov = fov;
+    car.update(player, props, dt);
+    const target = preset.studio;
+    if (target) {
+      const pose = target.car < 0 ? car.pose : states[target.car];
+      camera.position.fromArray(target.eye).applyQuaternion(pose.quaternion).add(pose.position);
+      camera.lookAt(point.fromArray(target.aim).applyQuaternion(pose.quaternion).add(pose.position));
+      camera.fov = target.fov;
       camera.near = 0.1;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-    } else rig.update(car, state, dt);
-    ghost.update(ghostPose, camera);
-    world.update(camera, car.pose, timeS);
-    postFrame.speedKmh = state.speed * 3.6;
-    postFrame.tunnel = probe.tunnel;
+    } else rig.update(car, player, dt);
+    rivals.update(field, props, camera, dt);
+    postFrame.speedKmh = player.speed * 3.6;
     car.anchors.exhaust.getWorldPosition(postFrame.exhaust);
     postFrame.dt = dt;
     postFrame.timeS = timeS;
     post.render(postFrame);
   };
 
-  const post = createPost(renderer, world.scene, camera, !neutral);
-  // the canvas path tone maps in three's own output, set once when it is created
-  if (neutral) renderer.toneMapping = NeutralToneMapping;
   const applyTier = (next: ITier) => {
     tier = next;
     surface.setTier(tier);
     post.setTier(tier);
-    world.setTier(tier);
     car.setTier(tier);
-    camera.far = tier.far;
+    rivals.setTier(tier);
+    camera.far = 1500;
     camera.updateProjectionMatrix();
   };
   const resize = () => {
@@ -252,106 +294,52 @@ export default async (stage: HTMLElement) => {
   post.upload();
   draw(0, performance.now() / 1000);
 
-  // switching camera or tier must compile nothing (gdd 13.6): try every pair once and count new programs
-  const programs = () => renderer.info.programs?.length ?? 0;
-  const before = programs();
-  for (const name of ['low', 'medium', 'high'] as const) {
-    applyTier(TIERS[name]);
-    for (const mode of ['chase', 'tcam', 'cockpit'] as const) {
-      show({ ...PRESETS[7], camera: mode });
-      draw(1 / 60, performance.now() / 1000);
-    }
-  }
-  const switchPrograms = programs() - before;
-  applyTier(TIERS[tierName]);
-  show(PRESETS[0]);
+  /** Runs n frames of 1/60 s at once, so fades and springs settle before a screenshot. */
+  const settle = (frames: number) => {
+    for (let i = 0; i < frames; i++) draw(1 / 60, performance.now() / 1000);
+  };
 
-  renderer.domElement.addEventListener('webglcontextrestored', () => {
-    const restore = async () => {
-      await world.rebuildGpu(renderer);
-      await car.rebuildGpu(renderer);
-      await ghost.rebuildGpu(renderer);
-      await post.compile();
-      post.upload();
-    };
-    void restore();
-  });
-
+  let paused = false;
   let last = performance.now();
-  let fps = 60;
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
-    if (autopilot) {
-      state.s = track.wrap(state.s + state.speed * dt);
-      state.d = line[Math.floor(state.s)];
-      orient(state.s, state.d, state.position, state.quaternion);
-    }
-    for (let k = 0; k < 4; k++) {
-      const spin = state.wheelSpin[k] + (state.speed / (k < 2 ? FRONT_AXLE : REAR_AXLE).radius) * dt;
-      state.wheelSpin[k] = spin - TAU * Math.floor(spin / TAU);
-    }
-    draw(dt, now / 1000);
+    if (!paused) draw(dt, now / 1000);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
-  window.__race = {
+  const hooks = {
     ready: true,
-    mode: '3d',
-    start: () => {},
-    seek: (n, kmh = 0) => {
-      const known = Number.isInteger(n) && n >= 0 && n < PRESETS.length;
-      show(known ? PRESETS[n] : { s: n, kmh, camera: freeCamera, ghost: true });
-      draw(0, performance.now() / 1000);
+    presets: PRESETS.map((p) => p.name),
+    seek(n: number) {
+      show(PRESETS[n]);
+      settle(40);
     },
-    setCamera: (mode) => {
-      freeCamera = mode;
-      if (!preset.studio) show({ ...preset, camera: mode });
+    setTier(name: TTierName) {
+      applyTier(TIERS[name]);
     },
-    setTier: (name) => applyTier(TIERS[name]),
-    setAssist: () => {},
-    setSet: () => {},
-    autopilot: (on) => {
-      autopilot = on;
+    pause(on: boolean) {
+      paused = on;
     },
-    loseContext: () => renderer.forceContextLoss(),
-    restoreContext: () => renderer.forceContextRestore(),
-    stats: () => {
-      const all = count(car.root, false);
-      const drawn = count(car.root, true);
-      const stats: IRaceStats = Object.assign(restStats('3d', false), {
-        phase: 'running' as const,
-        s: state.s,
-        d: state.d,
-        speedKmh: state.speed * 3.6,
-        gear: state.gear,
-        rpm: state.rpm,
+    stats() {
+      const near = rivals.root.getObjectByName('rivals near');
+      const far = rivals.root.getObjectByName('rivals far');
+      return {
+        preset: preset.name,
         tier: tier.name,
-        camera: rig.mode,
-        fovDeg: camera.fov,
-        dpr: surface.dpr,
-        renderPixels: surface.width * surface.height,
-        fps: Math.round(fps),
-        calls: post.calls,
-        triangles: post.triangles,
-        geometries: renderer.info.memory.geometries,
-        textures: renderer.info.memory.textures,
-        programs: programs(),
-        renderer: 'car lab',
-      });
-      return Object.assign(stats, {
-        carTriangles: all.triangles,
-        carDrawnTriangles: drawn.triangles,
-        carCalls: drawn.calls,
-        ghostTriangles: count(ghost.root, false).triangles,
-        buildMs: Math.round(buildMs * 10) / 10,
-        buildWaitMs: Math.round(waitMs * 10) / 10,
-        ghostMs: Math.round(ghostMs * 10) / 10,
+        frame: { calls: post.calls, triangles: post.triangles },
+        car: measure(car.root),
+        rivals: measure(rivals.root),
+        rivalNearCars: near instanceof InstancedMesh ? near.count : 0,
+        rivalFarCars: far instanceof InstancedMesh ? far.count : 0,
+        rivalNearTriangles: trianglesOf(near),
+        rivalFarTriangles: trianglesOf(far),
+        programs: renderer.info.programs?.length ?? 0,
+        buildMs: { car: buildMs('rival', false), rivals: buildMs('rival', true) },
         slowJobs,
-        switchPrograms,
-      });
+      };
     },
   };
+  Object.assign(window, { __carLab: hooks });
 };

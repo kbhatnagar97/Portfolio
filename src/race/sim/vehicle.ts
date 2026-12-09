@@ -1,12 +1,21 @@
-// The rail model of gdd 5: the car rides the track tables at an offset d, the controls own speed and a steering target,
-// and a real grip limit runs an overspeeding car wide toward the outer wall. One call is one fixed step; nothing allocates:
-// no double is passed to or returned from a call V8 may not inline, since that boxes it on the heap.
+// The rail model of gdd 5, kept for v3: the car rides the track tables at an offset d, the controls own speed and a
+// steering target, and a real grip limit runs an overspeeding car wide toward the outer wall. v3 section 5 adds a per
+// car power and drag, the battery with boost and harvesting, active aero, the tow and dirty air the field writes, and
+// the spin after a heavy hit. One call is one fixed step; nothing allocates: no double is passed to or returned from a
+// call V8 may not inline, since that boxes it on the heap, and ternaries only ever pick between small integers, since
+// Chrome boxes a double that merges with one (notes/game.md).
 import { Euler, Quaternion, Vector3 } from 'three';
 import type { ICarSnapshot, ICarState, ITrack, ITrackSample } from '../contracts';
 import { createGearbox, RPM_IDLE, selectGear, shiftGears } from './gearbox';
-import { accel, G, gripLimit } from './limits';
+import { accel, AERO_DRAG, BOOST_POWER, DRAG, DRIVE_POWER, G, gripLimit, TOW_DRAG } from './limits';
 
-/** What the controls ask of the car this step, after every assist. */
+/** What sets one car apart from another. */
+export interface IVehicleSpec {
+  readonly power: number; // share of DRIVE_POWER
+  readonly drag: number; // share of DRAG
+}
+
+/** What the driver asks of the car this step, after every assist. */
 export interface IPedals {
   throttle: number; // 0..1
   brake: number; // 0..1
@@ -14,6 +23,8 @@ export interface IPedals {
   target: number; // steering target d, left positive
   targetRate: number; // m/s the target moves at, fed forward so the car does not trail a moving line
   targetAccel: number; // m/s², fed forward likewise
+  boost: boolean; // deploy the battery while it holds charge
+  offLine: boolean; // a swerve: the target sits more than 2 m across from the car, which keeps the aero closed
 }
 
 /** What happened in the last step, for the rules and their events. */
@@ -30,25 +41,37 @@ export interface IMotion {
   sAccel: number; // its change per second
 }
 
+/** The air around the car, written by the field after every step for the next one. */
+export interface IAir {
+  dirty: number; // 0..1, the share of the dirty air grip loss
+}
+
 export interface IVehicle {
   readonly car: ICarState;
   readonly prev: ICarSnapshot;
+  readonly spec: IVehicleSpec;
   readonly events: IVehicleEvents;
   readonly motion: IMotion;
-  readonly roadPerS: number; // metres of centreline per metre of s, 0.9902 (notes/track.md)
+  readonly air: IAir;
+  readonly roadPerS: number; // metres of centreline per metre of s
   place(s: number, d: number, speed: number): void;
   step(pedals: Readonly<IPedals>, dt: number): void;
+  /** Contact moved car.s, car.d or car.distance: wraps s, keeps d inside the barriers, reads the road and poses again. */
+  settle(): void;
+  /** Contact raised car.spin01: the speed loss and the frozen steering start now. */
+  spin(): void;
 }
 
 export const HALF_WIDTH = 0.95; // the car is 1.9 m across
 export const CENTRE_MARGIN = 1.1; // the centre stays this far inside a barrier: 0.15 m of air at the closest (gdd 5.1)
-export const REACH_MARGIN = 1.2; // steering targets stay this far inside: full lock leaves 0.25 m, inside the kiss band
+export const REACH_MARGIN = 1.2; // steering targets stay this far inside: full lock leaves 0.25 m to the barrier
+export const ENERGY_START = 0.8;
 const SPRING_SLOW = 9; // rad/s up to 60 km/h
 const SPRING_FAST = 5.5; // rad/s at 300 km/h
 const SPRING_FROM = 60 / 3.6;
 const SPRING_SPAN = 300 / 3.6 - SPRING_FROM;
-// gdd 5.2 caps lateral speed at min(6 m/s, v tan 12°), yet the committed line crosses the road at up to 29° through
-// Sainte Dévote and needs 20 m/s at the Swimming Pool: a heading cap of 35° lets the car follow it, grip does the rest
+// gdd 5.2 caps lateral speed at v tan 12°, yet a committed racing line can cross the road at up to 29°: a heading cap
+// of 35° lets the car follow it, grip does the rest
 const HEADING_CAP_SIN = Math.sin((35 * Math.PI) / 180);
 const SCRUB = 0.35; // speed lost per m/s² of grip excess, per second
 const SLIP_SPAN = 0.3; // excess at which slip reads 1, as a share of the limit
@@ -72,6 +95,26 @@ const WHEELBASE = 3.4;
 const HALF_TRACKS = Float64Array.of(0.81, -0.81, 0.7625, -0.7625); // FL FR RL RR, left positive
 const WHEEL_RADII = Float64Array.of(0.3525, 0.3525, 0.355, 0.355);
 const TWO_PI = Math.PI * 2;
+const BOOST_DRAIN = 0.22; // battery share per second: about 3.6 s from full
+const BOOST_MIN = 0.02;
+const BOOST_THROTTLE = 0.5;
+const OVERTAKE_EXTRA = 0.5; // overtake mode adds this share of boost power
+const HARVEST_BRAKE = 0.12; // per second at full brake
+const HARVEST_LIFT = 0.03; // per second lifted off above 100 km/h
+const HARVEST_LIFT_SPEED = 100 / 3.6;
+const LIFT_THROTTLE = 0.05;
+const AERO_SPEED = 150 / 3.6;
+const AERO_OPEN_S = 0.4;
+const AERO_CLOSE_S = 0.2;
+const AERO_OPEN_THROTTLE = 0.9;
+const AERO_HOLD_THROTTLE = 0.5; // once open, a part lift keeps it open so the flaps never flicker on a scroll
+const NO_BRAKE = 0.01;
+const DIRTY_GRIP = 0.04;
+const SPIN_S = 1; // the speed loss of a spin lasts this long
+const SPIN_LOG_KEEP = Math.log(0.6); // and leaves 60 percent of the speed
+const SPIN_DECAY = 0.8; // spin01 per second
+const WOBBLE_RAD = 0.35; // yaw swing at spin01 1
+const WOBBLE_RATE = TWO_PI * 1.6;
 
 export const createTrackSample = (): ITrackSample => ({
   s: 0,
@@ -112,7 +155,8 @@ export const copySnapshot = (from: Readonly<ICarSnapshot>, to: ICarSnapshot) => 
   to.speed = from.speed;
 };
 
-const createCarState = (): ICarState => ({
+/** Every field of a car at rest; the field spreads it into its racers, so all twelve share one shape. */
+export const createCarState = (): ICarState => ({
   ...createSnapshot(),
   vd: 0,
   yaw: 0,
@@ -131,32 +175,48 @@ const createCarState = (): ICarState => ({
   wallGap: 4,
   trauma: 0,
   distance: 0,
+  energy01: ENERGY_START,
+  boosting: false,
+  overtakeMode: false,
+  tow01: 0,
+  aero01: 0,
+  harvesting: false,
+  impact: 0,
+  impactSide: 0,
+  spin01: 0,
 });
 
-/** Metres of centreline per metre of s, measured on the tables. */
+const roadPerSCache = new WeakMap<ITrack, number>();
+
+/** Metres of centreline per metre of s, measured on the tables once per track. */
 const measureRoadPerS = (track: ITrack) => {
+  const cached = roadPerSCache.get(track);
+  if (cached !== undefined) return cached;
   const { x, z, count } = track.tables;
   let road = 0;
   for (let i = 0; i < count; i++) {
     const j = (i + 1) % count;
     road += Math.hypot(x[j] - x[i], z[j] - z[i]);
   }
-  return road / track.length;
+  const ratio = road / track.length;
+  roadPerSCache.set(track, ratio);
+  return ratio;
 };
 
-export const createVehicle = (track: ITrack): IVehicle => {
+export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState = createCarState()): IVehicle => {
   const { length, tables } = track;
-  const { x, y, z, heading, curvature, grade, edgeLeft, edgeRight, wallLeft, wallRight, grip, kerbLeft, kerbRight, count } = tables;
+  const { x, y, z, heading, curvature, grade, edgeLeft, edgeRight, wallLeft, wallRight, grip, kerbLeft, kerbRight, straight, count } = tables;
   const last = count - 1;
   const lastCell = length - last; // the final cell runs from s = count - 1 to the line, shorter than 1 m
-  const car = createCarState();
   const prev = createSnapshot();
   const events: IVehicleEvents = { impact: 0, scrape: false, kerb: false, shift: false };
   const motion: IMotion = { sRate: 0, sAccel: 0 };
+  const air: IAir = { dirty: 0 };
   const box = createGearbox();
   const euler = new Euler(0, 0, 0, 'YXZ');
   const roadPerS = measureRoadPerS(track);
   const latch = { scraping: false, kerbing: false };
+  const spinState = { left: 0, target: 0, phase: 0 };
   // the tables under car.s, as track.sample reads them (called with car.s, it would box it): read whenever s moves, so
   // at the start of a step they already describe where the car is
   const road = { cell: 0, x: 0, y: 0, z: 0, heading: 0, curvature: 0, grade: 0, edgeLeft: 0, edgeRight: 0, wallLeft: 0, wallRight: 0, grip: 1 };
@@ -192,11 +252,22 @@ export const createVehicle = (track: ITrack): IVehicle => {
     car.quaternion.setFromEuler(euler);
   };
 
+  /** Keeps the centre inside the barriers; true when it had to. */
+  const clampToWalls = () => {
+    const left = road.wallLeft - CENTRE_MARGIN;
+    const right = road.wallRight - CENTRE_MARGIN;
+    if (car.d > left) car.d = left;
+    else if (car.d < -right) car.d = -right;
+    car.wallGap = Math.min(road.wallLeft - car.d, road.wallRight + car.d) - HALF_WIDTH;
+  };
+
   return {
     car,
     prev,
+    spec,
     events,
     motion,
+    air,
     roadPerS,
     place(s, d, speed) {
       car.s = track.wrap(s);
@@ -213,13 +284,24 @@ export const createVehicle = (track: ITrack): IVehicle => {
       car.throttle = 0;
       car.brake = 0;
       car.wallContact = false;
-      car.wallGap = Math.min(road.wallLeft - d, road.wallRight + d) - HALF_WIDTH;
       car.onKerb = false;
       car.kerbSide = 0;
+      car.energy01 = ENERGY_START;
+      car.boosting = false;
+      car.overtakeMode = false;
+      car.tow01 = 0;
+      car.aero01 = 0;
+      car.harvesting = false;
+      car.impact = 0;
+      car.impactSide = 0;
+      car.spin01 = 0;
+      air.dirty = 0;
+      spinState.left = 0;
+      clampToWalls();
       selectGear(box, speed);
       car.gear = box.gear;
       car.rpm = box.rpm;
-      motion.sRate = speed / ((1 - road.curvature * d) * roadPerS);
+      motion.sRate = speed / ((1 - road.curvature * car.d) * roadPerS);
       motion.sAccel = 0;
       latch.scraping = false;
       latch.kerbing = false;
@@ -231,23 +313,47 @@ export const createVehicle = (track: ITrack): IVehicle => {
       events.impact = 0;
       events.scrape = false;
       events.kerb = false;
+      car.impact = 0;
+      car.impactSide = 0;
       const v0 = car.speed;
       const k = road.curvature;
+      const spinning = spinState.left > 0 ? 1 : 0;
+      const frozen = car.spin01 > 0 ? 1 : 0;
 
-      // longitudinal
-      // a gate, not a ternary on the double: Chrome boxes a value that merges with a small integer (notes/game.md)
-      const throttle = pedals.throttle * (pedals.brake > 0.05 ? 0 : 1);
+      // longitudinal: a spinning car coasts; boost and the battery; aero and tow cut the drag
+      const throttle = pedals.throttle * (pedals.brake > 0.05 ? 0 : 1) * (1 - spinning);
+      const brake = pedals.brake;
       car.throttle = throttle;
-      car.brake = pedals.brake;
-      let v = Math.max(0, v0 + accel(v0, throttle, pedals.brake, pedals.drive) * dt);
+      car.brake = brake;
+      const boosting = pedals.boost && car.energy01 > BOOST_MIN && throttle > BOOST_THROTTLE;
+      const boost = boosting ? 1 : 0;
+      const overtake = car.overtakeMode ? 1 : 0;
+      car.boosting = boosting;
+      const held = car.aero01 > 0 ? 1 : 0;
+      const enough = throttle > AERO_OPEN_THROTTLE - (AERO_OPEN_THROTTLE - AERO_HOLD_THROTTLE) * held;
+      if (enough && straight[road.cell] === 1 && v0 > AERO_SPEED && brake < NO_BRAKE && !pedals.offLine) {
+        car.aero01 = Math.min(1, car.aero01 + dt / AERO_OPEN_S);
+      } else car.aero01 = Math.max(0, car.aero01 - dt / AERO_CLOSE_S);
+      const power = DRIVE_POWER * spec.power + BOOST_POWER * boost * (1 + OVERTAKE_EXTRA * overtake);
+      const drag = DRAG * spec.drag * (1 - (1 - AERO_DRAG) * car.aero01) * (1 - TOW_DRAG * car.tow01);
+      let v = Math.max(0, v0 + accel(v0, throttle, brake, pedals.drive, power, drag) * dt);
+      v *= 1 - spinning * (1 - Math.exp(SPIN_LOG_KEEP * dt));
+      const braking = brake > NO_BRAKE ? 1 : 0;
+      const lifting = braking === 0 && throttle < LIFT_THROTTLE && v0 > HARVEST_LIFT_SPEED ? 1 : 0;
+      const harvest = HARVEST_BRAKE * brake * braking + HARVEST_LIFT * lifting;
+      car.energy01 = Math.min(1, Math.max(0, car.energy01 + (harvest - BOOST_DRAIN * boost) * dt));
+      car.harvesting = harvest > 0 && car.energy01 < 1;
 
-      // lateral: a critically damped spring toward the target, then the grip limit
+      // lateral: a critically damped spring toward the target (frozen through a spin), then the grip limit
+      const target = pedals.target + (spinState.target - pedals.target) * frozen;
+      const targetRate = pedals.targetRate * (1 - frozen);
+      const targetAccel = pedals.targetAccel * (1 - frozen);
       const w = SPRING_SLOW - (SPRING_SLOW - SPRING_FAST) * Math.min(1, Math.max(0, (v0 - SPRING_FROM) / SPRING_SPAN));
-      const wanted = w * w * (pedals.target - car.d) + 2 * w * (pedals.targetRate - car.vd) + pedals.targetAccel;
+      const wanted = w * w * (target - car.d) + 2 * w * (targetRate - car.vd) + targetAccel;
       const sigma = 1 - k * car.d; // below 1 on the inside of a bend: the inside is shorter
       const along2 = Math.max(0, v0 * v0 - car.vd * car.vd);
       const aPath = (along2 * k) / sigma;
-      const aMax = gripLimit(v0, road.grip);
+      const aMax = gripLimit(v0, road.grip) * (1 - DIRTY_GRIP * air.dirty);
       const aY = aPath + wanted;
       let ad = wanted;
       let asked = 0;
@@ -310,7 +416,10 @@ export const createVehicle = (track: ITrack): IVehicle => {
       car.accelLat = aPath + ad;
       car.speed = v;
       readRoad();
-      car.yaw = road.heading + Math.atan2(car.vd, Math.max(along, 0.1));
+      if (spinState.left > 0) spinState.left -= dt;
+      car.spin01 = Math.max(0, car.spin01 - SPIN_DECAY * dt);
+      spinState.phase = (spinState.phase + WOBBLE_RATE * dt) % TWO_PI;
+      car.yaw = road.heading + Math.atan2(car.vd, Math.max(along, 0.1)) + WOBBLE_RAD * car.spin01 * Math.sin(spinState.phase);
 
       events.shift = shiftGears(box, car, v < v0, dt);
       car.gear = box.gear;
@@ -327,6 +436,19 @@ export const createVehicle = (track: ITrack): IVehicle => {
       }
       car.trauma = Math.max(0, car.trauma - TRAUMA_DECAY * dt);
       pose();
+    },
+    settle() {
+      const s = car.s;
+      if (s >= length) car.s = s - length;
+      else if (s < 0) car.s = s + length;
+      readRoad();
+      clampToWalls();
+      pose();
+    },
+    spin() {
+      spinState.left = SPIN_S;
+      spinState.target = car.d;
+      spinState.phase = 0;
     },
   };
 };

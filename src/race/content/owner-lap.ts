@@ -1,5 +1,5 @@
-import type { ISavedLap } from '../contracts';
+import type { ISavedRace } from '../contracts';
 
-// Kshitij's own lap (gdd 6.5): a target and a ghost only, never a medal threshold. Null until he records one: drive a
-// development build with ?record and paste the summary's lap JSON here.
-export const OWNER_LAP: ISavedLap | null = null;
+// Kshitij's own race: a target only. Null until he records one: finish a race in a development build with ?record and
+// paste the debrief's race JSON here.
+export const OWNER_LAP: ISavedRace | null = null;

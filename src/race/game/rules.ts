@@ -1,402 +1,425 @@
-// What happens on a running lap (gdd 6 to 8.3), one fixed step at a time after the car has moved: catches, the chain
-// and its multiplier, pending style points, wall kisses, corner grades, sector splits and the finish line.
-import type { ICarSnapshot, ICarState, IChip, IGameState, IReferenceLap, ITrack, ITrail, TSectorIndex } from '../contracts';
-import type { ILine, ILinePoint } from '../sim/line';
-import type { IVehicleEvents } from '../sim/vehicle';
+// What happens in a running race (v3 section 6), one fixed step at a time after the field has moved: the player's place,
+// completed passes and lost places, points, contacts with cars and barriers, boost, tow, sector splits and the line,
+// plus the log the debrief is built from. Numbers a step needs live on objects and typed arrays, so nothing is boxed.
+import type { IGameState, IReferenceRace, TSectorIndex, TSectorState } from '../contracts';
+import { PLAYER, type IField } from '../sim/field';
 import type { IEvents } from './events';
-import type { IPickups } from './pickups';
-import { note, NOTE, type ISession } from './session';
+import { note, NOTE, type INotes } from './notes';
 
-const CHAIN_STEP = 15;
-const MULTIPLIER_MAX = 5;
-const SPARK_POINTS = 10;
-const CHIP_POINTS = 200;
-const TRAIL_POINTS = 300;
-const CENTURY = 100;
-const CENTURY_POINTS = 500;
-const KISS_POINTS = 100;
-const KISS_CHAIN = 5;
-const KISS_GAP_MIN = 0.15;
-const KISS_GAP_MAX = 0.5;
-const KISS_SPEED = 100 / 3.6;
-const KISS_HOLD_S = 0.25;
-const PERFECT_POINTS = 100;
-const GOOD_POINTS = 50;
-const PERFECT_LINE_M = 0.5;
-const GOOD_LINE_M = 1.0;
-const PERFECT_PACE = 0.97;
-const GOOD_PACE = 0.9;
-const RECOVER_SPARKS = 5;
-const RECOVER_S = 3;
-const EPISODE_GAP_S = 0.5; // a touch this soon after the last one belongs to the same contact
-const TOOLS_PER_TRAIL = 8;
-
-/** How many whole times b fits in a, for counts: rare paths run unoptimised, where a fractional a / b is boxed. */
-const whole = (a: number, b: number) => (a - (a % b)) / b;
-
-/** IGameState as its one writer sees it. */
 export type TGameStateWritable = { -readonly [K in keyof IGameState]: IGameState[K] };
 
-export interface IRulesDeps {
-  readonly track: ITrack;
-  readonly line: ILine;
-  readonly chips: readonly IChip[];
-  readonly trails: readonly ITrail[];
-  readonly state: TGameStateWritable;
-  readonly session: ISession;
-  readonly events: IEvents;
-  readonly car: Readonly<ICarState>;
-  readonly prev: Readonly<ICarSnapshot>;
-  readonly carEvents: Readonly<IVehicleEvents>;
-  readonly reference: Readonly<IReferenceLap>;
-  readonly vRef: Float32Array; // reference speed per metre
+const PASS_M = 6;
+const PASS_HOLD_S = 0.75;
+const ENGAGE_M = 10; // a rival this far ahead is not being passed yet: a touch before then does not spoil the pass
+const TOW_ON = 0.3;
+const TOW_BEFORE_S = 2;
+const CONTACT_COOLDOWN_S = 1; // a long touch with one rival is one contact
+const WALL_HIT = 3; // m/s into a barrier that costs points
+const TOW_NOTE_GAP_S = 6;
+const LOG_MAX = 32;
+const MARK_MAX = 64;
+const TRACE_MAX = 1200; // 20 minutes of whole seconds
+const UINT16_MAX = 65535;
+export const POSITION_EVERY_M = 100;
+export const POINTS = { overtake: 100, clean: 50, late: 50, tow: 25, lead: 100, cleanRace: 200, purple: 50, contact: -50, spin: -150, wall: -25 } as const;
+export const FINISH_POINTS: readonly number[] = [500, 360, 300, 240, 200, 160, 120, 80, 40, 20, 0, 0];
+export const MARK = { overtake: 0, lost: 1, bump: 2 } as const;
+export const LINE = { finish: 0, overtakes: 1, clean: 2, late: 3, tow: 4, lead: 5, cleanRace: 6, purple: 7, contacts: 8, spins: 9, walls: 10 } as const;
+const LINES = 11;
+
+/** What the debrief is built from: filled during the race, read once at the finish. */
+export interface IRaceLog {
+  passes: number; // scored passes, in order
+  readonly passRival: Int8Array;
+  readonly passMs: Float64Array; // race time of the move
+  readonly passS: Float32Array; // where the move was made
+  readonly passClean: Uint8Array;
+  readonly passLate: Uint8Array;
+  readonly passTow: Uint8Array;
+  readonly passPoints: Int16Array;
+  marks: number;
+  readonly markKind: Uint8Array;
+  readonly markS: Float32Array;
+  readonly markD: Float32Array;
+  positions: number; // the player's place every 100 m of race distance
+  readonly position: Uint8Array;
+  traces: number; // race distance in metres at every whole second
+  readonly trace: Uint16Array;
+  readonly lines: Int32Array; // points applied per LINE, after the floor at 0
+  readonly counts: Int32Array; // how many times each LINE scored
+  topSpeed: number;
+  towS: number;
+  boostS: number;
+  lead: boolean;
+  dirty: boolean; // a contact at fault or a barrier hit: no clean race bonus
 }
 
 export interface IRules {
-  readonly sparkCaught: Uint8Array; // per spark this lap, for the view
-  readonly toolCaught: Uint8Array;
-  /** Pickups exist once the layout job ran. */
-  attach(pickups: IPickups, sparks: number): void;
-  /** gdd 6.4: the pace a Perfect needs, as the mode's Push factor. */
-  setPace(factor: number): void;
-  resetLap(): void;
-  /** After a seek: cursors and corner progress follow the car. */
-  rewind(): void;
-  /** One running step; dt in seconds. True when the car crossed the line and the lap is complete. */
+  readonly log: IRaceLog;
+  readonly sectorStates: TSectorState[]; // 3, 'none' until crossed
+  readonly ahead: Uint8Array; // per rival: the player has passed it and holds the place
+  readonly closest: Float32Array; // per rival: the smallest gap while behind it, m
+  readonly closestS: Float32Array; // per rival: where that was
+  readonly fresh: Uint8Array; // per rival: its chapter is new to this visitor; the game sets it from the save
+  /** A new race from the grid or a seek: everything per race back to the start. */
+  reset(): void;
+  /** One running step after the field moved and the clock advanced; true once the player's car finished. */
   step(dt: number): boolean;
-  /** Pending points into the score: at each sector line and at the finish. */
+  /** Finish points and the clean race bonus, once the line is crossed. */
   bank(): void;
-  /** Lap time at the moment the car crossed the line in the last step. */
-  readonly lineMs: { value: number };
 }
 
-export const createRules = (deps: IRulesDeps): IRules => {
-  const { track, line, chips, trails, state, session, events, car, prev, carEvents, reference, vRef } = deps;
-  const corners = track.corners;
-  const graded = Int8Array.from(corners.flatMap((corner, c) => (corner.graded && corner.apexS !== null ? [c] : [])));
-  const sectorLines = [track.sectors[1].from, track.sectors[2].from];
-  const sectorTotals = [0, 0, 0];
-  chips.forEach((chip) => sectorTotals[chip.sector]++);
-  const forkPartner = Int16Array.from(chips, (chip, i) => (chip.fork === null ? -1 : chips.findIndex((other, j) => j !== i && other.fork === chip.fork)));
-  const sparkCaught = new Uint8Array(512);
-  const toolCaught = new Uint8Array(trails.length * TOOLS_PER_TRAIL);
-  const of = events.of;
-  const point: ILinePoint = { s: 0, d: 0, slope: 0, bend: 0 };
-  // per step numbers live on one object: see ghost.ts
+export interface IRulesDeps {
+  readonly field: IField;
+  readonly state: TGameStateWritable;
+  readonly events: IEvents;
+  readonly notes: INotes;
+  readonly reference: Readonly<IReferenceRace>;
+  readonly sectorMarks: readonly [number, number, number]; // race distance at the end of each sector
+  readonly sessionBest: Float64Array; // best split per sector this visit, NaN for none
+}
+
+export const createRules = ({ field, state, events, notes, reference, sectorMarks, sessionBest }: IRulesDeps): IRules => {
+  const { of } = events;
+  const rivals = field.cars.length - 1;
+  const car = field.cars[PLAYER];
+  const vehicle = field.vehicles[PLAYER];
+  const { zone } = field.tables;
+  const cells = zone.length;
+  const log: IRaceLog = {
+    passes: 0,
+    passRival: new Int8Array(LOG_MAX),
+    passMs: new Float64Array(LOG_MAX),
+    passS: new Float32Array(LOG_MAX),
+    passClean: new Uint8Array(LOG_MAX),
+    passLate: new Uint8Array(LOG_MAX),
+    passTow: new Uint8Array(LOG_MAX),
+    passPoints: new Int16Array(LOG_MAX),
+    marks: 0,
+    markKind: new Uint8Array(MARK_MAX),
+    markS: new Float32Array(MARK_MAX),
+    markD: new Float32Array(MARK_MAX),
+    positions: 0,
+    position: new Uint8Array(Math.ceil(sectorMarks[2] / POSITION_EVERY_M) + 2),
+    traces: 0,
+    trace: new Uint16Array(TRACE_MAX),
+    lines: new Int32Array(LINES),
+    counts: new Int32Array(LINES),
+    topSpeed: 0,
+    towS: 0,
+    boostS: 0,
+    lead: false,
+    dirty: false,
+  };
+  const sectorStates: TSectorState[] = ['none', 'none', 'none'];
+  const ahead = new Uint8Array(rivals);
+  const scored = new Uint8Array(rivals);
+  const hold = new Float64Array(rivals); // seconds the 6 m lead, or deficit once passed, has held
+  const engagedS = new Float64Array(rivals); // the last time the rival was clearly ahead
+  const lastContactS = new Float64Array(rivals);
+  const closest = new Float32Array(rivals);
+  const closestS = new Float32Array(rivals);
+  const fresh = new Uint8Array(rivals);
+  // the move that started a pass: where, when, late in a braking zone, out of the tow
+  const moveMs = new Float64Array(rivals);
+  const moveS = new Float32Array(rivals);
+  const moveD = new Float32Array(rivals);
+  const moveLate = new Uint8Array(rivals);
+  const moveTow = new Uint8Array(rivals);
   const t = {
-    from: 0, // s at the start of the step
-    to: 0,
-    wrapped: false,
-    stepMs: 0,
-    crossMs: 0, // whole ms at the next sector line or the finish, had the car passed it this step
-    pace: 1, // mode factor for corner grades
-    sinceContact: EPISODE_GAP_S,
-    recoverLeft: 0,
-    recoverSparks: 0,
-    recoverChain: 0,
-    sector: 0 as TSectorIndex,
+    towAt: -Infinity, // race time the tow last read above 0.3
+    towNoteAt: -Infinity,
+    sector: 0,
     sectorFromMs: 0,
-    setCount: 0,
-  };
-  const lineMs = { value: 0 };
-  const zone = new Int8Array(corners.length); // 1 while inside a graded zone
-  const apexGrade = new Int8Array(corners.length); // 2 within 0.5 m of the line at the apex, 1 within 1 m
-  const zoneWall = new Uint8Array(corners.length);
-  const kissHeld = new Float64Array(corners.length);
-  const kissed = new Uint8Array(corners.length);
-  let pickups: IPickups | null = null;
-
-  /** Did this step carry the car past x? Tiny, so it inlines wherever it is called. */
-  const passed = (x: number) => (t.wrapped ? x > t.from || x <= t.to : x > t.from && x <= t.to);
-  /** Lap time, whole ms, when the car passed x inside this step. Called every step, so it runs optimised: a crossing
-   * is rare, and a double computed in cold code is boxed on the heap. */
-  const timeAt = (x: number) => {
-    const covered = t.wrapped ? track.length - t.from + t.to : t.to - t.from;
-    const part = t.wrapped && x <= t.to ? track.length - t.from + x : x - t.from;
-    return Math.round(state.lapMs - t.stepMs + (covered > 0 ? (t.stepMs * part) / covered : t.stepMs));
+    lastProgress: 0,
+    nextPositionM: 0,
+    nextTraceS: 0,
+    boosting: false,
+    towing: false,
+    armed: false,
   };
 
-  const setMultiplier = () => {
-    const next = Math.min(MULTIPLIER_MAX, 1 + whole(state.chain, CHAIN_STEP));
-    if (next > state.multiplier) {
-      state.multiplier = next;
-      of.chain.multiplier = next;
-      events.emit('chain');
-      note(session, NOTE.chain, next, 0);
-    } else state.multiplier = next;
+  /** Points on a line of the debrief; never below 0 in all. */
+  const award = (line: number, points: number) => {
+    const before = state.points;
+    state.points = Math.max(0, before + points);
+    log.lines[line] += state.points - before;
+    log.counts[line]++;
   };
 
-  const addChain = (links: number) => {
-    state.chain += links;
-    setMultiplier();
+  const mark = (kind: number, rival: number) => {
+    if (log.marks >= MARK_MAX) return;
+    const k = log.marks++;
+    log.markKind[k] = kind;
+    log.markS[k] = rival >= 0 ? moveS[rival] : car.s;
+    log.markD[k] = rival >= 0 ? moveD[rival] : car.d;
   };
 
-  const contact = () => {
-    if (state.chain > 0) {
-      t.recoverChain = Math.floor(state.chain / 2);
-      t.recoverLeft = RECOVER_S;
-      t.recoverSparks = 0;
+  const startMove = (r: number) => {
+    moveMs[r] = state.raceMs;
+    moveS[r] = car.s;
+    moveD[r] = car.d;
+    moveLate[r] = zone[Math.min(cells - 1, Math.floor(car.s))];
+    moveTow[r] = field.clock.raceS - t.towAt <= TOW_BEFORE_S ? 1 : 0;
+  };
+
+  const complete = (r: number) => {
+    ahead[r] = 1;
+    hold[r] = 0;
+    field.cars[r + 1].passed = true;
+    const position = state.position;
+    of.overtake.rival = r;
+    of.overtake.position = position;
+    if (scored[r] === 1) {
+      // a place retaken: the message, no points
+      of.overtake.clean = false;
+      of.overtake.late = false;
+      of.overtake.tow = false;
+      of.overtake.points = 0;
+      of.overtake.fresh = false;
+      events.emit('overtake');
+      note(notes, NOTE.retake, r, position);
+      return;
     }
-    state.chain = 0;
-    state.multiplier = 1;
-    state.pending = 0;
-    note(session, NOTE.contact, 0, 0);
-    for (let c = 0; c < corners.length; c++) if (zone[c] === 1) zoneWall[c] = 1;
+    scored[r] = 1;
+    const clean = lastContactS[r] < engagedS[r] ? 1 : 0;
+    let points = POINTS.overtake;
+    award(LINE.overtakes, POINTS.overtake);
+    if (clean === 1) award(LINE.clean, POINTS.clean);
+    if (moveLate[r] === 1) award(LINE.late, POINTS.late);
+    if (moveTow[r] === 1) award(LINE.tow, POINTS.tow);
+    points += clean * POINTS.clean + moveLate[r] * POINTS.late + moveTow[r] * POINTS.tow;
+    const lead = position === 1 && !log.lead;
+    if (lead) {
+      log.lead = true;
+      award(LINE.lead, POINTS.lead);
+      points += POINTS.lead;
+    }
+    state.overtakes++;
+    state.clean += clean;
+    if (log.passes < LOG_MAX) {
+      const k = log.passes++;
+      log.passRival[k] = r;
+      log.passMs[k] = moveMs[r];
+      log.passS[k] = moveS[r];
+      log.passClean[k] = clean;
+      log.passLate[k] = moveLate[r];
+      log.passTow[k] = moveTow[r];
+      log.passPoints[k] = points;
+    }
+    mark(MARK.overtake, r);
+    of.overtake.clean = clean === 1;
+    of.overtake.late = moveLate[r] === 1;
+    of.overtake.tow = moveTow[r] === 1;
+    of.overtake.points = points;
+    of.overtake.fresh = fresh[r] === 1;
+    events.emit('overtake');
+    note(notes, lead ? NOTE.lead : NOTE.overtake, r, points * 16 + position);
   };
 
-  const walls = (dt: number) => {
-    if (carEvents.impact > 0) {
-      of.contact.impact = carEvents.impact;
+  const lose = (r: number) => {
+    ahead[r] = 0;
+    hold[r] = 0;
+    engagedS[r] = field.clock.raceS;
+    const position = state.position;
+    mark(MARK.lost, -1);
+    of.lost.rival = r;
+    of.lost.position = position;
+    events.emit('lost');
+    note(notes, NOTE.lost, r, position);
+  };
+
+  /** gdd v3 6: a pass is complete 6 m ahead held for 0.75 s; a rival doing the same takes the place back. */
+  const passes = (dt: number) => {
+    const mine = field.progress[PLAYER];
+    for (let r = 0; r < rivals; r++) {
+      const id = r + 1;
+      if (field.traffic.active[id] === 0) continue;
+      const rel = mine - field.progress[id];
+      if (ahead[r] === 0) {
+        if (rel < -ENGAGE_M) engagedS[r] = field.clock.raceS;
+        if (rel < 0 && -rel < closest[r]) {
+          closest[r] = -rel;
+          closestS[r] = car.s;
+        }
+        if (rel >= PASS_M) {
+          if (hold[r] === 0) startMove(r);
+          hold[r] += dt;
+          if (hold[r] >= PASS_HOLD_S) complete(r);
+        } else hold[r] = 0;
+      } else if (rel <= -PASS_M) {
+        hold[r] += dt;
+        if (hold[r] >= PASS_HOLD_S) lose(r);
+      } else hold[r] = 0;
+    }
+  };
+
+  /** Car to car contact with the player: one per rival a second, points only at fault. */
+  const bumps = () => {
+    const { contacts } = field;
+    for (let k = 0; k < contacts.count; k++) {
+      const a = contacts.a[k];
+      const b = contacts.b[k];
+      if (a !== PLAYER && b !== PLAYER) continue;
+      const other = a === PLAYER ? b : a;
+      const r = other - 1;
+      const since = field.clock.raceS - lastContactS[r];
+      lastContactS[r] = field.clock.raceS;
+      if (since < CONTACT_COOLDOWN_S) continue;
+      const fault = contacts.fault[k] === PLAYER;
+      of.bump.rival = r;
+      of.bump.impact = contacts.impact[k];
+      of.bump.fault = fault;
+      events.emit('bump');
+      mark(MARK.bump, -1);
+      if (!fault) continue;
+      state.contacts++;
+      log.dirty = true;
+      const spun = (contacts.spun[k] & (other === a ? 1 : 2)) !== 0;
+      award(spun ? LINE.spins : LINE.contacts, spun ? POINTS.spin : POINTS.contact);
+      note(notes, spun ? NOTE.spin : NOTE.contact, r, spun ? POINTS.spin : POINTS.contact);
+    }
+  };
+
+  const barriers = () => {
+    const ev = vehicle.events;
+    if (ev.impact > 0) {
+      of.contact.impact = ev.impact;
       events.emit('contact');
+      if (ev.impact > WALL_HIT) {
+        award(LINE.walls, POINTS.wall);
+        log.dirty = true;
+        note(notes, NOTE.wall, 0, POINTS.wall);
+      }
     }
-    if (carEvents.scrape) events.emit('scrape');
-    if ((carEvents.impact > 0 || carEvents.scrape) && t.sinceContact >= EPISODE_GAP_S) contact();
-    t.sinceContact = car.wallContact ? 0 : t.sinceContact + dt;
-    if (carEvents.kerb) events.emit('kerb');
-    if (carEvents.shift) {
+    if (ev.scrape) events.emit('scrape');
+    if (ev.kerb) events.emit('kerb');
+    if (ev.shift) {
       of.shift.gear = car.gear;
       events.emit('shift');
     }
   };
 
-  const spark = () => {
-    state.sparks++;
-    state.score += SPARK_POINTS * state.multiplier;
-    addChain(1);
-    of.spark.rung = state.multiplier >= MULTIPLIER_MAX ? CHAIN_STEP - 1 : state.chain % CHAIN_STEP;
-    events.emit('spark');
-    if (t.recoverLeft > 0 && ++t.recoverSparks >= RECOVER_SPARKS) {
-      t.recoverLeft = 0;
-      addChain(t.recoverChain);
-      note(session, NOTE.recovered, 0, 0);
+  const energy = (dt: number) => {
+    if (car.boosting !== t.boosting) {
+      t.boosting = car.boosting;
+      of.boost.on = car.boosting;
+      of.boost.overtake = car.overtakeMode;
+      events.emit('boost');
+    }
+    if (car.boosting) log.boostS += dt;
+    if (car.overtakeMode && !t.armed) note(notes, NOTE.ready, 0, 0);
+    t.armed = car.overtakeMode;
+    const towing = car.tow01 > TOW_ON;
+    if (towing) {
+      t.towAt = field.clock.raceS;
+      log.towS += dt;
+    }
+    if (towing === t.towing) return;
+    t.towing = towing;
+    of.tow.on = towing;
+    events.emit('tow');
+    if (towing && field.clock.raceS - t.towNoteAt > TOW_NOTE_GAP_S) {
+      t.towNoteAt = field.clock.raceS;
+      note(notes, NOTE.tow, 0, 0);
     }
   };
 
-  const catchChip = (i: number) => {
-    const chip = chips[i];
-    if (state.collected[i] === 1 || (forkPartner[i] >= 0 && state.collected[forkPartner[i]] === 1)) return;
-    state.collected[i] = 1;
-    state.chips++;
-    session.lapBySector[chip.sector]++;
-    session.order[session.orderCount++] = i;
-    state.score += CHIP_POINTS;
-    const fresh = state.set[i] === 0;
-    of.chip.index = i;
-    of.chip.gold = chip.gold;
-    of.chip.fresh = fresh;
-    events.emit('chip');
-    note(session, NOTE.chip, i, fresh ? 1 : 0);
-    if (!fresh) return;
-    state.set[i] = 1;
-    session.freshLap[i] = 1;
-    session.newThisLap++;
-    session.dirty = true;
-    t.setCount++;
-    let inSector = 0;
-    for (let j = 0; j < chips.length; j++) if (chips[j].sector === chip.sector) inSector += state.set[j];
-    if (inSector === sectorTotals[chip.sector]) {
-      of.set.scope = chip.sector;
-      events.emit('set');
-      note(session, NOTE.setDone, chip.sector, 0);
-    }
-    if (t.setCount === chips.length) {
-      session.fullSetLap = true;
-      of.set.scope = 3;
-      events.emit('set');
-      note(session, NOTE.fullSet, 0, 0);
-    }
-  };
-
-  const catchTool = (index: number) => {
-    toolCaught[index] = 1;
-    state.tools++;
-    state.score += SPARK_POINTS * state.multiplier;
-    addChain(1);
-    of.tool.index = index;
-    events.emit('tool');
-    const trail = whole(index, TOOLS_PER_TRAIL);
-    if (++session.toolsByTrail[trail] < TOOLS_PER_TRAIL) return;
-    session.trailLap[trail] = 1;
-    if (session.trailsDone[trail] === 0) {
-      session.trailsDone[trail] = 1;
-      session.dirty = true;
-    }
-    state.score += TRAIL_POINTS;
-    of.trail.index = trail;
-    events.emit('trail');
-    note(session, NOTE.trail, trail, 0);
-  };
-
-  const catches = () => {
-    if (!pickups) return;
-    pickups.pass(prev, car);
-    const { scan } = pickups;
-    for (let k = 0; k < scan.chipCount; k++) catchChip(scan.chips[k]);
-    for (let k = 0; k < scan.sparkCount; k++) {
-      sparkCaught[scan.sparks[k]] = 1;
-      spark();
-      if (state.sparks === CENTURY && !session.century) {
-        session.century = true;
-        state.score += CENTURY_POINTS;
-        note(session, NOTE.century, 0, 0);
+  /** Splits at the end of each sector, timed inside the step: purple beats the reference race, green this visit's best. */
+  const sectors = (dt: number) => {
+    const mine = field.progress[PLAYER];
+    while (t.sector < 3 && mine >= sectorMarks[t.sector]) {
+      const i = t.sector;
+      const crossMs = (field.clock.raceS - (dt * (mine - sectorMarks[i])) / Math.max(1e-6, mine - t.lastProgress)) * 1000;
+      const split = crossMs - t.sectorFromMs;
+      t.sectorFromMs = crossMs;
+      state.sectorMs[i] = split;
+      const sectorState: TSectorState = split < reference.sectorsMs[i] ? 'purple' : split < sessionBest[i] || Number.isNaN(sessionBest[i]) ? 'green' : 'yellow';
+      if (!(sessionBest[i] <= split)) sessionBest[i] = split;
+      sectorStates[i] = sectorState;
+      if (sectorState === 'purple') {
+        award(LINE.purple, POINTS.purple);
+        note(notes, NOTE.purple, i, POINTS.purple);
       }
+      of.sector.index = i as TSectorIndex;
+      of.sector.timeMs = split;
+      of.sector.state = sectorState;
+      events.emit('sector');
+      t.sector++;
     }
-    for (let k = 0; k < scan.toolCount; k++) catchTool(scan.tools[k]);
+    t.lastProgress = mine;
   };
 
-  /** gdd 6.3: 0.15 to 0.5 m from the wall at 100 km/h or more for 0.25 s, untouched, once per corner per lap. */
-  const kisses = (dt: number) => {
-    const s = car.s;
-    const fast = car.speed >= KISS_SPEED && !car.wallContact && car.wallGap >= KISS_GAP_MIN && car.wallGap <= KISS_GAP_MAX;
-    for (let c = 0; c < corners.length; c++) {
-      const corner = corners[c];
-      const inside = s >= corner.kissFrom && s <= corner.kissTo;
-      kissHeld[c] = inside && fast ? kissHeld[c] + dt : 0;
-      if (kissHeld[c] < KISS_HOLD_S || kissed[c] === 1) continue;
-      kissed[c] = 1;
-      state.pending += KISS_POINTS * state.multiplier;
-      addChain(KISS_CHAIN);
-      const cell = Math.min(track.tables.count - 1, Math.floor(s));
-      of.kiss.side = track.tables.wallLeft[cell] - car.d < track.tables.wallRight[cell] + car.d ? 1 : -1;
-      events.emit('kiss');
-      note(session, NOTE.kiss, c, 0);
+  const record = () => {
+    if (car.speed > log.topSpeed) log.topSpeed = car.speed;
+    const mine = field.progress[PLAYER];
+    while (t.nextPositionM <= mine && log.positions < log.position.length) {
+      log.position[log.positions++] = state.position;
+      t.nextPositionM += POSITION_EVERY_M;
     }
-  };
-
-  /** gdd 6.4: line position at the apex, speed at the zone end against the reference at the mode's pace. */
-  const grades = () => {
-    for (let g = 0; g < graded.length; g++) {
-      const c = graded[g];
-      const corner = corners[c];
-      if (passed(corner.zoneFrom)) {
-        zone[c] = 1;
-        apexGrade[c] = 0;
-        zoneWall[c] = car.wallContact ? 1 : 0;
-      }
-      if (zone[c] === 0) continue;
-      if (car.wallContact) zoneWall[c] = 1;
-      const apex = corner.apexS ?? 0;
-      if (passed(apex)) {
-        point.s = apex;
-        const off = Math.abs(car.d - line.sample(point).d);
-        apexGrade[c] = off <= PERFECT_LINE_M ? 2 : off <= GOOD_LINE_M ? 1 : 0;
-      }
-      if (!passed(corner.zoneTo)) continue;
-      zone[c] = 0;
-      const ref = vRef[Math.min(vRef.length - 1, Math.floor(corner.zoneTo))] * t.pace;
-      if (zoneWall[c] === 1) of.corner.grade = 'wall';
-      else if (apexGrade[c] === 2 && car.speed >= PERFECT_PACE * ref) of.corner.grade = 'perfect';
-      else if (apexGrade[c] >= 1 && car.speed >= GOOD_PACE * ref) of.corner.grade = 'good';
-      else of.corner.grade = 'wide';
-      const grade = of.corner.grade;
-      if (grade === 'perfect') {
-        session.perfect++;
-        state.pending += PERFECT_POINTS * state.multiplier;
-      } else if (grade === 'good') {
-        session.good++;
-        state.pending += GOOD_POINTS * state.multiplier;
-      }
-      events.emit('corner');
-      if (grade === 'perfect' || grade === 'good') note(session, NOTE.corner, c, grade === 'perfect' ? 1 : 2);
+    while (t.nextTraceS <= field.clock.raceS && log.traces < TRACE_MAX) {
+      log.trace[log.traces++] = Math.min(UINT16_MAX, Math.max(0, Math.round(car.distance)));
+      t.nextTraceS += 1;
     }
-  };
-
-  /** gdd 8.3: splits against Kshitij's sector when his lap exists, else the reference; green for a personal best. */
-  const closeSector = (index: TSectorIndex, atMs: number) => {
-    const split = atMs - t.sectorFromMs;
-    state.sectorMs[index] = split;
-    const target = reference.ownerSectorsMs ? reference.ownerSectorsMs[index] : reference.sectorsMs[index];
-    const best = session.bestSectorsMs[index];
-    const sectorState = split < target ? 'purple' : Number.isNaN(best) || split < best ? 'green' : 'yellow';
-    session.splitStates[index] = sectorState;
-    if (!session.autodriveLap && (Number.isNaN(best) || split < best)) {
-      session.bestSectorsMs[index] = split;
-      session.dirty = true;
-    }
-    t.sectorFromMs = atMs;
-    bank();
-    of.sector.index = index;
-    of.sector.timeMs = split;
-    of.sector.state = sectorState;
-    events.emit('sector');
-    note(session, NOTE.sector, index, 0);
-  };
-
-  const bank = () => {
-    state.score += state.pending;
-    state.pending = 0;
-  };
-
-  const countSet = () => {
-    let n = 0;
-    for (let i = 0; i < chips.length; i++) n += state.set[i];
-    return n;
   };
 
   return {
-    sparkCaught,
-    toolCaught,
-    lineMs,
-    attach(next, sparks) {
-      pickups = next;
-      state.sparksTotal = sparks;
-    },
-    setPace(factor) {
-      t.pace = factor;
-    },
-    resetLap() {
-      state.chain = 0;
-      state.multiplier = 1;
-      state.pending = 0;
-      state.sparks = 0;
-      state.tools = 0;
-      state.chips = 0;
-      state.score = 0;
-      state.collected.fill(0);
-      state.sectorMs.fill(NaN);
-      sparkCaught.fill(0);
-      toolCaught.fill(0);
-      zone.fill(0);
-      zoneWall.fill(0);
-      kissHeld.fill(0);
-      kissed.fill(0);
-      t.sinceContact = EPISODE_GAP_S;
-      t.recoverLeft = 0;
+    log,
+    sectorStates,
+    ahead,
+    closest,
+    closestS,
+    fresh,
+    reset() {
+      log.passes = 0;
+      log.marks = 0;
+      log.positions = 0;
+      log.traces = 0;
+      log.lines.fill(0);
+      log.counts.fill(0);
+      log.topSpeed = 0;
+      log.towS = 0;
+      log.boostS = 0;
+      log.lead = false;
+      log.dirty = false;
+      sectorStates.fill('none');
+      ahead.fill(0);
+      scored.fill(0);
+      hold.fill(0);
+      engagedS.fill(0);
+      lastContactS.fill(-Infinity);
+      closest.fill(Infinity);
+      closestS.fill(0);
+      t.towAt = -Infinity;
+      t.towNoteAt = -Infinity;
       t.sector = 0;
       t.sectorFromMs = 0;
-      t.setCount = countSet();
-      pickups?.rewind(car);
-    },
-    rewind() {
-      pickups?.rewind(car);
-      zone.fill(0);
-      t.sector = car.s >= sectorLines[1] ? 2 : car.s >= sectorLines[0] ? 1 : 0;
-      t.setCount = countSet();
+      t.lastProgress = field.progress[PLAYER];
+      t.nextPositionM = Math.max(0, Math.ceil(field.progress[PLAYER] / POSITION_EVERY_M) * POSITION_EVERY_M);
+      t.nextTraceS = 0;
+      t.boosting = false;
+      t.towing = false;
+      t.armed = false;
+      state.sectorMs.fill(NaN);
+      state.points = 0;
+      state.overtakes = 0;
+      state.clean = 0;
+      state.contacts = 0;
+      state.position = car.place;
     },
     step(dt) {
-      t.from = prev.s;
-      t.to = car.s;
-      t.wrapped = car.s < prev.s;
-      t.stepMs = dt * 1000;
-      if (t.recoverLeft > 0) t.recoverLeft -= dt;
-      walls(dt);
-      catches();
-      kisses(dt);
-      grades();
-      // one step covers under a metre and the lines sit hundreds apart, so at most one line is passed per step
-      const mark = t.sector < 2 ? sectorLines[t.sector] : 0;
-      t.crossMs = timeAt(mark);
-      if (t.sector < 2 && passed(mark)) {
-        const index = t.sector;
-        t.sector = (t.sector + 1) as TSectorIndex;
-        session.splitStates[t.sector] = 'live';
-        closeSector(index, t.crossMs);
-      }
-      if (!t.wrapped || car.distance < track.length - 1) return false;
-      lineMs.value = t.crossMs;
-      closeSector(2, lineMs.value);
-      return true;
+      state.position = car.place;
+      barriers();
+      bumps();
+      passes(dt);
+      energy(dt);
+      sectors(dt);
+      record();
+      return !Number.isNaN(field.finishS[PLAYER]);
     },
-    bank,
+    bank() {
+      award(LINE.finish, FINISH_POINTS[Math.min(FINISH_POINTS.length, state.position) - 1]);
+      if (!log.dirty) award(LINE.cleanRace, POINTS.cleanRace);
+    },
   };
 };

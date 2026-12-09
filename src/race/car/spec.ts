@@ -1,15 +1,15 @@
-// Car frame and numbers from gdd 13 and research/car-realism.md 2 to 4.
+// Car frame and numbers from gdd 13, research/car-realism.md 2 to 4 and the 2026 rules (vegas research car-2026 4.1).
 // Metres; origin on the ground at mid wheelbase; +Y up, forward is -Z, +X is the driver's right.
 
 export const DEG = Math.PI / 180;
 
-export const WHEELBASE = 3.4;
-export const FRONT_TRACK = 1.62;
+export const WHEELBASE = 3.4; // rule C2.3.3 maximum
+export const FRONT_TRACK = 1.559; // the tyres' outer faces at the 1.9 m car width
 export const MAX_ROAD_WHEEL = 22 * DEG;
 export const STEERING_RATIO = 9.5;
 export const MAX_STEERING_WHEEL = Math.PI;
-export const RIM_FLANGE = 0.246;
-export const RIM_BEAD = 0.2286;
+export const RIM_FLANGE = 0.248; // rule C10.7.2: lip diameter 496 mm
+export const RIM_BEAD = 0.2313; // 18 inch rim, 462.5 mm
 export const FLOOR_TOP = 0.047;
 export const FLOOR_UNDERSIDE = 0.035;
 export const PLANK_UNDERSIDE = 0.025; // the 10 mm plank under the floor (car-realism 3)
@@ -23,8 +23,9 @@ export interface IAxle {
   readonly z: number;
 }
 
-export const FRONT_AXLE: IAxle = { radius: 0.3525, width: 0.28, x: 0.81, y: 0.345, z: -1.7 };
-export const REAR_AXLE: IAxle = { radius: 0.355, width: 0.375, x: 0.7625, y: 0.348, z: 1.7 };
+// 705 and 710 mm tyres on rims 334 and 420.3 mm wide overall (rule C10.7.2)
+export const FRONT_AXLE: IAxle = { radius: 0.3525, width: 0.341, x: 0.7795, y: 0.345, z: -1.7 };
+export const REAR_AXLE: IAxle = { radius: 0.355, width: 0.43, x: 0.735, y: 0.348, z: 1.7 };
 
 /** Corner order everywhere: front left, front right, rear left, rear right (ICarPose.wheelSpin). */
 export const CORNERS = [
@@ -47,9 +48,11 @@ export const COLOURS = {
   lamp: 0xff1a1a,
 } as const;
 
+export const CAR_NUMBER = 3; // owner's call (vegas notes, contract changes 18:30): numbers on every car, 3 on this one
+
 export const ANCHOR_TCAM = [0, 1.02, 0.15] as const;
 export const ANCHOR_COCKPIT = [0, 0.75, -0.06] as const;
-export const ANCHOR_EXHAUST = [0, 0.468, 2.34] as const;
+export const ANCHOR_EXHAUST = [0, 0.453, 2.095] as const;
 
 /** Steering wheel hub and tilt of gdd 13.2; the top leans away from the driver. */
 export const STEERING_WHEEL_CENTRE = [0, 0.64, -0.42] as const;

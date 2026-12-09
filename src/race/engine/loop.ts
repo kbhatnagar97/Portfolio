@@ -1,28 +1,16 @@
 import { Vector3, type WebGLRenderer } from 'three';
-import type {
-  IAudio,
-  IAudioFrame,
-  ICameraRig,
-  ICarRigProps,
-  ICarView,
-  IGame,
-  IGhostView,
-  IGovernor,
-  ILightProbe,
-  ITier,
-  IWorld,
-} from '../contracts';
+import type { ICameraRig, ICarRigProps, ICarView, IGame, IGovernor, ILightProbe, IRivalViews, ITier, IWorld } from '../contracts';
+import type { IRaceAudio, ISoundFrame } from '../audio';
 import type { IPost, IPostFrame } from './post';
 
 export interface ILoopParts {
   readonly renderer: WebGLRenderer;
-  readonly root: HTMLElement; // #race: [data-gauges] lives inside it
   readonly game: IGame;
   readonly car: ICarView;
-  readonly ghost: IGhostView;
+  readonly rivals: IRivalViews;
   readonly rig: ICameraRig;
   readonly world: IWorld;
-  readonly audio: IAudio;
+  readonly audio: IRaceAudio;
   readonly post: IPost;
   readonly governor: IGovernor;
   readonly onSteady: () => void; // once, after 10 s of drawn frames
@@ -43,8 +31,8 @@ export interface IFrameStats {
 export interface ILoop {
   tier: ITier;
   calm: boolean;
-  timeScale: number; // 1, or 0.35 in the slow motion of a full finish celebration (gdd 8.4)
   hold(reason: THold, on: boolean): void;
+  intro(t01: number, snap: boolean): void; // the dive's target; the drawn camera eases toward it unless snapped or calm
   renderOnce(): void; // a still frame after a resize, a seek or a restore; skipped while loading or lost
   warm(): void; // a frame under the cover that also runs the passes the tier skips, so they compile now
   frameStats(out: IFrameStats): IFrameStats;
@@ -52,12 +40,11 @@ export interface ILoop {
 
 const STEP = 1 / 120;
 const MAX_STEPS = 8; // the 15 fps floor: below it the game slows down instead of spiralling
-const MAX_FRAME = 0.1; // a longer jump at 80 m/s would move the car 8 m in one frame
+const MAX_FRAME = 0.1; // a longer jump at 90 m/s would move the car 9 m in one frame
 const TELEPORT_SQ = 100; // more than 10 m in one frame is a seek or a restart, never driving
 const STEADY_S = 10;
-const RPM_MAX = 12000; // gdd 5.8: rpm = max(4000, 12000 × v / top(gear))
-const RPM_DIVISIONS = 200;
-const RPM_STEPS = Array.from({ length: RPM_DIVISIONS + 1 }, (_, i) => String(i / RPM_DIVISIONS));
+// a wheel notch jumps the scroll 100 px: the camera glides after it instead of stepping
+const INTRO_EASE_S = 0.12;
 const RING = 240;
 
 const quantile = (values: Float32Array, count: number, q: number) => {
@@ -65,14 +52,14 @@ const quantile = (values: Float32Array, count: number, q: number) => {
   return count ? sorted[Math.min(count - 1, Math.floor(q * count))] : 0;
 };
 
-/** The only owner of requestAnimationFrame (renderer.setAnimationLoop), in the frame order of gdd 20.2. */
+/** The only owner of requestAnimationFrame (renderer.setAnimationLoop): fixed steps, then the views, the camera, the world, sound and the post pipeline. */
 export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
-  const { renderer, root, game, car: view, ghost, rig, world, audio, post, governor } = parts;
+  const { renderer, game, car: view, rivals, rig, world, audio, post, governor } = parts;
   const holds = new Set<THold>(['loading']);
   const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
   const props: ICarRigProps = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: rig.mode, calm: false, effects: true };
-  const sound: IAudioFrame = { rpm01: 0, throttle: 0, speed01: 0, slip01: 0, kerb: false, enclosed: false };
-  const frame: IPostFrame = { speedKmh: 0, tunnel: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
+  const sound: ISoundFrame = { rpm01: 0, throttle: 0, speed01: 0, slip01: 0, kerb: false, enclosed: false, boost01: 0, near01: 0, tow01: 0 };
+  const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
   const lastPosition = new Vector3();
   const frameMs = new Float32Array(RING);
   const cpuMs = new Float32Array(RING);
@@ -84,15 +71,12 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
   let nextHud = 0;
   let nextAudio = 0;
   let drawnS = 0;
-  let gauges: HTMLElement | null = null;
-  let nextGaugeQuery = 0;
-  let rpmStep = -1;
-  let blink = -1;
+  let introTarget = 0;
+  let introShown = 0;
 
   const loop: ILoop = {
     tier,
     calm: false,
-    timeScale: 1,
     hold(reason, on) {
       if (on) holds.add(reason);
       else holds.delete(reason);
@@ -103,6 +87,10 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
       last = -1;
       acc = 0;
       renderer.setAnimationLoop(running ? tick : null);
+    },
+    intro(t01, snap) {
+      introTarget = t01;
+      if (snap) introShown = t01;
     },
     renderOnce() {
       if (!holds.has('loading') && !holds.has('lost')) present(performance.now(), 0, false);
@@ -123,37 +111,13 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     },
   };
 
-  /** gdd 11.3: --rpm in steps of 1/200 and --blink on the HUD's rev strip, written only when they change. */
-  const writeGauges = (now: number) => {
-    if (!gauges?.isConnected) {
-      if (now < nextGaugeQuery) return;
-      nextGaugeQuery = now + 500;
-      gauges = root.querySelector<HTMLElement>('[data-gauges]');
-      rpmStep = -1;
-      blink = -1;
-      if (!gauges) return;
-    }
-    const { phase } = game.state;
-    // on the grid and in the lights the strip shows the rev charge, so the Perfect launch band is LEDs 10 to 13
-    const level = phase === 'grid' || phase === 'lights' ? 0.82 + 0.16 * game.car.charge : game.car.rpm / RPM_MAX;
-    const nextStep = Math.round(Math.min(1, Math.max(0, level)) * RPM_DIVISIONS);
-    if (nextStep !== rpmStep) {
-      rpmStep = nextStep;
-      gauges.style.setProperty('--rpm', RPM_STEPS[nextStep]);
-    }
-    // 2.5 Hz stays under three flashes a second; Calm keeps the strip steady
-    const on = level >= 0.98 && !loop.calm && Math.floor(now / 200) % 2 === 0 ? 1 : 0;
-    if (on !== blink) {
-      blink = on;
-      gauges.style.setProperty('--blink', on ? '1' : '0');
-    }
-  };
-
   const present = (now: number, dt: number, warm: boolean) => {
     const car = game.car;
     if (car.position.distanceToSquared(lastPosition) > TELEPORT_SQ) rig.snap();
     lastPosition.copy(car.position);
-    view.sync(game.prev, car, acc / STEP);
+    const alpha = acc / STEP;
+    view.sync(game.prev, car, alpha);
+    rivals.sync(game.field, alpha);
     // the drawn pose, not the latest step: lighting and culling match what is on screen
     const { pose } = view;
     world.lightAt(pose.s, pose.d, probe);
@@ -164,19 +128,20 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     props.calm = loop.calm;
     props.effects = loop.tier.name !== 'low';
     view.update(car, props, dt);
+    introShown = loop.calm || dt === 0 ? introTarget : introShown + (introTarget - introShown) * (1 - Math.exp(-dt / INTRO_EASE_S));
+    rig.setIntro(introShown);
     rig.update(view, car, dt);
+    rivals.update(game.field, props, rig.camera, dt);
     game.frame(rig.camera, dt);
-    ghost.update(game.ghost, rig.camera);
     world.update(rig.camera, pose, now / 1000);
     if (now >= nextAudio) {
       nextAudio = now + 33;
       game.audioFrame(sound);
       sound.enclosed = probe.tunnel > 0.5;
+      sound.tow01 = car.tow01;
       audio.update(sound);
     }
-    writeGauges(now);
     frame.speedKmh = car.speed * 3.6;
-    frame.tunnel = probe.tunnel;
     view.anchors.exhaust.getWorldPosition(frame.exhaust);
     frame.dt = dt;
     frame.timeS = now / 1000;
@@ -188,7 +153,7 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     const start = performance.now();
     const dt = last < 0 ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
-    acc += dt * loop.timeScale;
+    acc += dt;
     let steps = 0;
     while (acc >= STEP && steps < MAX_STEPS) {
       game.step(STEP);

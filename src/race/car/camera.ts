@@ -1,48 +1,47 @@
-// The camera rig (gdd 12): chase, roof and cockpit cameras, the calm camera that replaces the chase, and the intro,
-// finish and finale shots. Positions come only from the view's interpolated pose and anchors, so the camera never
-// jitters against the car. Springs and lags run on frame time; a cut (a new mode or shot, a seek, a portrait flip)
-// snaps them. update never allocates.
+// The camera rig: chase, roof and cockpit cameras, the calm camera that replaces the chase, the hero dive of the intro
+// and the slow orbit after the finish. Positions come only from the view's interpolated pose and anchors and from the
+// track, so the camera never jitters against the car. Springs and lags run on frame time; a cut (a new mode or shot, a
+// seek, a portrait flip) snaps them. update never allocates.
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import type { ICameraRig, ICarView, ITrackCoord, TCameraMode, TCameraShot, TCreateCameraRig } from '../contracts';
-import { ROCK, ROCK_TOP, WATER_Y } from '../world/site';
-import { clamp, lerp, smoothstep } from './geometry';
+import type { ICameraRig, ICarSnapshot, ICarView, ITrackCoord, TCameraMode, TCameraShot, TCreateCameraRig } from '../contracts';
+import { clamp, lerp } from './geometry';
 import { DEG, MAX_ROAD_WHEEL } from './spec';
 
+const TAU = Math.PI * 2;
 const TOP_SPEED = 85; // m/s: fields of view widen by (v / 85)^1.5 toward their top speed value
 const FOV_RATE = 3; // per second
 const NEAR = 0.25;
 const ONBOARD_NEAR = 0.08; // the roof camera sits about 0.25 m from the helmet crown
-// gdd 12.1 gives portrait values for the chase only; no other camera is allowed narrower than it, or a phone held
-// upright would crop the car in the shots and the steering wheel onboard
+// no camera is narrower than the portrait chase, or a phone held upright would crop the car and the steering wheel
 const PORTRAIT_FOV = 70;
 
+// higher than a lone car needs, so the car ahead stands clear above the airbox and the rear wing in traffic
 const CHASE = {
-  landscape: { back: 6, up: 1.6, fov: 44, widen: 8 },
-  portrait: { back: 7.5, up: 2.4, fov: PORTRAIT_FOV, widen: 6 },
+  landscape: { back: 6.4, up: 2.05, fov: 46, widen: 8 },
+  portrait: { back: 8, up: 2.8, fov: PORTRAIT_FOV, widen: 6 },
 } as const;
-const AHEAD = 10;
-const AIM_UP = 0.8;
+const AHEAD = 14;
+const AIM_UP = 0.7;
 const D_LAG_S = 0.3;
 const SURGE = { omega: 6, damping: 0.8, perAccel: 0.04, min: -1.2, max: 0.5 }; // metres per m/s² of accelLong
 const SHAKE = { yaw: 1 * DEG, pitch: 1 * DEG, roll: 1.8 * DEG, hz: 16, onboard: 0.6 };
 const CALM = { back: 9, up: 3.4, ahead: 24, follow: 0.3, fov: 44 }; // follow: share of the gap closed per 60 Hz frame
 const ROOF = { fov: 58, widen: 6, pitch: -2 * DEG, body: 0.5 };
 const COCKPIT = { fov: 66, widen: 6, pitch: -4 * DEG, look: 6 * DEG };
-const INTRO = { distance: 7, height: 1.2, from: 45 * DEG, orbit: 2 * DEG, seconds: 5, aim: 0.45, fov: 35 };
-const FINISH = { s: 15, height: 0.5, inside: 0.5, aim: 0.5, fov: 30 };
-const FINALE = { seconds: 2, fov: 44 };
-// the intro orbit swings 7 m out from the car, past the hairpin's barriers into the street walls; this far inside the
-// barrier faces the rails and fence posts beside the lens stay out of the frame too
-const CORRIDOR_MARGIN = 1.6;
 
-// Port Hercule's basin between the north quay pontoons and the dike (world/harbour.ts), 60 m above the water
-const HARBOUR_HIGH = new Vector3(330, WATER_Y + 60, 60);
-// the Rock's cliff face half way up, so the harbour fills the lower part of the frame
-const ROCK_AIM = new Vector3(
-  ROCK.reduce((sum, [x]) => sum + x, 0) / ROCK.length,
-  ROCK_TOP / 2,
-  ROCK.reduce((sum, [, z]) => sum + z, 0) / ROCK.length,
-);
+// The hero: high over the back of the grid, looking down the straight past pole with all twelve cars below.
+// behind: metres behind the last slot; side: the eye's d; past: metres beyond pole for the aim
+const HERO = {
+  landscape: { behind: 22, up: 17, side: 3.5, past: 46, aimUp: -6, aimSide: -1.5, fov: 52 },
+  portrait: { behind: 26, up: 24, side: 0, past: 30, aimUp: -10, aimSide: 0, fov: 74 },
+  driftM: 1.2, // a slow sideways breath while the page rests at the top
+  driftS: 16,
+} as const;
+const DIVE_S = 0.15; // the dive follows the scroll with this lag, so wheel steps glide instead of jumping
+// The finish: the camera leaves the chase without a cut and settles into a slow orbit of the parked car.
+const FINISH = { radius: 7.5, height: 1.45, aimUp: 0.45, turn: 5 * DEG, settleS: 2.5, fov: 38, cutAngle: 150 * DEG };
+// keeps the eye this far inside the barrier faces, so no fence post or wall stands between the lens and the car
+const CORRIDOR_MARGIN = 1.6;
 
 const hash = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -54,81 +53,138 @@ const noise = (t: number) => {
   const f = t - i;
   return lerp(hash(i), hash(i + 1), f * f * (3 - 2 * f));
 };
+/** Zero slope and zero curvature at both ends, so the dive starts and lands without a jolt. */
+const smoother = (t: number) => {
+  const x = clamp(t, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+};
 
 export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
   const camera = new PerspectiveCamera(CHASE.landscape.fov, 1, NEAR, 1500);
   const aim = new Vector3();
-  const calmEye = new Vector3();
-  const calmAim = new Vector3();
-  const riseFrom = new Vector3();
-  const riseAim = new Vector3();
+  const look = new Vector3(); // the calm camera's smoothed aim, and the finish orbit's aim
+  const goal = new Vector3();
+  const heroEye = new Vector3();
+  const heroAim = new Vector3();
   const turn = new Quaternion();
   const coord: ITrackCoord = { s: 0, d: 0, height: 0 };
-  const finishEye = track.toWorld(FINISH.s, FINISH.inside - track.tables.wallRight[FINISH.s], new Vector3());
-  finishEye.y += FINISH.height;
 
   let mode: TCameraMode = 'chase';
   let shot: TCameraShot = 'intro';
   let calm = reducedMotion;
   let portrait = false;
   let cut = true;
-  let rising = false;
   let fov: number = CHASE.landscape.fov;
   let dCam = 0;
   let surge = 0;
   let surgeRate = 0;
   let shotS = 0;
   let clock = 0;
+  let diveGoal = 0;
+  let dive = 0;
+  // the finish orbit in track terms around the car: angle 0 straight behind, growing toward the driver's left
+  const orbit = { angle: 0, radius: 0, height: 0, aimAhead: 0, aimSide: 0, aimUp: 0 };
 
   const wide = (fovDeg: number) => (portrait ? Math.max(fovDeg, PORTRAIT_FOV) : fovDeg);
 
   /** The chase camera's fore and aft give: a spring toward a lag proportional to longitudinal acceleration. */
   const stepSurge = (accelLong: number, dt: number, snap: boolean) => {
-    const goal = clamp(SURGE.perAccel * accelLong, SURGE.min, SURGE.max);
+    const target = clamp(SURGE.perAccel * accelLong, SURGE.min, SURGE.max);
     if (snap) {
-      surge = goal;
+      surge = target;
       surgeRate = 0;
       return;
     }
     const steps = Math.ceil(dt * 240);
     const h = dt / steps;
     for (let i = 0; i < steps; i++) {
-      surgeRate += (SURGE.omega * SURGE.omega * (goal - surge) - 2 * SURGE.damping * SURGE.omega * surgeRate) * h;
+      surgeRate += (SURGE.omega * SURGE.omega * (target - surge) - 2 * SURGE.damping * SURGE.omega * surgeRate) * h;
       surge += surgeRate * h;
     }
     surge = clamp(surge, SURGE.min, SURGE.max);
   };
 
-  /** Pulls the eye back between the barriers, so no building stands between the lens and the car in a narrow street. */
-  const keepInCorridor = (hintS: number) => {
-    track.project(camera.position, hintS, coord);
+  /** Pulls a point back between the barriers, keeping its height above the road. */
+  const keepInCorridor = (point: Vector3, hintS: number) => {
+    track.project(point, hintS, coord);
     const i = Math.floor(track.wrap(coord.s));
     const d = clamp(coord.d, CORRIDOR_MARGIN - track.tables.wallRight[i], track.tables.wallLeft[i] - CORRIDOR_MARGIN);
-    if (d !== coord.d) track.toWorld(coord.s, d, camera.position).y += coord.height;
+    if (d !== coord.d) track.toWorld(coord.s, d, point).y += coord.height;
+  };
+
+  /** The chase framing behind a pose with the camera's own d and surge: the eye into `eye`, the aim into `at`. */
+  const chaseAt = (pose: Readonly<ICarSnapshot>, d: number, back: number, eye: Vector3, at: Vector3) => {
+    const framing = portrait ? CHASE.portrait : CHASE.landscape;
+    track.toWorld(track.wrap(pose.s - framing.back - back), 0.6 * d, eye).y += framing.up;
+    track.toWorld(track.wrap(pose.s + AHEAD), 0.8 * d, at).y += AIM_UP;
+    return framing;
+  };
+
+  /** The hero dive: from high over the back of the grid down to the chase camera at rest behind the player's car. */
+  const placeIntro = (pose: Readonly<ICarSnapshot>, dt: number, snap: boolean) => {
+    dive = snap || calm ? diveGoal : diveGoal + (dive - diveGoal) * Math.exp(-dt / DIVE_S);
+    const k = smoother(dive);
+    const hero = portrait ? HERO.portrait : HERO.landscape;
+    const slots = track.grid.length;
+    const last = slots > 0 ? track.grid[slots - 1] : pose.s;
+    const pole = slots > 0 ? track.grid[0] : pose.s;
+    const drift = calm ? 0 : Math.sin((TAU * clock) / HERO.driftS) * HERO.driftM * (1 - k);
+    track.toWorld(track.wrap(last - hero.behind), hero.side + drift, heroEye).y += hero.up;
+    track.toWorld(track.wrap(pole + hero.past), hero.aimSide, heroAim).y += hero.aimUp;
+    const framing = chaseAt(pose, pose.d, 0, goal, aim);
+    camera.position.lerpVectors(heroEye, goal, k);
+    // the aim lands a little before the eye, so the view tips down onto the car before the eye settles behind it
+    aim.lerpVectors(heroAim, aim, smoother(dive * 1.15));
+    camera.lookAt(aim);
+    return lerp(wide(hero.fov), framing.fov, k);
+  };
+
+  /** Starts the finish orbit from wherever the chase camera is, so leaving it is a glide rather than a cut. */
+  const startOrbit = (pose: Readonly<ICarSnapshot>) => {
+    track.project(camera.position, pose.s, coord);
+    const along = track.delta(pose.s, coord.s);
+    const side = coord.d - pose.d;
+    orbit.angle = Math.atan2(side, -along);
+    orbit.radius = Math.max(2, Math.hypot(along, side));
+    orbit.height = coord.height;
+    camera.getWorldDirection(look).multiplyScalar(AHEAD).add(camera.position);
+    track.project(look, pose.s, coord);
+    orbit.aimAhead = track.delta(pose.s, coord.s);
+    orbit.aimSide = coord.d - pose.d;
+    orbit.aimUp = coord.height;
+  };
+
+  const placeFinish = (pose: Readonly<ICarSnapshot>, dt: number, snap: boolean) => {
+    if (snap) {
+      orbit.angle = FINISH.cutAngle;
+      orbit.radius = FINISH.radius;
+      orbit.height = FINISH.height;
+      orbit.aimAhead = 0;
+      orbit.aimSide = 0;
+      orbit.aimUp = FINISH.aimUp;
+      shotS = FINISH.settleS;
+    }
+    const k = smoother(shotS / FINISH.settleS);
+    // calm keeps the angle the chase left it at; otherwise the orbit gathers pace as the glide settles
+    if (!calm) orbit.angle += FINISH.turn * dt * k;
+    const radius = lerp(orbit.radius, FINISH.radius, k);
+    const eyeS = track.wrap(pose.s - radius * Math.cos(orbit.angle));
+    track.toWorld(eyeS, pose.d + radius * Math.sin(orbit.angle), camera.position).y += lerp(orbit.height, FINISH.height, k);
+    keepInCorridor(camera.position, eyeS);
+    track.toWorld(track.wrap(pose.s + orbit.aimAhead * (1 - k)), pose.d + orbit.aimSide * (1 - k), look).y += lerp(
+      orbit.aimUp,
+      FINISH.aimUp,
+      k,
+    );
+    camera.lookAt(look);
+    return wide(FINISH.fov);
   };
 
   /** Places the camera for this frame and returns its target field of view. */
   const place = (view: ICarView, speedShare: number, dt: number, snap: boolean) => {
     const { pose, anchors } = view;
-    if (shot === 'intro') {
-      const angle = INTRO.from + (calm ? 0 : Math.min(shotS, INTRO.seconds) * INTRO.orbit);
-      const { distance } = INTRO;
-      camera.position.set(-Math.sin(angle) * distance, INTRO.height, -Math.cos(angle) * distance).applyQuaternion(pose.quaternion).add(pose.position);
-      keepInCorridor(pose.s);
-      camera.lookAt(aim.set(0, INTRO.aim, 0).applyQuaternion(pose.quaternion).add(pose.position));
-      return wide(INTRO.fov);
-    }
-    if (shot === 'finish') {
-      camera.position.copy(finishEye);
-      camera.lookAt(aim.copy(pose.position).setY(pose.position.y + FINISH.aim));
-      return wide(FINISH.fov);
-    }
-    if (shot === 'finale') {
-      const t = rising ? smoothstep(0, FINALE.seconds, shotS) : 1;
-      camera.position.lerpVectors(riseFrom, HARBOUR_HIGH, t);
-      camera.lookAt(aim.lerpVectors(riseAim, ROCK_AIM, t));
-      return wide(FINALE.fov);
-    }
+    if (shot === 'intro') return placeIntro(pose, dt, snap);
+    if (shot === 'finish') return placeFinish(pose, dt, snap);
     if (mode === 'tcam') {
       // mounted on the airbox: it rides the body's heave but takes only half its roll and pitch
       anchors.tcam.getWorldPosition(camera.position);
@@ -145,16 +201,14 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
       return wide(COCKPIT.fov) + COCKPIT.widen * speedShare;
     }
     if (calm) {
-      track.toWorld(track.wrap(pose.s - CALM.back), 0.6 * dCam, calmEye).y += CALM.up;
+      track.toWorld(track.wrap(pose.s - CALM.back), 0.6 * dCam, goal).y += CALM.up;
       track.toWorld(track.wrap(pose.s + CALM.ahead), 0.8 * dCam, aim).y += AIM_UP;
       const follow = snap ? 1 : 1 - Math.pow(1 - CALM.follow, 60 * dt);
-      camera.position.lerp(calmEye, follow);
-      camera.lookAt(calmAim.lerp(aim, follow));
+      camera.position.lerp(goal, follow);
+      camera.lookAt(look.lerp(aim, follow));
       return portrait ? PORTRAIT_FOV : CALM.fov;
     }
-    const framing = portrait ? CHASE.portrait : CHASE.landscape;
-    track.toWorld(track.wrap(pose.s - framing.back - surge), 0.6 * dCam, camera.position).y += framing.up;
-    track.toWorld(track.wrap(pose.s + AHEAD), 0.8 * dCam, aim).y += AIM_UP;
+    const framing = chaseAt(pose, dCam, surge, camera.position, aim);
     camera.lookAt(aim);
     return framing.fov + framing.widen * speedShare;
   };
@@ -167,14 +221,12 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
       return fov;
     },
     update(view, car, frameDt) {
+      const { pose } = view;
       if (rig.mode !== mode || rig.shot !== shot) {
         if (rig.shot !== shot) shotS = 0;
-        // the finale rises from wherever the camera is; every other change is a cut
-        rising = rig.shot === 'finale' && shot !== 'finale' && !calm;
-        if (rising) {
-          riseFrom.copy(camera.position);
-          camera.getWorldDirection(riseAim).multiplyScalar(40).add(camera.position);
-        } else cut = true;
+        // the finish glides out of the chase camera; every other change is a cut
+        if (rig.shot === 'finish' && shot === 'race' && mode === 'chase' && !cut) startOrbit(pose);
+        else cut = true;
         mode = rig.mode;
         shot = rig.shot;
       }
@@ -183,7 +235,6 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
       cut = false;
       shotS += frameDt;
       clock += frameDt;
-      const { pose } = view;
       dCam = snap ? pose.d : dCam + (pose.d - dCam) * (1 - Math.exp(-frameDt / D_LAG_S));
       stepSurge(car.accelLong, frameDt, snap);
 
@@ -204,6 +255,9 @@ export const createCameraRig: TCreateCameraRig = ({ track, reducedMotion }) => {
         camera.rotateZ(noise(t + 71.7) * SHAKE.roll * shake);
       }
       camera.updateMatrixWorld();
+    },
+    setIntro(t01) {
+      diveGoal = clamp(t01, 0, 1);
     },
     snap() {
       cut = true;

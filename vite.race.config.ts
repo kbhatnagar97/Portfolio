@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react'
 import blocklist from './scripts/seo/race-blocklist.json'
 import { abs, analyticsHead, esc, HOME, ld, PERSON_ID, personRef, SITE, WEBSITE_ID } from './src/html/core'
 import { checkContent } from './src/race/content/check'
-import { renderDossier, renderFooter, renderIntro, renderTemplates } from './src/race/content/render'
-import { RACE_DESCRIPTION, RACE_IMAGE, RACE_IMAGE_ALT, RACE_PATH, RACE_TITLE } from './src/race/meta'
+import { renderDebrief, renderDossier, renderFooter, renderIntro, renderTemplates } from './src/race/content/render'
+import { RACE_DESCRIPTION, RACE_IMAGE, RACE_IMAGE_ALT, RACE_NAME, RACE_PATH, RACE_TITLE } from './src/race/meta'
 
 // The race page is its own build, run after the site build into the same dist: sharing React or three.js with the
 // home would split them into chunks the home then loads up front, which its lean home guard rightly refuses.
@@ -34,7 +34,7 @@ const raceJsonLd = () =>
         '@id': BREADCRUMB_ID,
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Kshitij Bhatnagar', item: HOME },
-          { '@type': 'ListItem', position: 2, name: 'One lap of Monaco', item: SITE + RACE_PATH },
+          { '@type': 'ListItem', position: 2, name: RACE_NAME, item: SITE + RACE_PATH },
         ],
       },
     ],
@@ -55,8 +55,8 @@ const raceHead = (): Plugin => ({
   },
 })
 
-// gdd 9 and 10.1: the first screen, the dossier, the footer and the Start slot templates are prerendered from content;
-// checkContent enforces the chip rules of 9.2 before anything is built
+// the hero, the debrief shell, the dossier, the footer and the Start slot templates are prerendered from content, which
+// checkContent holds to the content rules before anything is built
 const raceContent = (): Plugin => ({
   name: 'race-content',
   buildStart() {
@@ -68,6 +68,7 @@ const raceContent = (): Plugin => ({
     handler: (html) =>
       html
         .replace('<!--race-intro-->', renderIntro())
+        .replace('<!--race-debrief-->', renderDebrief())
         .replace('<!--race-dossier-->', renderDossier())
         .replace('<!--race-footer-->', renderFooter())
         .replace('<!--race-templates-->', renderTemplates()),

@@ -1,28 +1,24 @@
-// race:v1 (gdd 8.7), the visitor's progress. Storage may hold an older build's data, another tab's or a hand edit, so
-// every field is checked on the way in and anything odd falls back to the empty save. Storage that throws (private
-// mode, a full quota) keeps the lap playable: the progress then lives for this visit only.
-import type { ISavedLap, ISaveV1, TAssistMode, TCameraMode, TGhostChoice, TMedal } from '../contracts';
+// race:v2 (v3 section 6), the visitor's races. Storage may hold an older build's data, another tab's or a hand edit, so
+// every field is checked on the way in and anything odd falls back to the empty save; race:v1 is never read or touched.
+// Storage that throws (private mode, a full quota) keeps the race playable: the progress then lives for this visit only.
+import type { ISavedRace, ISaveV2, TAssistMode, TCameraMode } from '../contracts';
 
-const KEY = 'race:v1';
-const MEDALS: readonly TMedal[] = ['none', 'bronze', 'silver', 'gold', 'author'];
-const ASSISTS: readonly TAssistMode[] = ['cruise', 'assisted', 'pro'];
+const KEY = 'race:v2';
+const ASSISTS: readonly TAssistMode[] = ['assisted', 'pro'];
 const CAMERAS: readonly TCameraMode[] = ['chase', 'tcam', 'cockpit'];
-const GHOSTS: readonly TGhostChoice[] = ['off', 'best', 'owner'];
-const MAX_CHARS = 200_000;
+const MAX_CHARS = 50_000;
+export const HISTORY = 10;
 
-export const EMPTY_SAVE: ISaveV1 = {
-  v: 1,
-  set: [],
-  trails: [],
-  laps: 0,
+export const EMPTY_SAVE: ISaveV2 = {
+  v: 2,
+  races: 0,
   best: null,
-  bestSectorsMs: [null, null, null],
+  fastest: null,
+  history: [],
+  chapters: [],
   bestReactionMs: null,
-  medal: 'none',
-  finaleSeen: false,
-  assist: 'cruise',
+  assist: 'assisted',
   camera: 'chase',
-  ghost: 'off',
   calm: null,
 };
 
@@ -31,17 +27,23 @@ type TRecord = Record<string, unknown>;
 const isRecord = (value: unknown): value is TRecord => typeof value === 'object' && value !== null && !Array.isArray(value);
 const oneOf = <T extends string>(value: unknown, options: readonly T[], fallback: T): T =>
   options.includes(value as T) ? (value as T) : fallback;
+const count = (value: unknown, most: number): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= most ? value : null;
 const positiveMs = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 3_600_000 ? value : null;
-const ids = (value: unknown, known: ReadonlySet<string>) =>
-  Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && known.has(id)))] : [];
 
-const savedLap = (value: unknown): ISavedLap | null => {
-  if (!isRecord(value) || !Array.isArray(value.sectorsMs) || value.sectorsMs.length !== 3) return null;
+const savedRace = (value: unknown): ISavedRace | null => {
+  if (!isRecord(value)) return null;
   const ms = positiveMs(value.ms);
-  const sectors = value.sectorsMs.map(positiveMs);
-  if (ms === null || sectors.some((s) => s === null) || typeof value.ghost !== 'string' || value.ghost.length > MAX_CHARS) return null;
-  return { ms, assist: oneOf(value.assist, ASSISTS, 'cruise'), sectorsMs: [sectors[0] ?? 0, sectors[1] ?? 0, sectors[2] ?? 0], ghost: value.ghost };
+  const position = count(value.position, 12);
+  const points = count(value.points, 100_000);
+  const overtakes = count(value.overtakes, 99);
+  const clean = count(value.clean, 99);
+  const contacts = count(value.contacts, 999);
+  const topKmh = count(value.topKmh, 500);
+  const day = typeof value.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.day) ? value.day : null;
+  if (ms === null || !position || points === null || overtakes === null || clean === null || contacts === null || topKmh === null || !day) return null;
+  return { ms, position, points, overtakes, clean, contacts, topKmh, assist: oneOf(value.assist, ASSISTS, 'assisted'), day };
 };
 
 const read = (): string | null => {
@@ -52,8 +54,8 @@ const read = (): string | null => {
   }
 };
 
-/** The stored save, checked against the chip and trail ids this build knows. */
-export const loadSave = (chips: ReadonlySet<string>, trails: ReadonlySet<string>): ISaveV1 => {
+/** The stored save, its chapter ids checked against the chapters this build knows. */
+export const loadSave = (chapters: ReadonlySet<string>): ISaveV2 => {
   const text = read();
   if (!text || text.length > MAX_CHARS) return EMPTY_SAVE;
   let value: unknown;
@@ -62,30 +64,28 @@ export const loadSave = (chips: ReadonlySet<string>, trails: ReadonlySet<string>
   } catch {
     return EMPTY_SAVE;
   }
-  if (!isRecord(value) || value.v !== 1) return EMPTY_SAVE;
-  const sectors = Array.isArray(value.bestSectorsMs) ? value.bestSectorsMs : [];
+  if (!isRecord(value) || value.v !== 2) return EMPTY_SAVE;
+  const history = Array.isArray(value.history) ? value.history.map(savedRace).filter((race): race is ISavedRace => race !== null) : [];
+  const reached = Array.isArray(value.chapters) ? value.chapters.filter((id): id is string => typeof id === 'string' && chapters.has(id)) : [];
   return {
-    v: 1,
-    set: ids(value.set, chips),
-    trails: ids(value.trails, trails),
-    laps: typeof value.laps === 'number' && Number.isInteger(value.laps) && value.laps >= 0 ? value.laps : 0,
-    best: savedLap(value.best),
-    bestSectorsMs: [positiveMs(sectors[0]), positiveMs(sectors[1]), positiveMs(sectors[2])],
+    v: 2,
+    races: count(value.races, 1_000_000) ?? 0,
+    best: savedRace(value.best),
+    fastest: savedRace(value.fastest),
+    history: history.slice(0, HISTORY),
+    chapters: [...new Set(reached)],
     bestReactionMs: positiveMs(value.bestReactionMs),
-    medal: oneOf(value.medal, MEDALS, 'none'),
-    finaleSeen: value.finaleSeen === true,
-    assist: oneOf(value.assist, ASSISTS, 'cruise'),
+    assist: oneOf(value.assist, ASSISTS, 'assisted'),
     camera: oneOf(value.camera, CAMERAS, 'chase'),
-    ghost: oneOf(value.ghost, GHOSTS, 'off'),
     calm: typeof value.calm === 'boolean' ? value.calm : null,
   };
 };
 
-export const writeSave = (save: ISaveV1) => {
+export const writeSave = (save: ISaveV2) => {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
   } catch {
-    // private mode or a full quota: the lap keeps its progress in memory
+    // private mode or a full quota: the race keeps its progress in memory
   }
 };
 
@@ -96,3 +96,6 @@ export const clearSave = () => {
     // nothing stored, nothing to clear
   }
 };
+
+/** Most points, then the faster time. */
+export const betterRace = (race: ISavedRace, than: ISavedRace | null) => than === null || race.points > than.points || (race.points === than.points && race.ms < than.ms);

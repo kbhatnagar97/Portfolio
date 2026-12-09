@@ -1,5 +1,5 @@
-// A small mesh builder for the landmarks and props: walls along outlines with uv in metres for the facade shader,
-// flat caps, sloped roofs, boxes and turned shapes, with per vertex colour and any extra attributes.
+// A small mesh builder for the city and the structures: walls along outlines with uv in metres for the facade shader,
+// flat caps, quads and footprints, with per vertex colour and any extra attributes.
 import { Box3, BufferAttribute, BufferGeometry, Float32BufferAttribute, ShapeUtils, Sphere, Vector2, Vector3, type Color } from 'three';
 import type { IBuildJob } from '../contracts';
 import { slicedJobs } from './jobs';
@@ -15,6 +15,7 @@ export interface IPaint {
 
 export interface IBuilder {
   readonly vertexCount: number;
+  readonly indexCount: number; // so far: a draw range that ends after the parts pushed until now
   /** One vertex; returns its index. */
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, paint: IPaint): number;
   triangle(a: number, b: number, c: number): void;
@@ -41,6 +42,9 @@ export const createBuilder = (extras: readonly { readonly name: string; readonly
   return {
     get vertexCount() {
       return count;
+    },
+    get indexCount() {
+      return index.length;
     },
     vertex(x, y, z, nx, ny, nz, u, v, paint) {
       positions.push(x, y, z);
@@ -237,50 +241,6 @@ export const quad = (builder: IBuilder, corners: readonly [TVec3, TVec3, TVec3, 
   }
 };
 
-/** Sloped sides from a lower outline to an upper one with as many corners (mansards, hip roofs, tapering towers),
- * uv in metres along the edge and up the slope. */
-export const frustum = (builder: IBuilder, lower: readonly TPoint[], upper: readonly TPoint[], base: number, top: number, paint: IPaint) => {
-  const n = lower.length;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const [ax, az] = lower[i];
-    const [bx, bz] = lower[j];
-    const [cx, cz] = upper[j];
-    const [dx, dz] = upper[i];
-    edgeA.set(bx - ax, 0, bz - az);
-    edgeB.set(dx - ax, top - base, dz - az);
-    faceNormal.crossVectors(edgeA, edgeB).normalize();
-    const width = Math.hypot(bx - ax, bz - az);
-    const slope = Math.hypot((cx + dx) / 2 - (ax + bx) / 2, top - base, (cz + dz) / 2 - (az + bz) / 2);
-    const { x: nx, y: ny, z: nz } = faceNormal;
-    const a = builder.vertex(ax, base, az, nx, ny, nz, 0, 0, paint);
-    const b = builder.vertex(bx, base, bz, nx, ny, nz, width, 0, paint);
-    const c = builder.vertex(cx, top, cz, nx, ny, nz, width, slope, paint);
-    const d = builder.vertex(dx, top, dz, nx, ny, nz, 0, slope, paint);
-    builder.triangle(a, b, c);
-    builder.triangle(a, c, d);
-  }
-};
-
-/** An oriented box: walls and a top, optionally a bottom. */
-export const box = (
-  builder: IBuilder,
-  x: number,
-  z: number,
-  yaw: number,
-  width: number,
-  depth: number,
-  base: number,
-  top: number,
-  paint: IPaint,
-  bottom = false,
-) => {
-  const outline = rectangle(x, z, yaw, width, depth);
-  walls(builder, outline, base, top, paint);
-  cap(builder, outline, top, paint);
-  if (bottom) cap(builder, outline, base, paint, true);
-};
-
 /** Corners of an oriented rectangle, counter clockwise from above; local +Z of the yaw is the front. */
 export const rectangle = (x: number, z: number, yaw: number, width: number, depth: number): TPoint[] => {
   const c = Math.cos(yaw);
@@ -317,37 +277,4 @@ export const counterClockwise = (outline: readonly TPoint[]): TPoint[] => {
   }
   // with z pointing south, a positive shoelace sum runs clockwise on the map
   return area > 0 ? [...outline].reverse() : [...outline];
-};
-
-/** A regular polygon outline, counter clockwise from above. */
-export const circle = (x: number, z: number, radius: number, segments: number, from = 0): TPoint[] =>
-  Array.from({ length: segments }, (_, i) => {
-    const a = from - (i / segments) * Math.PI * 2;
-    return [x + Math.cos(a) * radius, z + Math.sin(a) * radius] as const;
-  });
-
-/** A solid of revolution round a vertical axis from (radius, height) pairs, bottom to top. */
-export const lathe = (builder: IBuilder, x: number, y: number, z: number, profile: readonly TPoint[], segments: number, paint: IPaint) => {
-  const rings: number[][] = [];
-  profile.forEach(([radius, height], p) => {
-    const [r0, h0] = profile[Math.max(0, p - 1)];
-    const [r1, h1] = profile[Math.min(profile.length - 1, p + 1)];
-    const dr = r1 - r0;
-    const dh = h1 - h0;
-    const length = Math.hypot(dr, dh) || 1;
-    const ring: number[] = [];
-    for (let k = 0; k <= segments; k++) {
-      const a = (k / segments) * Math.PI * 2;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      ring.push(builder.vertex(x + c * radius, y + height, z + s * radius, (c * dh) / length, -dr / length, (s * dh) / length, k / segments, p, paint));
-    }
-    rings.push(ring);
-  });
-  for (let p = 0; p + 1 < rings.length; p++) {
-    for (let k = 0; k < segments; k++) {
-      builder.triangle(rings[p][k], rings[p + 1][k], rings[p][k + 1]);
-      builder.triangle(rings[p][k + 1], rings[p + 1][k], rings[p + 1][k + 1]);
-    }
-  }
 };

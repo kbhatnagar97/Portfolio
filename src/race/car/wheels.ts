@@ -4,7 +4,7 @@
 import { CylinderGeometry } from 'three';
 import type { BufferGeometry } from 'three';
 import type { IBuildJob } from '../contracts';
-import { around, blob, detailed, lathe, mirrorX, path3, setConst, smoothstep, steps, sweep } from './geometry';
+import { around, blob, detailed, lathe, mirrorX, path3, setBy, setConst, smoothstep, steps, sweep } from './geometry';
 import type { IProfilePoint } from './geometry';
 import { BIN_ATTRIBUTES, carbonPart, keep } from './parts';
 import type { IBins } from './parts';
@@ -12,7 +12,7 @@ import { CORNERS, RIM_FLANGE } from './spec';
 import type { IAxle } from './spec';
 
 /** Wheel surfaces read by the wheel shader from aTag. */
-export const SURFACE = { rubber: 0, rim: 1, cover: 2, nut: 3 } as const;
+export const SURFACE = { rubber: 0, rim: 1, cover: 2, nut: 3, hub: 4 } as const;
 
 /**
  * Wheel atlas coordinates within one blur band: the face is polar, v = 0.5 r / FACE_RADIUS, below the tread,
@@ -41,18 +41,21 @@ const wheelProfile = (axle: IAxle): IProfilePoint[] => {
   const radial = (r: number) => RIM_FLANGE + ((r - RIM_FLANGE) * (axle.radius - RIM_FLANGE)) / (0.3525 - RIM_FLANGE);
   const rimFace = 0.137 * k;
   const face = (r: number, a: number, tag: number, sharp = false): IProfilePoint => ({ r, a, v: faceV(r), tag, sharp });
+  // the 2026 face (research car-2026 4.2): one big centre nut (rule C10.9.1) in an open hub well, the annular cover
+  // the rules require (C10.7.5), dished toward the centre, and a lip ring in body colour
   const profile: IProfilePoint[] = [
-    face(0, rimFace + 0.033, SURFACE.nut),
-    face(0.016, rimFace + 0.033, SURFACE.nut),
-    face(0.024, rimFace + 0.028, SURFACE.nut),
-    face(0.029, rimFace + 0.015, SURFACE.nut, true),
-    face(0.04, rimFace + 0.011, SURFACE.cover),
-    face(0.05, rimFace + 0.009, SURFACE.cover),
-    face(0.15, rimFace + 0.004, SURFACE.cover),
-    face(0.232, rimFace, SURFACE.cover, true),
-    face(0.24, rimFace + 0.003, SURFACE.rim),
-    face(0.247, rimFace + 0.002, SURFACE.rim),
-    face(0.25, rimFace - 0.003, SURFACE.rim, true),
+    face(0, rimFace + 0.04, SURFACE.nut),
+    face(0.03, rimFace + 0.04, SURFACE.nut),
+    face(0.045, rimFace + 0.032, SURFACE.nut),
+    face(0.05, rimFace + 0.012, SURFACE.nut, true),
+    face(0.05, rimFace - 0.02, SURFACE.hub, true),
+    face(0.095, rimFace - 0.02, SURFACE.hub, true),
+    face(0.095, rimFace - 0.006, SURFACE.cover),
+    face(0.17, rimFace - 0.002, SURFACE.cover),
+    face(0.235, rimFace, SURFACE.cover, true),
+    face(0.238, rimFace + 0.003, SURFACE.rim),
+    face(0.245, rimFace + 0.002, SURFACE.rim),
+    face(RIM_FLANGE, rimFace - 0.003, SURFACE.rim, true),
   ];
   const outerTyre = TYRE.map(([r, a]) => [radial(r), a * k] as const);
   const sidewall = outerTyre.filter(([r]) => r <= radial(TREAD_FROM) + 1e-6);
@@ -67,13 +70,13 @@ const wheelProfile = (axle: IAxle): IProfilePoint[] => {
     const [r, a] = sidewall[i];
     profile.push(face(r, -a, SURFACE.rubber, i === 0));
   }
-  // inner flange, then the barrel and the back of the cover close the wheel for views from inside the car
+  // inner flange, then the barrel and a disc behind the hub well close the wheel for views from inside the car
   profile.push(
-    face(0.25, -rimFace + 0.003, SURFACE.rim),
+    face(RIM_FLANGE, -rimFace + 0.003, SURFACE.rim),
     face(0.242, -rimFace - 0.002, SURFACE.rim, true),
     face(0.235, -rimFace + 0.004, SURFACE.rim),
-    face(0.235, rimFace - 0.012, SURFACE.rim, true),
-    face(0.04, rimFace - 0.012, SURFACE.rim),
+    face(0.235, rimFace - 0.025, SURFACE.rim, true),
+    face(0.04, rimFace - 0.025, SURFACE.rim),
   );
   return profile;
 };
@@ -213,6 +216,21 @@ const buildSuspension = (bins: IBins, detail: number) => {
     }
   }
 };
+
+/** The rivals' far mesh wheels: plain drums with a tread and a cover face, which still steer and turn. */
+export const farWheels = (): BufferGeometry[] =>
+  CORNERS.map(({ axle, side }, corner) => {
+    const drum = new CylinderGeometry(axle.radius, axle.radius, axle.width, 10).rotateZ(Math.PI / 2);
+    const face = (x: number) => Math.abs(x) > 0.9;
+    setBy(drum, 'aTag', 1, (_p, n, _i, out) => {
+      out[0] = face(n.x) ? SURFACE.cover : SURFACE.rubber;
+    });
+    setBy(drum, 'uv', 2, (_p, n, _i, out) => {
+      out[0] = 0;
+      out[1] = face(n.x) ? faceV(0.15) : 0.75;
+    });
+    return keep(atCorner(drum, corner, side * axle.x, axle), BIN_ATTRIBUTES.wheels);
+  });
 
 /** Build jobs for the unsprung parts. */
 export const wheelJobs = (bins: IBins, detail: number): IBuildJob[] => [

@@ -1,7 +1,8 @@
-// The circuit as designed in gdd 14.1 to 14.4 (sources in research/monaco.md). Every s is metres from the control line
-// in the race direction; every side is relative to the driver. Pure data plus the width rule, so the centreline script
-// (scripts/race/centreline.mjs) and the runtime share one definition. No runtime imports: Node runs this file directly.
+// Node runs this file directly (scripts/race/centreline.mjs), so it holds data and pure functions only.
 import type { TSectionId, TSectorIndex, TSide } from '../contracts';
+
+/** brake: a braking point; lift: a lift or part throttle; flat: taken flat out, so apexKmh is not a grip limit. */
+export type TCornerPhase = 'brake' | 'lift' | 'flat';
 
 export interface ICornerRow {
   readonly id: string;
@@ -9,188 +10,158 @@ export interface ICornerRow {
   readonly name: string;
   readonly turns: readonly number[];
   readonly markerS: number;
-  readonly apexS: number | null;
-  readonly apexKmh: number | null;
-  readonly gear: string;
-  readonly brakeS: number | null; // null when flat or lift only
-  readonly graded: boolean;
+  readonly apexS: number;
+  readonly apexKmh: number;
+  readonly brakeS: number | null; // null unless phase is brake
+  readonly phase: TCornerPhase;
   readonly sector: TSectorIndex;
 }
 
-// gdd 14.2, row for row
+// the 2026 pole lap with speeds to 5 km/h and apexes and braking points to 10 m: the rounding the timing data's licence asks for
 export const CORNERS: readonly ICornerRow[] = [
-  { id: 'sainte-devote', label: 'T1 Sainte Dévote', name: 'Sainte Dévote', turns: [1], markerS: 194, apexS: 207, apexKmh: 112, gear: '2', brakeS: 98, graded: true, sector: 0 },
-  { id: 'beau-rivage', label: 'T2 Beau Rivage', name: 'Beau Rivage', turns: [2], markerS: 585, apexS: 564, apexKmh: 268, gear: '6', brakeS: null, graded: false, sector: 0 },
-  { id: 'massenet', label: 'T3 Massenet', name: 'Massenet', turns: [3], markerS: 753, apexS: 810, apexKmh: 157, gear: '3', brakeS: 652, graded: true, sector: 0 },
-  { id: 'casino', label: 'T4 Casino Square', name: 'Casino Square', turns: [4], markerS: 883, apexS: 910, apexKmh: 139, gear: '3', brakeS: 851, graded: true, sector: 0 },
-  { id: 'mirabeau', label: 'T5 Mirabeau', name: 'Mirabeau', turns: [5], markerS: 1111, apexS: 1133, apexKmh: 75, gear: '1', brakeS: 1021, graded: true, sector: 1 },
-  { id: 'hairpin', label: 'T6 Hairpin', name: 'Hairpin', turns: [6], markerS: 1242, apexS: 1266, apexKmh: 44, gear: '1', brakeS: 1189, graded: true, sector: 1 },
-  { id: 'lower-mirabeau', label: 'T7 Lower Mirabeau', name: 'Lower Mirabeau', turns: [7], markerS: 1331, apexS: 1343, apexKmh: 81, gear: '1', brakeS: 1319, graded: true, sector: 1 },
-  { id: 'portier', label: 'T8 Portier', name: 'Portier', turns: [8], markerS: 1412, apexS: 1422, apexKmh: 82, gear: '1', brakeS: 1383, graded: true, sector: 1 },
-  { id: 'tunnel', label: 'T9 Tunnel', name: 'Tunnel', turns: [9], markerS: 1744, apexS: null, apexKmh: null, gear: '4 to 7', brakeS: null, graded: false, sector: 1 },
-  { id: 'chicane', label: 'T10 Nouvelle Chicane', name: 'Nouvelle Chicane', turns: [10, 11], markerS: 2070, apexS: 2113, apexKmh: 69, gear: '1', brakeS: 1977, graded: true, sector: 1 },
-  { id: 'tabac', label: 'T12 Tabac', name: 'Tabac', turns: [12], markerS: 2358, apexS: 2362, apexKmh: 169, gear: '4', brakeS: 2293, graded: true, sector: 1 },
-  { id: 'pool-entry', label: 'T13 Swimming Pool', name: 'Swimming Pool', turns: [13, 14], markerS: 2511, apexS: 2514, apexKmh: 233, gear: '6', brakeS: null, graded: true, sector: 2 },
-  { id: 'pool-exit', label: 'T15 Swimming Pool', name: 'Swimming Pool', turns: [15, 16], markerS: 2682, apexS: 2718, apexKmh: 122, gear: '2', brakeS: 2607, graded: true, sector: 2 },
-  { id: 't17', label: 'T17', name: 'T17', turns: [17], markerS: 2780, apexS: 2773, apexKmh: 174, gear: '3', brakeS: null, graded: false, sector: 2 },
-  { id: 'rascasse', label: 'T18 Rascasse', name: 'Rascasse', turns: [18], markerS: 2899, apexS: 2910, apexKmh: 60, gear: '1', brakeS: 2822, graded: true, sector: 2 },
-  { id: 'antony-noghes', label: 'T19 Antony Noghès', name: 'Antony Noghès', turns: [19], markerS: 2990, apexS: 2990, apexKmh: 83, gear: '1', brakeS: 2951, graded: true, sector: 2 },
+  { id: 't1', label: 'T1', name: 'Plaza hairpin', turns: [1], markerS: 276, apexS: 310, apexKmh: 110, brakeS: 160, phase: 'brake', sector: 0 },
+  { id: 't2', label: 'T2', name: 'Plaza kink', turns: [2], markerS: 372, apexS: 380, apexKmh: 160, brakeS: null, phase: 'lift', sector: 0 },
+  { id: 't3', label: 'T3', name: 'Plaza exit', turns: [3], markerS: 563, apexS: 500, apexKmh: 215, brakeS: null, phase: 'lift', sector: 0 },
+  { id: 't4', label: 'T4', name: 'East avenue entry', turns: [4], markerS: 691, apexS: 680, apexKmh: 255, brakeS: null, phase: 'flat', sector: 0 },
+  { id: 't5', label: 'T5', name: 'Dome corner', turns: [5], markerS: 1548, apexS: 1590, apexKmh: 105, brakeS: 1390, phase: 'brake', sector: 0 },
+  { id: 't6', label: 'T6', name: 'Dome sweep', turns: [6], markerS: 1831, apexS: 1840, apexKmh: 255, brakeS: null, phase: 'flat', sector: 1 },
+  { id: 't7', label: 'T7', name: 'Dome hairpin', turns: [7], markerS: 2052, apexS: 2060, apexKmh: 105, brakeS: 1940, phase: 'brake', sector: 1 },
+  { id: 't8', label: 'T8', name: 'Dome flick', turns: [8], markerS: 2116, apexS: 2110, apexKmh: 90, brakeS: 2090, phase: 'brake', sector: 1 },
+  { id: 't9', label: 'T9', name: 'North avenue entry', turns: [9], markerS: 2250, apexS: 2250, apexKmh: 90, brakeS: 2190, phase: 'brake', sector: 1 },
+  { id: 't10', label: 'T10', name: 'North avenue bend', turns: [10], markerS: 2741, apexS: 2710, apexKmh: 290, brakeS: null, phase: 'flat', sector: 1 },
+  { id: 't11', label: 'T11', name: 'North avenue kink', turns: [11], markerS: 3008, apexS: 2980, apexKmh: 285, brakeS: null, phase: 'flat', sector: 1 },
+  { id: 't12', label: 'T12', name: 'Boulevard turn', turns: [12], markerS: 3237, apexS: 3240, apexKmh: 95, brakeS: 3140, phase: 'brake', sector: 1 },
+  { id: 't13', label: 'T13', name: 'Boulevard sweep', turns: [13], markerS: 3997, apexS: 3930, apexKmh: 345, brakeS: null, phase: 'flat', sector: 2 },
+  { id: 't14', label: 'T14', name: 'Boulevard end', turns: [14], markerS: 5174, apexS: 5210, apexKmh: 95, brakeS: 5000, phase: 'brake', sector: 2 },
+  { id: 't15', label: 'T15', name: 'South avenue flick', turns: [15], markerS: 5243, apexS: 5220, apexKmh: 100, brakeS: null, phase: 'lift', sector: 2 },
+  { id: 't16', label: 'T16', name: 'South avenue entry', turns: [16], markerS: 5303, apexS: 5300, apexKmh: 175, brakeS: null, phase: 'flat', sector: 2 },
+  { id: 't17', label: 'T17', name: 'Plaza return', turns: [17], markerS: 6058, apexS: 6130, apexKmh: 310, brakeS: null, phase: 'flat', sector: 2 },
 ];
 
-// gdd 5.5 and 6.3: the tunnel has no apex, so it gets a grip target speed and its own kiss window
-export const TUNNEL_GRIP_KMH = 270;
-export const TUNNEL_KISS = { from: 1600, to: 1950 } as const;
-
-// gdd 8.3
+// the official timing lines
 export const SECTORS = [
-  { from: 0, name: 'Career' },
-  { from: 1048, name: 'Projects' },
-  { from: 2463, name: 'Proof' },
+  { from: 0, name: 'Sector 1' },
+  { from: 1703, name: 'Sector 2' },
+  { from: 3443, name: 'Sector 3' },
 ] as const;
 
-// gdd 14.3; width is edge line to edge line, picked inside the research ranges (monaco.md 4.1)
-export const SECTIONS: readonly { readonly id: TSectionId; readonly from: number; readonly to: number; readonly width: number }[] = [
-  { id: 'start-straight', from: 3020, to: 95, width: 14 },
-  { id: 'sainte-devote', from: 95, to: 260, width: 13 },
-  { id: 'beau-rivage-climb', from: 260, to: 650, width: 11.5 },
-  { id: 'massenet-casino', from: 650, to: 960, width: 10.5 },
-  { id: 'descent-to-mirabeau', from: 960, to: 1160, width: 10 },
-  { id: 'hairpin-lower-mirabeau', from: 1160, to: 1370, width: 9 },
-  { id: 'portier', from: 1370, to: 1500, width: 10 },
-  { id: 'tunnel', from: 1500, to: 1960, width: 9.5 },
-  { id: 'tunnel-exit-chicane', from: 1960, to: 2160, width: 11 },
-  { id: 'harbour-tabac', from: 2160, to: 2420, width: 11.5 },
-  { id: 'swimming-pool', from: 2420, to: 2760, width: 10.5 },
-  { id: 'rascasse-noghes', from: 2760, to: 3020, width: 10 },
+export const SECTIONS: readonly { readonly id: TSectionId; readonly from: number; readonly to: number }[] = [
+  { id: 'pit-straight', from: 6110, to: 170 },
+  { id: 'turns-1-to-4', from: 170, to: 740 },
+  { id: 'back-straight', from: 740, to: 1450 },
+  { id: 'long-left', from: 1450, to: 1980 },
+  { id: 'orb-section', from: 1980, to: 2330 },
+  { id: 'north-avenue', from: 2330, to: 3150 },
+  { id: 'boulevard', from: 3150, to: 5050 },
+  { id: 'turns-14-to-16', from: 5050, to: 5360 },
+  { id: 'final-straight', from: 5360, to: 6110 },
+];
+
+// edge line to edge line: the research's picks inside the official 12 to 15 m, which no timing data can measure
+export const WIDTHS: readonly { readonly from: number; readonly to: number; readonly width: number }[] = [
+  { from: 6150, to: 150, width: 15 }, { from: 150, to: 420, width: 14 }, { from: 420, to: 720, width: 13 },
+  { from: 720, to: 1450, width: 14 }, { from: 1450, to: 1950, width: 13 }, { from: 1950, to: 2330, width: 12 },
+  { from: 2330, to: 3150, width: 15 }, { from: 3150, to: 3330, width: 13 }, { from: 3330, to: 5000, width: 15 },
+  { from: 5000, to: 5340, width: 12 }, { from: 5340, to: 6150, width: 14 },
 ];
 
 const WIDTH_BLEND_M = 40;
-export const BARRIER_GAP = 0.6; // barrier face outside the edge line (gdd 14.1)
 export const KERB_WIDTH = 0.9;
 
 const smoothstep = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-/** Road width edge to edge at s, blended over 40 m centred on each section boundary. */
+/** Road width edge to edge at s, blended over 40 m centred on each change of width. */
 export const roadWidth = (s: number, length: number): number => {
-  const n = SECTIONS.length;
+  const n = WIDTHS.length;
   for (let i = 0; i < n; i++) {
-    const cur = SECTIONS[i];
+    const cur = WIDTHS[i];
     const span = (((cur.to - cur.from) % length) + length) % length;
     const into = (((s - cur.from) % length) + length) % length;
     if (into >= span) continue;
     const half = WIDTH_BLEND_M / 2;
     if (into < half) {
-      const prev = SECTIONS[(i + n - 1) % n];
+      const prev = WIDTHS[(i + n - 1) % n];
       return prev.width + (cur.width - prev.width) * smoothstep((into + half) / WIDTH_BLEND_M);
     }
     if (span - into < half) {
-      const next = SECTIONS[(i + 1) % n];
+      const next = WIDTHS[(i + 1) % n];
       return cur.width + (next.width - cur.width) * smoothstep((into - (span - half)) / WIDTH_BLEND_M);
     }
     return cur.width;
   }
-  return SECTIONS[0].width;
+  return WIDTHS[0].width;
 };
 
-// gdd 14.1: [s, metres above the lowest point]; the water plane sits at y -2
-export const ELEVATION: readonly (readonly [number, number])[] = [
-  [0, 3], [100, 3], [150, 5], [200, 6], [250, 9], [300, 13], [350, 17], [400, 22], [450, 26], [500, 31], [550, 34],
-  [600, 38], [650, 38], [700, 39], [800, 41], [900, 42], [950, 39], [1000, 35], [1050, 31], [1100, 28], [1150, 24],
-  [1200, 20], [1250, 18], [1300, 14], [1350, 11], [1400, 8], [1450, 7], [1950, 6], [2000, 5], [2050, 2], [2100, 1],
-  [2350, 1], [2400, 1], [2500, 0], [2600, 0], [2750, 0], [2850, 0], [2900, 1], [2950, 3], [3000, 4], [3050, 3], [3300, 3],
+// the concrete wall face stands this far outside the edge line, except in the run offs
+export const WALL_GAP = 1.5;
+
+/** Asphalt run off between the edge line and a wall set back by depth metres, eased in and out over 20 m. */
+export interface IRunOff {
+  readonly from: number;
+  readonly to: number;
+  readonly side: TSide;
+  readonly depth: number;
+}
+
+// the drive in refuges of the 2026 emergency exit map, all straight on from a braking zone, and the T8 run off
+export const RUN_OFFS: readonly IRunOff[] = [
+  { from: 230, to: 330, side: 'right', depth: 9 },
+  { from: 1500, to: 1600, side: 'left', depth: 9 },
+  { from: 2095, to: 2140, side: 'left', depth: 4 },
+  { from: 3190, to: 3265, side: 'right', depth: 9 },
+  { from: 5110, to: 5200, side: 'right', depth: 9 },
 ];
-export const WATER_Y = -2;
 
-// gdd 14.1: the hairpin keeps its radius, so curvature smoothing skips it
-export const UNSMOOTHED = { from: 1225, to: 1290 } as const;
-
-export type TKerbKind = 'flat' | 'blocks' | 'sausage';
-
-/** Kerbs lie inside the edge line, 0.9 m wide: inside at apexes, outside on exits (gdd 14.2, monaco.md 4.2). */
+/** A flat painted kerb lying inside the edge line, KERB_WIDTH wide. */
 export interface IKerbZone {
   readonly from: number;
   readonly to: number;
   readonly side: TSide;
-  readonly kind: TKerbKind; // blocks: the hairpin's bevelled blocks with apron; sausage: the raised yellow kerb at the pool exit
 }
 
-// placed on the centreline's turns (sides and peaks measured on the committed spline), 20 to 60 m inside, 30 m on exits
+// where the racing line runs onto the edge at an apex or out to it on exit, from scripts in the track builder's notes
 export const KERBS: readonly IKerbZone[] = [
-  { from: 175, to: 215, side: 'right', kind: 'flat' }, // Sainte Dévote
-  { from: 228, to: 258, side: 'left', kind: 'flat' },
-  { from: 790, to: 835, side: 'left', kind: 'flat' }, // Massenet
-  { from: 866, to: 906, side: 'right', kind: 'flat' }, // Casino Square
-  { from: 912, to: 942, side: 'left', kind: 'flat' },
-  { from: 1098, to: 1136, side: 'right', kind: 'flat' }, // Mirabeau
-  { from: 1140, to: 1170, side: 'left', kind: 'flat' },
-  { from: 1226, to: 1270, side: 'left', kind: 'blocks' }, // Hairpin: the whole turn, past its apex at 1266
-  { from: 1314, to: 1348, side: 'right', kind: 'flat' }, // Lower Mirabeau
-  { from: 1352, to: 1382, side: 'left', kind: 'flat' },
-  { from: 1400, to: 1436, side: 'right', kind: 'flat' }, // Portier
-  { from: 1442, to: 1472, side: 'left', kind: 'flat' },
-  { from: 2066, to: 2090, side: 'left', kind: 'flat' }, // Nouvelle Chicane, left then right
-  { from: 2092, to: 2116, side: 'right', kind: 'flat' },
-  { from: 2120, to: 2150, side: 'left', kind: 'flat' },
-  { from: 2346, to: 2376, side: 'left', kind: 'flat' }, // Tabac
-  { from: 2382, to: 2412, side: 'right', kind: 'flat' },
-  { from: 2505, to: 2530, side: 'left', kind: 'flat' }, // Swimming Pool, fast left then right
-  { from: 2545, to: 2570, side: 'right', kind: 'flat' },
-  { from: 2572, to: 2602, side: 'left', kind: 'flat' },
-  { from: 2672, to: 2694, side: 'right', kind: 'flat' }, // Swimming Pool, slow right then left
-  { from: 2698, to: 2722, side: 'left', kind: 'sausage' },
-  { from: 2724, to: 2754, side: 'right', kind: 'flat' },
-  { from: 2828, to: 2852, side: 'left', kind: 'flat' }, // T17
-  { from: 2888, to: 2925, side: 'right', kind: 'flat' }, // Rascasse
-  { from: 2975, to: 3005, side: 'right', kind: 'flat' }, // Antony Noghès
-  { from: 3008, to: 3038, side: 'left', kind: 'flat' },
+  { from: 270, to: 303, side: 'left' }, { from: 413, to: 451, side: 'left' }, { from: 494, to: 567, side: 'right' },
+  { from: 595, to: 686, side: 'right' }, { from: 1559, to: 1586, side: 'right' }, { from: 1617, to: 1662, side: 'left' },
+  { from: 1822, to: 1853, side: 'left' }, { from: 2031, to: 2056, side: 'left' }, { from: 2072, to: 2144, side: 'right' },
+  { from: 2217, to: 2249, side: 'left' }, { from: 2286, to: 2331, side: 'right' }, { from: 2710, to: 2786, side: 'right' },
+  { from: 2971, to: 3012, side: 'left' }, { from: 3217, to: 3243, side: 'left' }, { from: 3262, to: 3324, side: 'right' },
+  { from: 5174, to: 5199, side: 'left' }, { from: 5211, to: 5239, side: 'right' }, { from: 5270, to: 5311, side: 'left' },
+  { from: 6094, to: 6135, side: 'left' },
 ];
 
-export type TBarrierKind = 'tecpro' | 'tyres' | 'escape';
-
-/**
- * Where the barrier line is not plain Armco under a debris fence (monaco.md 4.3). escape: the run off road is drawn
- * open beyond the wall line but closed at it by red and white water filled barriers, so there is no invisible wall.
- */
-export const BARRIER_ZONES: readonly { readonly from: number; readonly to: number; readonly side: TSide; readonly kind: TBarrierKind }[] = [
-  { from: 168, to: 206, side: 'left', kind: 'escape' }, // straight on at Sainte Dévote
-  { from: 206, to: 262, side: 'left', kind: 'tecpro' },
-  { from: 1108, to: 1140, side: 'left', kind: 'tyres' }, // Mirabeau
-  { from: 1232, to: 1266, side: 'right', kind: 'tyres' }, // Hairpin
-  { from: 2064, to: 2098, side: 'right', kind: 'escape' }, // straight on at the chicane
-  { from: 2098, to: 2122, side: 'right', kind: 'tyres' },
-  { from: 2545, to: 2600, side: 'left', kind: 'tecpro' }, // Swimming Pool
-  { from: 2712, to: 2750, side: 'right', kind: 'tecpro' },
+// [s, metres]: whole metre heights of the real lap every 250 m, scaled by 0.1 so the lap stays nearly flat
+export const ELEVATION: readonly (readonly [number, number])[] = [
+  [0, 0.6], [250, 0.6], [500, 0.6], [750, 0.4], [1000, 0.4], [1250, 0.4], [1500, 0.4], [1750, 0.2], [2000, 0.1],
+  [2250, 0], [2500, 0.2], [2750, 0.4], [3000, 0.4], [3250, 0.5], [3500, 0.8], [3750, 1.1], [4000, 1.3], [4250, 1.4],
+  [4500, 1.4], [4750, 1.4], [5000, 1.5], [5250, 1.6], [5500, 1.5], [5750, 1.2], [6000, 0.9],
 ];
 
-// gdd 14.2 and monaco.md 4.6, visual only, on the driver's right. The lane centre as [s, d] points from entry to
-// rejoin, d negative to the right; past the garages it runs on their far side, since their doors face away from the track.
+// visual only, on the driver's left: lane centre [s, d] from the entry after the safety car 1 line to the exit inside T1
 export const PIT_LANE = {
-  width: 6,
-  path: [[2953, -5], [2985, -14], [3040, -36], [3300, -36], [3322, -12], [140, -12], [175, -16], [210, -17], [245, -6]],
-  wall: { from: 3322, to: 140 }, // 1.2 m concrete plus fence in place of the Armco
-  garages: { from: 3050, to: 3300, near: 28, far: 32 },
+  width: 7,
+  path: [[5985, 8], [6060, 15], [6130, 17], [140, 17], [250, 15], [340, 9]],
+  wall: { from: 6080, to: 200 },
+  garages: { from: 0, to: 225, near: 21, far: 27 },
 } as const;
 
-// monaco.md 4.5: one chequered line at s 0; slots staggered 8 m apart with pole on the left, where the car starts
-export const GRID = { slots: 20, spacing: 8, columnD: 3 } as const;
-export const START_GANTRY_S = 16; // far enough ahead of the grid to sit in the chase camera's view
-export const FOOTBRIDGE_S = 2935; // between Rascasse and the rise to Antony Noghès
+// the start line is the control line, so the grid lies behind s 0; pole on the left, the inside of T1, as contract and research agree
+export const GRID = { slots: 12, spacing: 8, columnD: 3.5, poleS: -6 } as const;
+export const START_GANTRY_S = 10;
 
-/** World positions in three.js metres (x east, z south, y up) of the far landmarks (gdd 14.3, 14.4). */
-export const LANDMARKS = {
-  palace: { x: -77.6, z: 425.3, height: 62 },
-  monteAgel: { x: 415.0, z: -4448.2, height: 1148 },
-  teteDeChien: { x: -1532.0, z: 490.2, height: 550 },
-} as const;
-
-// gdd 14.2, panels 1 to 19 in number order
+// marshal light panels 1 to 21; the timing data has no sides, so each takes the side the 2026 circuit map draws it on
 export const LIGHT_PANELS: readonly { readonly s: number; readonly side: TSide }[] = [
-  { s: 3295, side: 'left' }, { s: 120, side: 'left' }, { s: 407, side: 'left' }, { s: 566, side: 'left' },
-  { s: 746, side: 'left' }, { s: 895, side: 'right' }, { s: 1077, side: 'left' }, { s: 1220, side: 'left' },
-  { s: 1331, side: 'right' }, { s: 1383, side: 'left' }, { s: 1490, side: 'right' }, { s: 1720, side: 'left' },
-  { s: 1978, side: 'right' }, { s: 2201, side: 'right' }, { s: 2476, side: 'right' }, { s: 2666, side: 'right' },
-  { s: 2837, side: 'left' }, { s: 2969, side: 'right' }, { s: 3154, side: 'right' },
+  { s: 10, side: 'right' }, { s: 231, side: 'right' }, { s: 462, side: 'right' }, { s: 764, side: 'left' },
+  { s: 1147, side: 'left' }, { s: 1389, side: 'left' }, { s: 1754, side: 'right' }, { s: 1901, side: 'right' },
+  { s: 2007, side: 'right' }, { s: 2189, side: 'right' }, { s: 2512, side: 'left' }, { s: 2713, side: 'left' },
+  { s: 2925, side: 'left' }, { s: 3163, side: 'right' }, { s: 3533, side: 'right' }, { s: 3923, side: 'right' },
+  { s: 4404, side: 'right' }, { s: 5081, side: 'right' }, { s: 5371, side: 'right' }, { s: 5668, side: 'right' },
+  { s: 5960, side: 'right' },
 ];
 
-// the covered section; light probes ease over 20 m at each portal (gdd 14.4)
-export const TUNNEL = { from: 1500, to: 1960 } as const;
+// the 2026 straight mode zones, normal grip activation to braking; all three arm overtake mode for play, the real lap only the last
+export const STRAIGHTS: readonly { readonly id: string; readonly name: string; readonly from: number; readonly to: number; readonly overtake: boolean }[] = [
+  { id: 'back-straight', name: 'the back straight', from: 731, to: 1390, overtake: true },
+  { id: 'boulevard', name: 'the boulevard', from: 3347, to: 5000, overtake: true },
+  { id: 'final-straight', name: 'the final straight', from: 5348, to: 5900, overtake: true },
+];

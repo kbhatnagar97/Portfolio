@@ -1,73 +1,71 @@
-// The world builder's lab: Monaco as the integration draws it, world.scene once a frame, around a stand in car on the
-// racing line, seen from the chase camera or from the roof or cockpit as the track lab places them. ?lab=world mounts
-// it. Before it reports ready it times every build job, loses and restores the context, checks that crossing the tunnel
-// portals compiles nothing, and measures draw calls and triangles at the named positions on every tier. window.__race
-// then drives it for the screenshot and flash scripts.
-import {
-  ACESFilmicToneMapping,
-  BoxGeometry,
-  Frustum,
-  InstancedMesh,
-  Material,
-  Matrix4,
-  Mesh,
-  MeshStandardMaterial,
-  PCFSoftShadowMap,
-  PerspectiveCamera,
-  Quaternion,
-  Vector3,
-  WebGLRenderer,
-} from 'three';
-import type { ICarSnapshot, ILightProbe, IRaceStats, ITrackSample, TCameraMode, TTierName } from '../contracts';
+// The world builder's lab (?lab=world): Las Vegas at night as the race draws it, world.scene through the real post
+// pipeline around stand in cars lit by lightAt. Before it reports ready it times every build job, loses and restores
+// the context, and counts the main pass per tier at every named view; window.__worldLab then drives it for the shoot
+// script.
+import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import type { ICarSnapshot, ILightProbe, ITier, ITrackSample, TSectionId, TTierName } from '../contracts';
 import { runJobs } from '../engine/jobs';
+import { createPost, type IPostFrame } from '../engine/post';
 import { LOADS, TIERS } from '../engine/quality';
-import { createTrack, trackData } from '../track';
+import { createSurface } from '../engine/renderer';
+import { probeWebgl2 } from '../probe';
+import { createTrack } from '../track';
 import { createWorld } from '.';
 import { WORLD_LIGHT, worldLight } from './sun';
 
-const NAMED = [0, 207, 600, 900, 1266, 1700, 1975, 2250, 2600, 2910]; // GDD 21.6 item 39
 const TIER_NAMES: readonly TTierName[] = ['high', 'medium', 'low'];
-// GDD 15.3 main pass totals less the car's chase view (13.6); what is left over is the game's, for pickups and boards
-const BUDGET: Readonly<Record<TTierName, { calls: number; triangles: number }>> = {
-  high: { calls: 230, triangles: 1_375_000 },
-  medium: { calls: 130, triangles: 725_000 },
-  low: { calls: 72, triangles: 355_000 },
-};
-const JOB_MS = 4; // GDD 18: about 4 ms on a mid phone, which the headless gate imitates with 4 times CPU throttling
+const VIEWS = ['hero', 'hero-wide', 'grid', 't1', 'back-straight', 'orb', 'boulevard', 'lake', 'strip', 'final-straight', 'aerial'] as const;
+type TView = (typeof VIEWS)[number];
+
+const JOB_MS = 4; // the brief's ceiling for one build job
 const SLICE_MS = 8; // per frame behind the loading cover
-const EXPOSURE = 0.8; // GDD 15.1: easing to 1.28 inside the tunnel over about 0.6 s
-const TUNNEL_EXPOSURE = 1.28;
-const ADAPT_S = 0.2;
-const CAR = { width: 2, height: 0.95, length: 5.6 };
-const CAR_DRAWN = { calls: 1, triangles: 12 }; // the stand in car's share of the main pass
 const RESTORE_TOLERANCE = 4; // mean difference per 8 bit channel between the frames before and after a context loss
 const FRAME_SAMPLES = 6;
+const CARS = 12;
+const CAR = { width: 1.9, height: 0.95, length: 5.6 };
+const CAR_TRIANGLES = 12;
+const CAR_PASSES = 2; // the stand in cars draw in the shadow pass and the main pass, one instanced call each
+// the camera rig's landscape framings (car/camera.ts)
+const CHASE = { back: 6.4, up: 2.05, ahead: 14, aimUp: 0.7, fov: 46, widen: 8, fullKmh: 300 };
+const HERO = { behind: 22, up: 17, side: 3.5, past: 46, aimUp: -6, aimSide: -1.5, fov: 52 };
+const AERIAL = { up: 2300, back: 1500, fov: 50, far: 9000 };
+
+/** Where the camera and the cars stand for one view. */
+interface IShot {
+  readonly eye: Vector3;
+  readonly aim: Vector3;
+  fov: number;
+  far: number | null; // null: the tier's own far plane
+  kmh: number;
+  grid: boolean; // the twelve cars on their slots, else one car on the racing line at s
+  s: number;
+  d: number;
+}
+
+interface ICount {
+  readonly calls: number;
+  readonly triangles: number;
+}
 
 export default async (stage: HTMLElement) => {
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(TIERS.high.dprCap, window.devicePixelRatio));
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
-  stage.appendChild(renderer.domElement);
-  const camera = new PerspectiveCamera(55, 1, 0.1, TIERS.high.far);
-  // the initial containing block: on phones innerWidth follows the layout viewport, which grows with an oversized canvas
-  const size = () => [document.documentElement.clientWidth, document.documentElement.clientHeight] as const;
-  const resize = () => {
-    const [w, h] = size();
-    renderer.setSize(w, h);
-    camera.aspect = w / h;
-    camera.fov = w < h ? 72 : 55;
-    camera.updateProjectionMatrix();
-  };
-  resize();
-  window.addEventListener('resize', resize);
-
+  const floatBuffers = probeWebgl2().floatBuffers;
+  let tier: ITier = TIERS.high;
+  const surface = createSurface(stage, tier, !floatBuffers);
+  const { renderer } = surface;
+  // ?checks=0 times the jobs as a production build runs them, without reading every shader's log back
+  if (new URLSearchParams(location.search).get('checks') === '0') renderer.debug.checkShaderErrors = false;
+  const camera = new PerspectiveCamera(CHASE.fov, 1, 0.1, tier.far);
   const track = createTrack();
-  let tier = TIERS.high;
   const world = createWorld({ track, renderer, load: LOADS.high, tier });
+  const post = createPost(renderer, world.scene, camera, floatBuffers);
+  const resize = () => {
+    camera.aspect = surface.width / surface.height;
+    camera.updateProjectionMatrix();
+    post.setSize(surface.width, surface.height);
+  };
+  surface.onResize(resize);
 
-  // A dark box lit through the world light patch from lightAt, as the car's own patch will light the car.
+  // Dark boxes lit through the world light patch from lightAt, as the car's own patch lights the car.
   const carLight = { sun: { value: 1 }, sky: { value: 1 } };
   const carMaterial = new MeshStandardMaterial({ color: 0x14161b, roughness: 0.35, metalness: 0.2 });
   carMaterial.onBeforeCompile = (shader) => {
@@ -77,60 +75,154 @@ export default async (stage: HTMLElement) => {
     shader.fragmentShader = worldLight(pars, 'labCarSun', 'labCarSky');
   };
   carMaterial.customProgramCacheKey = () => `${WORLD_LIGHT}/lab-car`;
-  const car = new Mesh(new BoxGeometry(CAR.width, CAR.height, CAR.length), carMaterial);
-  car.castShadow = true;
-  world.scene.add(car);
+  const cars = new InstancedMesh(new BoxGeometry(CAR.width, CAR.height, CAR.length), carMaterial, CARS);
+  cars.castShadow = true;
+  cars.frustumCulled = false;
+  world.scene.add(cars);
 
   const sample: ITrackSample = {
     s: 0, position: new Vector3(), tangent: new Vector3(), left: new Vector3(), up: new Vector3(), heading: 0, curvature: 0,
     grade: 0, edgeLeft: 0, edgeRight: 0, wallLeft: 0, wallRight: 0, line: 0, grip: 1, sector: 0,
   };
   const pose: ICarSnapshot = { position: new Vector3(), quaternion: new Quaternion(), steer: 0, wheelSpin: new Float32Array(4), s: 0, d: 0, speed: 0 };
-  const up = new Vector3(0, 1, 0);
-  const target = new Vector3();
-  const onLine = (s: number, height: number, out: Vector3) => {
-    track.sample(s, sample);
-    return track.toWorld(s, sample.line, out).setY(out.y + height);
+  const shot: IShot = { eye: new Vector3(), aim: new Vector3(), fov: CHASE.fov, far: null, kmh: 0, grid: true, s: 0, d: 0 };
+  const yAxis = new Vector3(0, 1, 0);
+  const matrix = new Matrix4();
+  const turn = new Quaternion();
+  const at = new Vector3();
+  const scale = new Vector3(1, 1, 1);
+
+  const lift = (s: number, d: number, up: number, out: Vector3) => track.toWorld(track.wrap(s), d, out).setY(out.y + up);
+  const lineAt = (s: number) => track.sample(track.wrap(s), sample).line;
+  const sectionAt = (id: TSectionId, share: number) => {
+    const span = track.sections.find((one) => one.id === id);
+    return span ? track.wrap(span.from + track.wrap(span.to - span.from) * share) : 0;
   };
-  let view: TCameraMode = 'chase';
-  /** Car on the racing line at s; the chase camera 6 m behind and 1.6 m up. */
-  const place = (s: number) => {
-    if (view === 'chase') {
-      onLine(s - 6, 1.6, camera.position);
-      camera.lookAt(onLine(s + 12, 0.9, target));
-    } else if (view === 'tcam') {
-      onLine(s + 0.2, 1.15, camera.position);
-      camera.lookAt(onLine(s + 25, 0.9, target));
-    } else {
-      onLine(s + 0.6, 0.72, camera.position);
-      camera.lookAt(onLine(s + 20, 0.6, target));
-    }
-    onLine(s, 0, pose.position);
-    pose.s = track.wrap(s);
-    pose.d = sample.line;
-    pose.quaternion.setFromAxisAngle(up, sample.heading); // heading 0 runs toward -Z, the car's forward
-    car.position.copy(pose.position).setY(pose.position.y + CAR.height / 2);
-    car.quaternion.copy(pose.quaternion);
+  const cornerS = (label: string) => {
+    const corner = track.corners.find((one) => one.label === label);
+    return corner ? (corner.brakeS ?? corner.markerS) : 0;
+  };
+  const pole = track.grid[0];
+  const last = track.grid[CARS - 1];
+
+  const chase = (s: number, d: number, kmh: number) => {
+    Object.assign(shot, { s: track.wrap(s), d, kmh, grid: false, far: null, fov: CHASE.fov + CHASE.widen * Math.min(1, kmh / CHASE.fullKmh) });
+    lift(s - CHASE.back, d, CHASE.up, shot.eye);
+    lift(s + CHASE.ahead, d, CHASE.aimUp, shot.aim);
+  };
+  const onGrid = (fov: number) => Object.assign(shot, { s: last, d: track.gridD[CARS - 1], kmh: 0, grid: true, far: null, fov });
+
+  const FRAMES: Readonly<Record<TView, () => void>> = {
+    hero: () => {
+      onGrid(HERO.fov);
+      lift(last - HERO.behind, HERO.side, HERO.up, shot.eye);
+      lift(pole + HERO.past, HERO.aimSide, HERO.aimUp, shot.aim);
+    },
+    'hero-wide': () => {
+      onGrid(56);
+      lift(last - 150, -50, 75, shot.eye);
+      lift(pole + 260, 0, 0, shot.aim);
+    },
+    grid: () => {
+      chase(last, track.gridD[CARS - 1], 0);
+      shot.grid = true;
+    },
+    t1: () => chase(cornerS('T1'), lineAt(cornerS('T1')), 320),
+    'back-straight': () => chase(sectionAt('back-straight', 0.45), lineAt(sectionAt('back-straight', 0.45)), 320),
+    orb: () => {
+      const s = sectionAt('long-left', 0.75);
+      chase(s, lineAt(s), 250);
+      const orb = world.orb();
+      if (orb) shot.aim.copy(orb).setY(orb.y * 0.6);
+      shot.fov = 60;
+    },
+    boulevard: () => chase(sectionAt('boulevard', 0.72), lineAt(sectionAt('boulevard', 0.72)), 330),
+    lake: () => {
+      const s = sectionAt('boulevard', 0.8);
+      chase(s, lineAt(s), 0);
+      lift(s - 30, 8, 12, shot.eye);
+      lift(s + 40, -140, 15, shot.aim);
+      shot.fov = 60;
+    },
+    strip: () => {
+      chase(sectionAt('boulevard', 0.25), 0, 0);
+      lift(sectionAt('boulevard', 0.25), 0, 40, shot.eye);
+      lift(sectionAt('boulevard', 0.75), 0, 25, shot.aim);
+      shot.fov = 55;
+    },
+    'final-straight': () => chase(sectionAt('final-straight', 0.5), lineAt(sectionAt('final-straight', 0.5)), 300),
+    aerial: () => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < track.tables.count; i++) {
+        minX = Math.min(minX, track.tables.x[i]);
+        maxX = Math.max(maxX, track.tables.x[i]);
+        minZ = Math.min(minZ, track.tables.z[i]);
+        maxZ = Math.max(maxZ, track.tables.z[i]);
+      }
+      onGrid(AERIAL.fov);
+      shot.far = AERIAL.far;
+      shot.aim.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+      shot.eye.set(shot.aim.x, AERIAL.up, shot.aim.z + AERIAL.back);
+    },
   };
 
+  /** Stand in cars: on their slots, or one on the racing line at the shot's s. */
+  const placeCars = () => {
+    const slots = shot.grid ? CARS : 1;
+    for (let i = 0; i < slots; i++) {
+      const s = shot.grid ? track.grid[i] : shot.s;
+      const d = shot.grid ? track.gridD[i] : shot.d;
+      track.sample(track.wrap(s), sample);
+      turn.setFromAxisAngle(yAxis, sample.heading); // heading 0 runs toward -Z, the car's forward
+      lift(s, d, CAR.height / 2, at);
+      cars.setMatrixAt(i, matrix.compose(at, turn, scale));
+    }
+    cars.count = slots;
+    cars.instanceMatrix.needsUpdate = true;
+    // the player's car is the last slot on the grid
+    lift(shot.s, shot.d, 0, pose.position);
+    pose.quaternion.copy(turn);
+    pose.s = track.wrap(shot.s);
+    pose.d = shot.d;
+    pose.speed = shot.kmh / 3.6;
+  };
+
+  const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
   const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
-  let exposure = EXPOSURE;
-  const render = (timeS: number, adaptS: number) => {
+  const render = (timeS: number, dt: number, warm = false) => {
     world.update(camera, pose, timeS);
     world.lightAt(pose.s, pose.d, probe);
     carLight.sun.value = probe.sun;
     carLight.sky.value = probe.sky;
-    const goal = EXPOSURE + (TUNNEL_EXPOSURE - EXPOSURE) * probe.tunnel;
-    exposure += (goal - exposure) * (1 - Math.exp(-adaptS / ADAPT_S));
-    renderer.toneMappingExposure = exposure;
-    renderer.render(world.scene, camera);
+    frame.speedKmh = shot.kmh;
+    frame.exhaust.set(0, 0.5, CAR.length / 2).applyQuaternion(pose.quaternion).add(pose.position);
+    frame.dt = dt;
+    frame.timeS = timeS;
+    post.render(frame, warm);
   };
 
-  const setTier = (name: TTierName) => {
-    tier = TIERS[name];
-    world.setTier(tier);
-    camera.far = tier.far;
+  const setTier = (next: ITier) => {
+    tier = next;
+    surface.setTier(next);
+    post.setTier(next);
+    world.setTier(next);
+    resize();
+  };
+
+  let view: TView = 'hero';
+  const aim = () => {
+    FRAMES[view]();
+    if (shot.far !== null) world.setTier({ ...tier, far: shot.far });
+    else world.setTier(tier);
+    camera.far = shot.far ?? tier.far;
+    camera.fov = shot.fov;
+    camera.position.copy(shot.eye);
+    camera.lookAt(shot.aim);
     camera.updateProjectionMatrix();
+    placeCars();
   };
 
   const programs = () => renderer.info.programs?.length ?? 0;
@@ -139,73 +231,25 @@ export default async (stage: HTMLElement) => {
     if (programs() !== compiled) console.error(`[world lab] programs went from ${compiled} to ${programs()} ${where}`);
   };
 
-  /** Triangles per program in view, heaviest first, to say what to trim when a tier runs over. */
-  const frustum = new Frustum();
-  const heaviest = () => {
-    frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const sums = new Map<string, number>();
-    world.scene.traverseVisible((object) => {
-      if (!(object instanceof Mesh) || object === car || (object.frustumCulled && !frustum.intersectsObject(object))) return;
-      const { drawRange, index, attributes } = object.geometry;
-      const vertices = Math.min(drawRange.count, (index ?? attributes.position).count);
-      const material = [object.material].flat()[0] as Material;
-      const custom = material.customProgramCacheKey !== Material.prototype.customProgramCacheKey;
-      const name = custom ? material.customProgramCacheKey() : material.type;
-      sums.set(name, (sums.get(name) ?? 0) + (vertices / 3) * (object instanceof InstancedMesh ? object.count : 1));
-    });
-    return [...sums].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, triangles]) => `${name} ${Math.round(triangles / 1000)}K`).join(', ');
-  };
-
-  // Main pass draws as GDD 15.3 counts them, without the shadow pass and the stand in car.
-  let tierCounts = '';
-  let worldCalls = 0;
-  let worldTriangles = 0;
-  const survey = (timeS: number) => {
-    const current = tier.name;
-    tierCounts = TIER_NAMES.map((name) => {
-      setTier(name);
-      renderer.shadowMap.autoUpdate = false;
-      render(timeS, Infinity);
-      renderer.shadowMap.autoUpdate = true;
-      const calls = renderer.info.render.calls - CAR_DRAWN.calls;
-      const triangles = renderer.info.render.triangles - CAR_DRAWN.triangles;
-      const budget = BUDGET[name];
-      if (calls > budget.calls || triangles > budget.triangles) {
-        console.error(`[world lab] ${name} at s ${Math.round(pose.s)}: ${calls} calls and ${triangles} triangles, over ${budget.calls} or ${budget.triangles}; heaviest ${heaviest()}`);
-      }
-      if (name === current) {
-        worldCalls = calls;
-        worldTriangles = triangles;
-      }
-      return `${name} ${calls} calls ${Math.round(triangles / 1000)}K tris`;
-    }).join(', ');
-    setTier(current);
-  };
-
-  let s = 0;
-  let speed = 0;
-  let autopilot = false;
-  const seek = (metres: number, speedKmh = 0) => {
-    s = track.wrap(metres);
-    speed = speedKmh / 3.6;
-    pose.speed = speed;
-    const now = performance.now() / 1000;
-    // the road estimates speed from camera motion: replay the last second so it starts warm
-    for (let k = 30; k >= 1; k--) {
-      place(s - (speed * k) / 30);
-      world.update(camera, pose, now - k / 30);
+  /** The main pass per tier at the current view, without the stand in cars. */
+  const survey = (timeS: number): Record<TTierName, ICount> => {
+    const current = tier;
+    const counts = {} as Record<TTierName, ICount>;
+    for (const name of TIER_NAMES) {
+      setTier(TIERS[name]);
+      aim();
+      render(timeS, 0);
+      counts[name] = { calls: post.calls - CAR_PASSES, triangles: post.triangles - CAR_PASSES * CAR_TRIANGLES * cars.count };
     }
-    place(s);
-    survey(now);
-    checkPrograms(`at s ${Math.round(s)}`);
-    console.info(`[world lab] s ${Math.round(s)}: ${tierCounts}`);
-    render(now, Infinity);
+    setTier(current);
+    aim();
+    return counts;
   };
 
   // A grid of pixels read straight after a render, while the drawing buffer still holds it.
   const pixel = new Uint8Array(4);
   const readFrame = (timeS: number) => {
-    render(timeS, Infinity);
+    render(timeS, 0);
     const gl = renderer.getContext();
     const values: number[] = [];
     for (let j = 1; j < FRAME_SAMPLES; j++) {
@@ -217,13 +261,16 @@ export default async (stage: HTMLElement) => {
     return values;
   };
 
-  let gpuReady: Promise<void> = Promise.resolve();
   let contextLost = false;
+  let gpuReady: Promise<void> = Promise.resolve();
   renderer.domElement.addEventListener('webglcontextlost', () => (contextLost = true));
   renderer.domElement.addEventListener('webglcontextrestored', () => {
-    gpuReady = Promise.resolve(world.rebuildGpu(renderer)).then(() => {
+    gpuReady = (async () => {
+      await world.rebuildGpu(renderer);
+      await post.compile();
+      post.upload();
       contextLost = false;
-    });
+    })();
   });
   const loseAndRestore = () =>
     new Promise<void>((resolve) => {
@@ -234,14 +281,17 @@ export default async (stage: HTMLElement) => {
       renderer.forceContextLoss();
     });
   const compileAndWarm = async () => {
-    place(0);
+    aim();
     world.update(camera, pose, 0);
-    await renderer.compileAsync(world.scene, camera);
+    await post.compile();
+    post.upload();
     for (const name of TIER_NAMES) {
-      setTier(name);
-      render(0, Infinity);
+      setTier(TIERS[name]);
+      aim();
+      render(0, 0, true);
     }
-    setTier('high');
+    setTier(TIERS.high);
+    aim();
     compiled = programs();
   };
 
@@ -263,15 +313,12 @@ export default async (stage: HTMLElement) => {
   const buildMs = performance.now() - buildStart;
   const workMs = timings.reduce((sum, { ms }) => sum + ms, 0);
   const waits = timings.filter(({ waitMs }) => waitMs > 1).map(({ label, waitMs }) => `${label} ${waitMs.toFixed(0)} ms`);
-  timings.sort((a, b) => b.ms - a.ms);
-  const slowJobs = timings.slice(0, 8).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`).join(', ');
-  console.info(`[world lab] ${timings.length} jobs, ${workMs.toFixed(0)} ms of work over ${buildMs.toFixed(0)} ms; slowest ${slowJobs}; waits ${waits.join(', ') || 'none'}`);
-  const overJobs = timings.filter(({ ms }) => ms > JOB_MS);
-  if (overJobs.length > 0) {
-    console.error(`[world lab] ${overJobs.length} jobs over ${JOB_MS} ms: ${overJobs.map(({ label, ms }) => `${label} ${ms.toFixed(1)}`).join(', ')}`);
-  }
+  const slowest = [...timings].sort((a, b) => b.ms - a.ms);
+  const overJobs = slowest.filter(({ ms }) => ms > JOB_MS).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`);
+  console.info(`[world lab] ${timings.length} jobs, ${workMs.toFixed(0)} ms of work over ${buildMs.toFixed(0)} ms; slowest ${slowest.slice(0, 8).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`).join(', ')}; waits ${waits.join(', ') || 'none'}`);
+  if (overJobs.length > 0) console.error(`[world lab] ${overJobs.length} jobs over ${JOB_MS} ms: ${overJobs.join(', ')}`);
 
-  // 2. Compile at the grid and warm every tier, then lose and restore the context and compare the frames.
+  // 2. Compile at the hero view and warm every tier, then lose and restore the context and compare the frames.
   await compileAndWarm();
   const before = readFrame(0);
   const memoryBefore = `${renderer.info.memory.geometries} geometries, ${renderer.info.memory.textures} textures`;
@@ -279,71 +326,60 @@ export default async (stage: HTMLElement) => {
   await compileAndWarm();
   const after = readFrame(0);
   const restoreDiff = before.reduce((sum, value, i) => sum + Math.abs(value - after[i]), 0) / before.length;
-  const memoryAfter = `${renderer.info.memory.geometries} geometries, ${renderer.info.memory.textures} textures`;
-  const restore = `frame differs by ${restoreDiff.toFixed(1)} per channel; ${memoryBefore} before, ${memoryAfter} after`;
+  const restore = `frame differs by ${restoreDiff.toFixed(1)} per channel; ${memoryBefore} before, ${renderer.info.memory.geometries} geometries, ${renderer.info.memory.textures} textures after`;
   if (restoreDiff > RESTORE_TOLERANCE) console.error(`[world lab] context restore: ${restore}`);
   else console.info(`[world lab] context restore: ${restore}`);
 
-  // 3. Through both tunnel portals: the tunnel environment map must reuse the open air programs.
-  for (const at of [trackData.TUNNEL.from - 40, trackData.TUNNEL.from + 40, trackData.TUNNEL.to - 40, trackData.TUNNEL.to + 40]) {
-    place(at);
-    render(0, Infinity);
+  // 3. Draw calls and triangles at every view on every tier; moving between them must compile nothing.
+  const counts = {} as Record<TView, Record<TTierName, ICount>>;
+  for (const name of VIEWS) {
+    view = name;
+    counts[name] = survey(0);
+    checkPrograms(`at the ${name} view`);
   }
-  checkPrograms('across the tunnel portals');
+  console.info(`[world lab] main pass per tier\n${VIEWS.map((name) => `${name}: ${TIER_NAMES.map((t) => `${t} ${counts[name][t].calls} calls ${Math.round(counts[name][t].triangles / 1000)}K`).join(', ')}`).join('\n')}`);
+  view = 'hero';
+  aim();
 
-  // 4. Draw calls and triangles at the named positions on every tier.
-  const table: string[] = [];
-  for (const at of NAMED) {
-    seek(at);
-    table.push(`s ${at}: ${tierCounts}`);
-  }
-  console.info(`[world lab] main pass per tier\n${table.join('\n')}`);
-  seek(0);
-
-  let last = performance.now();
-  let fps = 0;
-  const frame = (now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
-    fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
-    if (autopilot) s = track.wrap(s + speed * dt);
-    if (!contextLost) {
-      place(s);
-      render(now / 1000, dt);
-    }
-    requestAnimationFrame(frame);
+  let last60 = performance.now();
+  let frameMs = 16.7;
+  const loop = (now: number) => {
+    const dt = Math.min(0.1, (now - last60) / 1000);
+    last60 = now;
+    frameMs += (dt * 1000 - frameMs) * 0.05;
+    if (!contextLost) render(now / 1000, dt);
+    requestAnimationFrame(loop);
   };
-  requestAnimationFrame(frame);
+  requestAnimationFrame(loop);
 
-  window.__race = {
+  const hooks = {
     ready: true,
-    mode: '3d',
-    start: () => {},
-    seek,
-    setCamera: (mode) => {
-      view = mode;
-      seek(s, speed * 3.6);
+    views: VIEWS,
+    show(name: TView, tierName: TTierName = tier.name) {
+      view = name;
+      setTier(TIERS[tierName]);
+      aim();
+      render(performance.now() / 1000, 0);
+      checkPrograms(`showing ${name} on ${tierName}`);
     },
-    setTier: (name) => setTier(name),
-    setAssist: () => {},
-    setSet: () => {},
-    autopilot: (on) => {
-      autopilot = on;
-    },
-    loseContext: () => renderer.forceContextLoss(),
-    restoreContext: () => renderer.forceContextRestore(),
-    stats: (): IRaceStats & { tierCounts: string; slowJobs: string; jobsOver: number; restore: string } => {
-      const [w, h] = size();
-      const pixelRatio = renderer.getPixelRatio();
-      return {
-        phase: 'running', assist: 'cruise', s, d: pose.d, speedKmh: speed * 3.6, charge: 0, brake: 0, slip: 0, gear: 0, rpm: 0,
-        trauma: 0, lapMs: 0, chips: 0, sparks: 0, score: 0, chain: 0, mode: '3d', tier: tier.name, camera: view,
-        fovDeg: camera.fov, dpr: pixelRatio, renderPixels: w * h * pixelRatio * pixelRatio, fps: Math.round(fps), frameMsP50: 0,
-        frameMsP95: 0, frameMsP99: 0, cpuMsP50: 0, calls: worldCalls, triangles: worldTriangles,
-        geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: programs(),
-        renderer: 'world lab', capped30: false, contextLost, reducedMotion: false, calm: false, tierCounts, slowJobs,
-        jobsOver: overJobs.length, restore,
-      };
-    },
+    report: () => ({
+      jobs: timings.length,
+      workMs: Math.round(workMs),
+      buildMs: Math.round(buildMs),
+      slowest: slowest.slice(0, 12).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`),
+      heavy: timings.filter(({ ms }) => ms > 2).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`),
+      timings: timings.map(({ label, ms }) => ({ label, ms: Number(ms.toFixed(2)) })),
+      overJobs,
+      waits,
+      restore,
+      counts,
+      programs: programs(),
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      frameMs: Number(frameMs.toFixed(1)),
+      floatBuffers,
+      drawingBuffer: [surface.width, surface.height],
+    }),
   };
+  Object.assign(window, { __worldLab: hooks });
 };

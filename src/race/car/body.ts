@@ -1,5 +1,6 @@
-// Painted bodywork of gdd 13.1 and car-realism 5: chassis and nose, cockpit, sidepods, engine cover, fin, roof camera,
-// halo, mirrors, headrest, the driver's shoulders, exhaust and rain light, all built in car space.
+// Painted bodywork of gdd 13.1 and car-realism 5, reshaped to the 2026 rules (research car-2026 4.4): chassis and the
+// wide flat nose, cockpit, sidepods, engine cover, fin, roof camera, halo, mirrors, headrest, the driver's shoulders,
+// the short tailpipe and the rain light, all built in car space.
 import { Vector2, Vector3 } from 'three';
 import type { BufferGeometry } from 'three';
 import type { IBuildJob } from '../contracts';
@@ -36,12 +37,13 @@ const pair = (geometry: BufferGeometry) => [geometry, mirrorX(geometry)];
 
 // Chassis: superellipse sections through the station table (car-realism 5.1).
 
-const HULL_Z = [-2.78, -2.55, -2.2, -1.85, -1.55, -1, -0.55, -0.05, 0.25, 0.75, 1.25, 1.7, 2.1, 2.42];
+// the 2026 nose is wide and flat to its tip (RS-NOSE): at least 0.1 half width 25 mm behind it
+const HULL_Z = [-2.865, -2.55, -2.2, -1.85, -1.55, -1, -0.55, -0.05, 0.25, 0.75, 1.25, 1.7, 2.1, 2.42];
 const HULL = stations(HULL_Z, {
-  a: [0.05, 0.09, 0.13, 0.165, 0.2, 0.25, 0.29, 0.32, 0.3, 0.24, 0.16, 0.12, 0.085, 0.06],
+  a: [0.1, 0.105, 0.125, 0.15, 0.2, 0.25, 0.29, 0.32, 0.3, 0.24, 0.16, 0.12, 0.085, 0.06],
   top: [0.18, 0.262, 0.372, 0.505, 0.615, 0.65, 0.66, 0.67, 0.68, 0.6, 0.52, 0.47, 0.41, 0.37],
   bottom: [0.085, 0.118, 0.165, 0.18, 0.13, 0.07, 0.06, 0.06, 0.06, 0.07, 0.08, 0.13, 0.21, 0.25],
-  n: [2.2, 2.5, 2.8, 3, 3.2, 3.5, 3.8, 4, 4, 3.6, 3.2, 3, 2.8, 2.5],
+  n: [3, 3, 3, 3, 3.2, 3.5, 3.8, 4, 4, 3.6, 3.2, 3, 2.8, 2.5],
 });
 const NOSE = HULL_Z[0];
 const TAIL = HULL_Z[HULL_Z.length - 1];
@@ -262,7 +264,7 @@ const buildInlet = (inlet: IInlet, segments: number) => {
 const POD_Z = [-0.8, -0.62, -0.3, 0.05, 0.4, 0.75, 1.05, 1.3];
 const POD = stations(POD_Z, {
   xIn: [0.14, 0.14, 0.14, 0.14, 0.13, 0.11, 0.09, 0.08],
-  xSh: [0.585, 0.635, 0.655, 0.635, 0.58, 0.5, 0.4, 0.24],
+  xSh: [0.585, 0.615, 0.63, 0.615, 0.565, 0.49, 0.395, 0.24], // narrow enough that the black floor edge shows beside it
   yTop: [0.565, 0.6, 0.605, 0.585, 0.53, 0.45, 0.36, 0.2],
   ySh: [0.535, 0.555, 0.55, 0.525, 0.47, 0.4, 0.3, 0.13],
   yLo: [0.37, 0.33, 0.3, 0.27, 0.23, 0.19, 0.14, 0.07],
@@ -425,13 +427,14 @@ const coverRing: TRing = (z) => {
 
 const AIRBOX = { cy: 0.86, halfWidth: 0.07, halfHeight: 0.055, n: 2.5 };
 
+// the 2026 cover stays high almost to the rear axle, then drops sharply (RS-EC)
 const FIN: [number, number][] = [
-  [0.4, 0.96],
-  [0.7, 0.975],
-  [1.2, 0.86],
-  [1.58, 0.7],
-  [1.7, 0.6],
-  [1.7, 0.47],
+  [0.4, 0.97],
+  [0.7, 0.995],
+  [1.225, 0.895],
+  [1.55, 0.86],
+  [1.63, 0.62],
+  [1.63, 0.47],
   [1.2, 0.62],
   [0.6, 0.88],
 ];
@@ -553,10 +556,11 @@ const buildHaloAndMirrors = (bins: IBins, detail: number) => {
   bins.carbon.push(...pair(carbonPart(stalk)));
 };
 
-const EXHAUST = { length: 0.38, radius: 0.0475, inner: 0.043 };
+const EXHAUST = { length: 0.38, radius: 0.055, inner: 0.05 }; // bore 100 mm, rule C3.9.2 allows 90 to 130
 
+// exit 0.395 m behind the rear axle at y 0.453, 2 degrees tail up (rule C3.9.2)
 const placeExhaust = (geometry: BufferGeometry) =>
-  geometry.rotateY(-Math.PI / 2).rotateX(-3.3 * DEG).translate(0, 0.44, 1.95);
+  geometry.rotateY(-Math.PI / 2).rotateX(-2 * DEG).translate(0, 0.44, 1.715);
 
 const buildTrim = (bins: IBins, detail: number) => {
   const rows = detailed(10, detail, 6);
@@ -595,6 +599,25 @@ const buildTrim = (bins: IBins, detail: number) => {
   // rain light on the end of the crash structure
   const lens = plate(rect(-0.037, 0.286, 0.037, 0.334), 0.008, 'xy', TAIL + TAIL_CAP + 0.002, 0.02);
   bins.lights.push(lightPart(lens, LIGHT.rear));
+};
+
+/** The rivals' far mesh body: the same outlines at a few hundred triangles, without the cockpit opening. */
+export const farBody = (): BufferGeometry[] => {
+  const halo = sweep(
+    (t, out) => path3(HALO_PATH, t, out),
+    (_t, v, out) => out.set(0.035 * Math.cos(TAU * v), 0.022 * Math.sin(TAU * v)),
+    steps(10),
+    6,
+    undefined,
+    { flip: true },
+  );
+  return [
+    paintPart(surface(hullRing(false), steps(14, NOSE, TAIL), 10, { closedV: false }), PART.body),
+    ...pair(paintPart(surface(podRing, steps(6, POD_FRONT, POD_REAR), 8), PART.body)),
+    paintPart(surface(coverRing, steps(6, COVER_FRONT, COVER_REAR), 8), PART.body),
+    paintPart(plate(FIN, 0.006, 'zy', 0, 0.005, 1), PART.body),
+    paintPart(halo, PART.halo),
+  ];
 };
 
 /** Build jobs for the painted body, in the order they should run. */

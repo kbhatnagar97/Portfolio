@@ -1,5 +1,4 @@
-// Load work cut into small units and run against the clock, so no load job holds the main thread past about 3.5 ms
-// on any device: a slow phone simply uses more of the slots.
+// Small units run against the clock, so no load job holds the main thread past about 3.5 ms on any device.
 import type { IBuildJob } from '../../contracts';
 
 const SLICE_MS = 3.5;

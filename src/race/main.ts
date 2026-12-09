@@ -6,7 +6,7 @@ import { guessTier, probeWebgl2 } from './probe';
 // static: the engine reads restStats from here too, so a dynamic import would cost every 3D visit a request (gdd 18)
 import { installTestHooks } from './testing';
 
-// Boot for /race/ (gdd 10.3 and 20.3): probe the device, then keep the poster with a notice or load the 3D lap.
+// Boot for /race/: probe the device, then keep the poster with a notice or load the 3D race behind the hero.
 // It imports no content: every string it shows comes from a <template id="race-tpl-*"> prerendered into the page.
 // In development, ?lab=<folder> mounts that folder's lab.ts alone on the stage.
 type TLab = { default: (stage: HTMLElement) => void | Promise<void> };
@@ -51,7 +51,9 @@ const boot = async () => {
   let loadFailed = false;
 
   const show = (...ids: string[]) => slot.replaceChildren(...ids.map((id) => template(id)?.cloneNode(true) ?? ''));
+  // the page's layout follows: the poster path drops the dive and the debrief
   const toPoster = (id: string) => {
+    root.dataset.mode = 'poster';
     show(id);
     if (hooks) hooks.mode = 'poster';
   };
@@ -76,9 +78,10 @@ const boot = async () => {
   window.addEventListener('vite:preloadError', () => void onLoadError());
 
   const load3d = async () => {
+    root.dataset.mode = '3d';
     if (hooks) hooks.mode = 'loading';
-    // S12: reduced motion keeps the car parked until the visitor chooses, while the lap loads behind the notice
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches && prefs.calm() === null && !calmChosen) show('reduced');
+    // reduced motion asks before the race moves, while it loads behind the notice; a page without the notice starts as usual
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches && prefs.calm() === null && !calmChosen && template('reduced')) show('reduced');
     else showStart();
     const module = await import('./app/mount').catch(() => null);
     if (!module) return onLoadError();
@@ -125,10 +128,9 @@ const boot = async () => {
       history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
       void load3d();
     } else if (act === 'reload') location.reload();
-    else if (act === 'lights' && button) void import('./lights-test').then(({ runLights }) => runLights(button, text), onLoadError);
   });
 
-  // the dossier's own buttons: Save as PDF, and Copy email with mailto as the fallback
+  // the chapters' and the footer's own buttons: Save as PDF, and Copy email with mailto as the fallback
   document.addEventListener('click', (event) => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-print], button[data-copy-email]') : null;
     if (!button) return;

@@ -1,4 +1,4 @@
-import type { IHudSnapshot, IStore, IUiSnapshot } from './contracts';
+import type { IBoardView, IHudSnapshot, IStore, IUiSnapshot } from './contracts';
 import { prefs } from './prefs';
 
 // useSyncExternalStore needs the same snapshot object until something changes, so a patch that changes nothing keeps it.
@@ -24,69 +24,61 @@ export const createStore = <T extends object>(initial: T): IStore<T> => {
   };
 };
 
-// Published by the game at 10 Hz; these are the values before the first publish.
-export const hud = createStore<IHudSnapshot>({
+/** The values before the game's first publish: the player on grid slot 12 with the battery at its start charge. */
+export const HUD_START: IHudSnapshot = {
   speedKmh: 0,
   gear: 0,
-  lapMs: 0,
+  raceMs: 0,
   bestMs: null,
-  deltaMs: null,
-  deltaState: 'none',
+  position: 12,
+  fieldSize: 12,
+  ahead: null,
+  behind: null,
+  energy01: 0.8,
+  boosting: false,
+  overtakeReady: false,
+  towing: false,
+  aeroOpen: false,
   sector: 0,
   sectorStates: ['none', 'none', 'none'],
-  sectorMs: [null, null, null],
-  chips: 0,
-  chipsTotal: 50,
-  set: 0,
-  newThisLap: 0,
-  setFull: false,
-  pips: 'o'.repeat(50),
-  lapBySector: [0, 0, 0],
-  setBySector: [0, 0, 0],
-  sectorTotals: [18, 22, 10],
-  trail: null,
-  trailGot: 0,
-  score: 0,
-  multiplier: 1,
-  chain01: 0,
-  pending: 0,
   progress: 0,
-  ghostProgress: null,
-  next: '',
-  pushing: false,
-  medalTarget: null,
-});
+  points: 0,
+};
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const BOARD_START: IBoardView = { status: 'off', scope: 'week', rows: [], me: null, account: null, local: [], note: null };
 
-export const ui = createStore<IUiSnapshot>({
-  mode: 'loading',
-  notice: null,
-  loading01: 0,
-  phase: 'intro',
-  pauseReason: null,
-  device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop',
-  lastSource: 'pointer',
-  lap: 0,
-  lights: -1,
-  assist: 'cruise',
-  autodrive: false,
-  camera: prefs.camera(),
-  ghost: 'off',
-  ghostOwnerReady: false,
-  sound: prefs.sound(),
-  reducedMotion,
-  calm: prefs.calm() ?? reducedMotion,
-  quality: 'auto',
-  tier: 'medium',
-  celebration: 'none',
-  hint: null,
-  launch: null,
-  toasts: [],
-  radio: null,
-  sectorCard: null,
-  summary: null,
-  finale: null,
-  map: null,
-  announce: '',
-});
+/** The first ui snapshot: the saved choices, the device and the reduced motion setting. */
+export const uiStart = (): IUiSnapshot => {
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return {
+    mode: 'loading',
+    notice: null,
+    loading01: 0,
+    intro01: 0,
+    phase: 'intro',
+    pauseReason: null,
+    device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop',
+    lastSource: 'pointer',
+    races: 0,
+    lights: -1,
+    assist: 'assisted',
+    autodrive: false,
+    camera: prefs.camera(),
+    sound: prefs.sound(),
+    reducedMotion,
+    calm: prefs.calm() ?? reducedMotion,
+    quality: 'auto',
+    tier: 'medium',
+    celebration: 'none',
+    hint: null,
+    launch: null,
+    message: null,
+    chapter: null,
+    debrief: null,
+    board: BOARD_START,
+    announce: '',
+  };
+};
+
+export const hud = createStore<IHudSnapshot>(HUD_START);
+export const ui = createStore<IUiSnapshot>(uiStart());
