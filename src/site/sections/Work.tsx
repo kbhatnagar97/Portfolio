@@ -59,7 +59,7 @@ const FeaturedCard = ({ project, index, onOpen }: { project: IProject; index: nu
             Read the story
           </a>
           {project.url && (
-            <a className='btn btn--ghost' href={project.url} target='_blank' rel='noopener noreferrer'>
+            <a className='btn btn--ghost' href={project.url} target='_blank' rel='noopener noreferrer' data-track={project.id} data-track-type='project_live'>
               Visit site<span className='sr-only'> {project.name}</span> <span aria-hidden='true'>↗</span>
             </a>
           )}

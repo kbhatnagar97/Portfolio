@@ -286,5 +286,16 @@ const raceShown = [
 const leaks = blocked.filter((p) => raceShown.some((s) => p.test(s))).map((p) => p.source)
 check(!!race && leaks.length === 0, 'race page names no series, team, hotel, casino or sponsor', leaks.join(', '))
 
+// privacy and analytics: every page links the policy, and the tag is on every page or on none, with consent set before config
+const unlinked = htmlFiles.filter((f) => !/404\.html$/.test(f) && !read(f).includes('href="/privacy/"')).map((f) => relative(dist, f))
+check(existsSync(join(dist, 'privacy', 'index.html')) && unlinked.length === 0, 'privacy/index.html exists and every page links /privacy/', unlinked.join(', '))
+const tags = htmlFiles.map((f) => [relative(dist, f), [...read(f).matchAll(/<script>([^<]*googletagmanager\.com\/gtag\/js[\s\S]*?)<\/script>/g)].map((m) => m[1])])
+const withTag = tags.filter(([, t]) => t.length > 0)
+const badTags = withTag.filter(([, t]) => {
+  const at = (needle) => t[0].indexOf(needle)
+  return t.length !== 1 || at("gtag('consent','default'") < 0 || at("gtag('consent','default'") > at("gtag('config'") || at("gtag('config'") > at('createElement(\'script\')') || t[0].includes('@')
+})
+check(withTag.length === 0 || (withTag.length === htmlFiles.length && badTags.length === 0), `the analytics tag is on ${withTag.length ? 'every page, consent defaults first' : 'no page (no measurement ID yet)'}`, withTag.length !== htmlFiles.length ? `${withTag.length} of ${htmlFiles.length} pages` : badTags.map(([f]) => f).join(', '))
+
 console.log(`\n${failed ? `${failed} check(s) failed` : 'all checks passed'}`)
 process.exit(failed ? 1 : 0)

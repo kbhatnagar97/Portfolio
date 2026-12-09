@@ -89,7 +89,7 @@ const read = (stage: HTMLElement): IEdit | undefined => {
     from: Number(el.dataset.from),
     // a clip runs to its own slot unless it spans several, as the search layer does
     to: Number(el.dataset.to ?? el.dataset.from),
-    track: el.closest<HTMLElement>('.tracks__row')?.dataset.track ?? '',
+    track: el.closest<HTMLElement>('.tracks__row')?.dataset.lane ?? '',
   }));
   const endFrame = [...frames.values()].find((f) => f.hasAttribute('data-end'))?.dataset.frame ?? '';
   const first = cards.find((k) => k.kind === 'clip');
@@ -116,7 +116,7 @@ const read = (stage: HTMLElement): IEdit | undefined => {
     captions,
     endCaption: caption.textContent ?? '',
     clips: clipsOnTracks,
-    rows: [...stage.querySelectorAll<HTMLElement>('.tracks__row[data-track]')].map((el) => ({ el, track: el.dataset.track ?? '' })),
+    rows: [...stage.querySelectorAll<HTMLElement>('.tracks__row[data-lane]')].map((el) => ({ el, track: el.dataset.lane ?? '' })),
     cards,
     // before the first card reaches the line: the playhead at IN, the brief on screen, every clip still ahead
     start: { slot: -1, frame: first?.frame ?? endFrame, readout: now.textContent ?? '' },

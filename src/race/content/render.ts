@@ -454,6 +454,7 @@ export const renderFooter = (): string =>
     ...footerLines().map((text) => element('p', 'race-footer__line', text)),
     anchor('race-footer__credits', CREDITS_HREF, FOOTER.credits),
     anchor('race-footer__about', ABOUT_HREF, FOOTER.about),
+    anchor('race-footer__about', '/privacy/', 'Privacy'),
   ].join('');
 
 /** Every string main.ts and lights-test.ts may show (gdd 10.1): they import no content, so the page carries it. */

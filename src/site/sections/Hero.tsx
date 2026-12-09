@@ -64,13 +64,13 @@ const Hero = () => {
         </h1>
         <p className='hero__intro'>{PROFILE.intro}</p>
         <div className='hero__actions'>
-          <a ref={primary} className='btn btn--solid' href='#work' onClick={(e) => go(e, '#work')}>
+          <a ref={primary} className='btn btn--solid' href='#work' onClick={(e) => go(e, '#work')} data-track='hero_work'>
             See the work
           </a>
-          <a className='btn btn--ghost' href='#skills' onClick={(e) => go(e, '#skills')}>
+          <a className='btn btn--ghost' href='#skills' onClick={(e) => go(e, '#skills')} data-track='hero_skills'>
             What I do
           </a>
-          <a className='btn btn--ghost' href='/about/'>
+          <a className='btn btn--ghost' href='/about/' data-track='hero_about'>
             Who I am
           </a>
           <a className='btn btn--ghost' href='/race/'>

@@ -3,6 +3,7 @@ import { startSmoothScroll, ScrollTrigger } from './smooth';
 import { automationById, projectById, projectBySlug } from './data';
 import { useReveals } from './motion';
 import { lazyOrNothing } from './lazy';
+import { track } from './track';
 import Nav from './sections/Nav';
 import Hero from './sections/Hero';
 import Skills from './sections/Skills';
@@ -33,7 +34,17 @@ const Site = () => {
   const project = openId ? projectById(openId) : undefined;
   const flow = labId ? automationById(labId) : undefined;
   // automations open their interactive board instead of the story modal; the lab's sound unlocks inside this click
-  const open = (id: string) => (automationById(id) ? (unlockEarly(), setLabId(id)) : (setModalOn(true), setOpenId(id)));
+  const open = (id: string) => {
+    const isFlow = !!automationById(id);
+    track('select_content', { content_type: isFlow ? 'automation' : 'project', content_id: id });
+    if (isFlow) {
+      unlockEarly();
+      setLabId(id);
+    } else {
+      setModalOn(true);
+      setOpenId(id);
+    }
+  };
 
   useEffect(() => {
     const stop = startSmoothScroll();
