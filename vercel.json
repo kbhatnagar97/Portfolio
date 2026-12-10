@@ -5,6 +5,7 @@
   ],
   "redirects": [
     { "source": "/crew", "destination": "/", "permanent": true },
+    { "source": "/crew/", "destination": "/", "permanent": true },
     { "source": "/crew/:path*", "destination": "/", "permanent": true },
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.kshitijbhatnagar.com" }], "destination": "https://kshitijbhatnagar.com/:path*", "permanent": true }
   ],
