@@ -77,7 +77,7 @@ ${early.map(([years, place, what, grade]) => `<li><span class="early__y">${esc(y
 };
 // #endregion
 
-// #region Skills: the tools ranked by how many of my builds use them, a different view from the home's pit stop
+// #region Skills: the tools ranked by how many of my builds use them, a different view from the race's pit stop
 const TOOL_BARS = 10;
 
 const skillsSection = () => {

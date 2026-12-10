@@ -1,25 +1,34 @@
-import { useEffect, useState, type MouseEvent } from 'react';
-import { SITE_NAV } from '../../html/nav';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { lockScroll, scrollToHash } from '../smooth';
 import { PROFILE } from '../data';
-import { lockScroll, plainClick, scrollToHash } from '../scroll';
 
-// the static pages' links into the home's sections are plain anchors here
-const LINKS = SITE_NAV.map((l) => ({ label: l.label, href: l.href.replace(/^\/#/, '#') }));
-const ANCHORS = LINKS.filter((l) => l.href.startsWith('#'));
+const LINKS = [
+  { href: '#skills', label: 'Skills' },
+  { href: '#work', label: 'Work' },
+  { href: '#case-studies', label: 'Case studies' },
+  { href: '#automations', label: 'Automations' },
+  { href: '#journey', label: 'Journey' },
+  { href: '#process', label: 'Process' },
+  { href: '#contact', label: 'Contact' },
+];
 
-/** The one header: the monogram home, five links, and a sheet on small screens. */
 const Nav = () => {
   const [active, setActive] = useState('');
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const progress = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const io = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && setActive(`#${e.target.id}`)), { rootMargin: '-45% 0px -50% 0px' });
-    ANCHORS.forEach((l) => {
-      const el = document.querySelector(l.href);
-      if (el) io.observe(el);
-    });
+    const sections = LINKS.map((l) => document.querySelector(l.href)).filter((el): el is Element => !!el);
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && setActive(`#${e.target.id}`)),
+      { rootMargin: '-45% 0px -50% 0px' },
+    );
+    sections.forEach((s) => io.observe(s));
+
     const onScroll = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (progress.current) progress.current.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
       setScrolled(scrollY > 40);
       if (scrollY < innerHeight * 0.5) setActive('');
     };
@@ -43,38 +52,43 @@ const Nav = () => {
   }, [open]);
 
   const go = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (!href.startsWith('#') || !plainClick(e)) return;
     e.preventDefault();
-    // unlock first: a locked page cannot scroll
+    // unlock before scrolling: a stopped Lenis ignores scrollTo
     lockScroll(false);
     setOpen(false);
-    void scrollToHash(href);
+    scrollToHash(href);
   };
 
-  const links = LINKS.map((l) => (
-    <a key={l.href} href={l.href} onClick={(e) => go(e, l.href)} className={active === l.href ? 'is-active' : undefined} aria-current={active === l.href ? 'true' : undefined}>
-      {l.label}
-    </a>
-  ));
-
   return (
-    <header className={`nav${scrolled ? ' nav--scrolled' : ''}${open ? ' nav--open' : ''}`}>
-      <a href='#top' className='nav__mark' onClick={(e) => go(e, '#top')} aria-label={`${PROFILE.name}, back to the top`}>
-        <span className='nav__logo' aria-hidden='true'>
-          KB
-        </span>
+    <header className={`nav ${scrolled ? 'nav--scrolled' : ''} ${open ? 'nav--open' : ''}`}>
+      <div className='nav__progress' ref={progress} aria-hidden='true' />
+      <a href='#top' className='nav__mark' onClick={(e) => go(e, '#top')} aria-label={`${PROFILE.name}, back to top`}>
+        <span className='nav__logo'>KB</span>
         <span className='nav__name'>{PROFILE.name}</span>
       </a>
-      <nav className='nav__links' aria-label='Site'>
-        {links}
+      <nav className='nav__links' aria-label='Sections'>
+        {LINKS.map((l, i) => (
+          <a key={l.href} href={l.href} onClick={(e) => go(e, l.href)} className={active === l.href ? 'is-active' : ''} aria-current={active === l.href ? 'true' : undefined}>
+            <span className='nav__num'>0{i + 1}</span>
+            {l.label}
+          </a>
+        ))}
       </nav>
-      <button type='button' className='nav__menu' aria-expanded={open} aria-controls='nav-sheet' onClick={() => setOpen((o) => !o)}>
+      <a className='nav__cta' href={`mailto:${PROFILE.email}`}>
+        Say hello
+      </a>
+      <button type='button' className='nav__menu' aria-expanded={open} aria-controls='mobile-menu' onClick={() => setOpen((o) => !o)}>
         <span className='sr-only'>{open ? 'Close menu' : 'Open menu'}</span>
         <span aria-hidden='true' />
         <span aria-hidden='true' />
       </button>
-      <div id='nav-sheet' className='nav__sheet' hidden={!open}>
-        {links}
+      <div id='mobile-menu' className='nav__sheet' data-lenis-prevent hidden={!open}>
+        {LINKS.map((l, i) => (
+          <a key={l.href} href={l.href} onClick={(e) => go(e, l.href)}>
+            <span className='nav__num'>0{i + 1}</span>
+            {l.label}
+          </a>
+        ))}
         <a href={`mailto:${PROFILE.email}`} className='nav__sheet-mail'>
           {PROFILE.email}
         </a>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
-import { lockScroll } from '../scroll';
+import { lockScroll } from '../scroll-lock';
 import { PROJECTS, statusLabel, type IProject } from '../data';
 import Media from '../Media';
 
@@ -60,6 +60,7 @@ const ProjectModal = ({ project, onClose, onNavigate }: IProjectModalProps) => {
         role='dialog'
         aria-modal='true'
         aria-labelledby='modal-title'
+        data-lenis-prevent
         style={{ '--accent': project.accent } as CSSProperties}
         initial={{ y: 60, opacity: 0, scale: 0.98 }}
         animate={{ y: 0, opacity: 1, scale: 1 }}

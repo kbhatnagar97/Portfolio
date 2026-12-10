@@ -1,5 +1,5 @@
-// The site's five top level links: the static pages' header reads them, and the home's nav can import them too, so both
-// always agree. No imports, so it bundles into the browser for free.
+// The site's five top level links: the static pages' header and the race journey's nav both read them, so they always
+// agree. No imports, so it bundles into the browser for free.
 
 export interface ISiteLink {
   readonly label: string;
@@ -11,8 +11,8 @@ export interface ISiteLink {
 export const SITE_NAV: readonly ISiteLink[] = [
   { label: 'Work', href: '/#work', section: ['/projects/', '/case-studies/'] },
   { label: 'Automations', href: '/automations/' },
-  // the home's games section offers both races side by side
-  { label: 'Play', href: '/#play', section: ['/race/'] },
+  // the race journey, whose last page offers both games side by side
+  { label: 'Play', href: '/race/', section: ['/race/'] },
   { label: 'About', href: '/about/' },
   // every page ends in its contact block, so this stays on the page it is clicked on
   { label: 'Contact', href: '#contact' },

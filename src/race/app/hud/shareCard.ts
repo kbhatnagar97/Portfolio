@@ -15,19 +15,15 @@ const DISPLAY = "'Saira', 'Arial Black', sans-serif";
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const TITLE_PX = 168;
 
-/** The time first, then the points and passes when racing, or the tokens and the best combo when collecting. */
-const stats = (result: IFinishView): readonly (readonly [label: string, value: string])[] =>
-  result.mode === 'compete'
-    ? [
-        [COPY.finish.time, result.raceTime],
-        [COPY.finish.points, points(result.points)],
-        [COPY.finish.overtakes, String(result.overtakes)],
-      ]
-    : [
-        [COPY.finish.time, result.raceTime],
-        [COPY.finish.collected, `${result.collected}/${result.tokens}`],
-        [COPY.finish.combo, fill(COPY.hud.combo, { n: result.bestCombo })],
-      ];
+/** The time and the tokens, with the points between them when racing (the title has the place) or the best combo
+ * after them when collecting (the title has the points). */
+const stats = (result: IFinishView): readonly (readonly [label: string, value: string])[] => {
+  const time = [COPY.finish.time, result.raceTime] as const;
+  const tokens = [COPY.finish.collected, `${result.collected}/${result.tokens}`] as const;
+  return result.mode === 'compete'
+    ? [time, [COPY.finish.points, points(result.points)], tokens]
+    : [time, tokens, [COPY.finish.combo, fill(COPY.hud.combo, { n: result.bestCombo })]];
+};
 
 const checkers = (ctx: CanvasRenderingContext2D, x: number, y: number, cell: number, columns: number) => {
   for (let column = 0; column < columns; column++)

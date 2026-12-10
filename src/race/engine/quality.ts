@@ -5,7 +5,7 @@ export const TIERS: Readonly<Record<TTierName, ITier>> = {
   high: {
     name: 'high',
     dprCap: 2,
-    pixelBudget: 3.7e6,
+    pixelBudget: 4.6e6,
     msaa: 4,
     bloomScale: 0.5,
     radialBlur: true,

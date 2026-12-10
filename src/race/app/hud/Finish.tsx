@@ -3,7 +3,7 @@ import { COPY, fill } from '../../content';
 import type { IFinishView, IHudSnapshot, IRaceActions, IStore } from '../../contracts';
 import { GAME_COPY } from '../../game/copy';
 import { VENUES, type IVenueInfo } from '../../venues';
-import { medalFor } from '../../venues/monaco/medal';
+import { medalFor } from '../../game/medal';
 import { Button } from './Button';
 import { points } from './format';
 import { drawShareCard } from './shareCard';
@@ -48,7 +48,7 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
   const raced = result.mode === 'compete' && result.fieldSize > 1;
   const gained = raced && result.gained > 0 ? (result.gained === 1 ? COPY.finish.gainedOne : fill(COPY.finish.gained, { n: result.gained })) : null;
   const best = result.best && !result.autodrive;
-  const medal = result.mode === 'collect' ? medalFor(result.collected, result.tokens) : null;
+  const medal = medalFor(result.collected, result.tokens);
   const card = useRef<File | null>(null);
   useEffect(() => again.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -81,17 +81,13 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
       <h2 id={id} className='hud-result__title'>
         {result.title}
       </h2>
-      {(medal || gained || best) && (
-        <p className='hud-result__tags'>
-          {medal && (
-            <span className='is-medal' data-medal={medal}>
-              {COPY.finish.medals[medal]}
-            </span>
-          )}
-          {gained && <span>{gained}</span>}
-          {best && <span className='is-best'>{COPY.finish.best}</span>}
-        </p>
-      )}
+      <p className='hud-result__tags'>
+        <span className='is-medal' data-medal={medal}>
+          {COPY.finish.medals[medal]}
+        </span>
+        {gained && <span>{gained}</span>}
+        {best && <span className='is-best'>{COPY.finish.best}</span>}
+      </p>
       <dl className='hud-result__main'>
         <div>
           <dt>{COPY.finish.time}</dt>
@@ -105,13 +101,10 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
         )}
       </dl>
       <ul className='hud-result__stats'>
-        {raced ? (
-          <Stat icon='overtake' value={String(result.overtakes)} label={COPY.finish.overtakes} />
-        ) : (
-          <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={COPY.finish.collected} />
-        )}
+        {raced && <Stat icon='overtake' value={String(result.overtakes)} label={COPY.finish.overtakes} />}
+        <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={COPY.finish.collected} />
         <Stat icon='combo' value={fill(COPY.hud.combo, { n: result.bestCombo })} label={COPY.finish.combo} />
-        <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />
+        {!raced && <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />}
       </ul>
       <div className='hud-result__actions'>
         <Button ref={again} className='hud-button hud-button--go' onClick={actions.restart}>

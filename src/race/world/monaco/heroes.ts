@@ -6,7 +6,7 @@ import { Color } from 'three';
 import { at, CASINO_S, GRANDSTANDS, HARBOUR_FRONT, PALACE, TUNNEL } from '../../track/monaco/data';
 import { BAY, GROUND, STOREY, STYLE } from './facade';
 import { box, cap, circle, counterClockwise, frustum, grow, lathe, quad, rectangle, walls, type IPaint, type TPoint, type TVec3 } from './geometry';
-import type { IKit, TSide } from './landmarks';
+import { named, PAVEMENT_WIDTH, type IKit, type TSide } from './kit';
 import { WATER_Y } from './site';
 
 const WHITE = '#f1efe9';
@@ -163,7 +163,7 @@ const stripBlock = (kit: IKit, s0: number, s1: number, side: TSide, near: number
   const level = Math.max(kit.point((s0 + s1) / 2, side * near).y, lowest(kit, outline));
   const top = facadeBlock(kit, outline, level, floors, upper, street, colour);
   shadeStrip(kit, s0, s1, side, near, far, level - 1, top + 1);
-  kit.reserve(kit.strip(s0 - 3, s1 + 3, side, near - 2, far + 4));
+  kit.reserve(kit.zone(s0 - 3, s1 + 3, side, near - 2, far + 4));
   return { outline, level, top };
 };
 
@@ -176,14 +176,15 @@ const towerDrum = (kit: IKit) => {
 };
 
 /** Balconies on floors f0 to f1. */
-const towerBalconies = (f0: number, f1: number) => (kit: IKit) => {
-  const { drum, street } = towerDrum(kit);
-  for (let f = f0; f < f1; f++) {
-    const y = street + GROUND + f * STOREY;
-    slab(kit, drum, y, 1.6, WHITE);
-    railing(kit, drum, y, 1.5);
-  }
-};
+const towerBalconies = (f0: number, f1: number) =>
+  named('towerBalconies', (kit) => {
+    const { drum, street } = towerDrum(kit);
+    for (let f = f0; f < f1; f++) {
+      const y = street + GROUND + f * STOREY;
+      slab(kit, drum, y, 1.6, WHITE);
+      railing(kit, drum, y, 1.5);
+    }
+  });
 
 const roundTower = (kit: IKit) => {
   kit.begin();
@@ -312,24 +313,26 @@ const hotelWest = (kit: IKit) => {
   terraces(kit, west, westStreet + GROUND, 9);
   flatRoof(kit, west, westTop);
   shadeStrip(kit, from, to, -1, 13, 34, westStreet - 1, westTop);
-  kit.reserve(kit.strip(from - 6, to + 6, -1, 0, 38));
+  kit.reserve(kit.zone(from - 6, to + 6, -1, 0, 38));
 };
 
 // spectators on the west wing's balconies, along its face and on its end toward the hairpin
 const hotelCrowd = (kit: IKit) => {
   const { from, to } = HOTEL;
   const westStreet = Math.max(hotelRoad(kit), lowest(kit, kit.strip(from, to, -1, 13, 34)));
+  // a balcony the wing lost to the hairpin's pavement has no spectators either
+  const onWing = (p: { readonly x: number; readonly z: number }, s: number) => kit.clearance(p.x, p.z, s) >= PAVEMENT_WIDTH;
   for (let f = 1; f <= 7; f++) {
     const y = westStreet + GROUND + (f - 1) * STOREY;
     for (let s = from + 2; s < to - 2; s += 3.6) {
       if (kit.random() > 0.55) continue;
       const p = kit.point(s, -34.7);
-      kit.props.crowd(p.x, y, p.z, kit.faceTrack(s, -1) + Math.PI, 3.3);
+      if (onWing(p, s)) kit.props.crowd(p.x, y, p.z, kit.faceTrack(s, -1) + Math.PI, 3.3);
     }
     for (let d = 15; d < 33; d += 3.6) {
       if (kit.random() > 0.7) continue;
       const p = kit.point(from - 0.7, -d);
-      kit.props.crowd(p.x, y, p.z, kit.heading(from), 3.3);
+      if (onWing(p, from)) kit.props.crowd(p.x, y, p.z, kit.heading(from), 3.3);
     }
   }
 };
@@ -359,7 +362,7 @@ const hotelEast = (kit: IKit) => {
   terraces(kit, east, eastStreet + GROUND, 4);
   flatRoof(kit, east, eastTop);
   shadeStrip(kit, from, to, 1, 11, 22, eastStreet - 1, eastTop);
-  kit.reserve(kit.strip(from - 6, to + 6, 1, 0, 25));
+  kit.reserve(kit.zone(from - 6, to + 6, 1, 0, 25));
 };
 
 /** A paved terrace over the tunnel where the hotel does not stand, so the shell's unlit roof is never seen from above:
@@ -388,7 +391,7 @@ const tunnelLid = (kit: IKit) => {
       const p = kit.point(s, seaward - 2);
       kit.props.palm(p.x, top, p.z, 8 + kit.random() * 3);
     }
-    kit.reserve(kit.strip(from, to, 1, -landward - 2, seaward + 2));
+    kit.reserve(kit.zone(from, to, 1, -landward - 2, seaward + 2));
   }
 };
 
@@ -442,8 +445,8 @@ const clubhouse = (kit: IKit) => {
 /** The pit building between the start straight and the pool: garages below, hospitality and a roof terrace above. */
 // the lane the road draws: in after Rascasse, behind the garages, out beside Sainte Devote
 const pitLane = (kit: IKit) => {
-  kit.reserve(kit.strip(at(2953), kit.track.length + at(140), -1, 4, 40));
-  kit.reserve(kit.strip(at(140), at(250), -1, 4, 22));
+  kit.reserve(kit.zone(at(2953), kit.track.length + at(140), -1, 4, 40));
+  kit.reserve(kit.zone(at(140), at(250), -1, 4, 22));
 };
 
 const pitBuilding = (kit: IKit) => {
@@ -651,15 +654,15 @@ const standSections = (kit: IKit, stand: IStand, k0: number, k1: number) => {
   }
   if (k1 === steps) {
     const near = kit.wall((from + to) / 2, 1) + STAND_GAP;
-    kit.reserve(kit.strip(from - 2, to + 2, 1, near - 1, near + depth + 3));
+    kit.reserve(kit.zone(from - 2, to + 2, 1, near - 1, near + depth + 3));
   }
 };
 
 /** A grandstand as load jobs of a few sections each. */
-const grandstand = (stand: IStand) => {
+const grandstand = (id: string, stand: IStand) => {
   const sections = Math.ceil((stand.to - stand.from) / SECTION);
-  return Array.from({ length: Math.ceil(sections / SECTIONS_PER_JOB) }, (_, n) => (kit: IKit) =>
-    standSections(kit, stand, n * SECTIONS_PER_JOB, Math.min(sections, (n + 1) * SECTIONS_PER_JOB)),
+  return Array.from({ length: Math.ceil(sections / SECTIONS_PER_JOB) }, (_, n) =>
+    named(`${id} grandstand`, (kit) => standSections(kit, stand, n * SECTIONS_PER_JOB, Math.min(sections, (n + 1) * SECTIONS_PER_JOB))),
   );
 };
 
@@ -686,7 +689,7 @@ export const HEROES: readonly ((kit: IKit) => void)[] = [
   rockSlope,
   palace,
   palaceTowers,
-  ...GRANDSTANDS.flatMap(({ from, to, rows, seats, roofed, water }) =>
-    grandstand({ from, to, rows, seats: seats === 'red' ? RED_SEATS : BLUE_SEATS, roofed, water }),
+  ...GRANDSTANDS.flatMap(({ id, from, to, rows, seats, roofed, water }) =>
+    grandstand(id, { from, to, rows, seats: seats === 'red' ? RED_SEATS : BLUE_SEATS, roofed, water }),
   ),
 ];

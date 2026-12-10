@@ -123,6 +123,7 @@ export interface ICityDeps {
 export interface ICity {
   readonly near: Object3D; // main scene
   readonly far: Object3D; // far band: the far copy of the city and the hillside blanket
+  readonly buildings: readonly IBuilding[]; // every building laid out so far
   layoutJobs(): IBuildJob[]; // street walls and hillsides, registering shade boxes
   finishJobs(): IBuildJob[]; // after the shade grid: shade lines, details and GPU arrays
   show(visible: Uint8Array, density: number): void;
@@ -517,6 +518,7 @@ export const createCity = (deps: ICityDeps): ICity => {
   return {
     near: nearGroup,
     far: farGroup,
+    buildings,
     layoutJobs: () => [
       ...Array.from({ length: chunks.count }, (_, chunk) => ({ label: 'streets', weight: 2, run: () => frontage(chunk) })),
       ...slicedJobs('hillsides', 64, fillRows, fill),

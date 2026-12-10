@@ -90,7 +90,7 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
   const events = createEvents();
   const { of } = events;
   const notes = createNotes();
-  const tokens = createTokens(track, mode);
+  const tokens = createTokens(track);
   const state: TGameStateWritable = {
     phase: 'intro',
     assist: 'assisted',

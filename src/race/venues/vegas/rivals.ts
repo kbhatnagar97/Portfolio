@@ -1,5 +1,5 @@
 // The 11 rivals of the Las Vegas race: the real 2026 starting grid, second to twelfth (the replica pack, section d).
-// The player drives the pole car. Team ids name the team's marks in src/race/brands; colours are the teams' liveries.
+// The player drives the real pole car from the back of this grid. Team ids name the team's marks in src/race/brands; colours are the teams' liveries.
 import type { ICarInfo, IRivalInfo } from '../../contracts';
 
 type TLivery = ICarInfo['livery'];

@@ -5,7 +5,7 @@ import { FogExp2, Scene, Vector2, Vector3 } from 'three';
 import type { ILightProbe, ITokenField, IWorld, TCreateWorld } from '../../contracts';
 import { onMoment, type IMoment } from '../../game/moments';
 import { TUNNEL } from '../../track/monaco/data';
-import { medalFor, type TMedal } from '../../venues/monaco/medal';
+import { medalFor, type TMedal } from '../../game/medal';
 import { createFarBand, type IFarBand } from '../far';
 import { createFireworks, SHELLS } from '../fireworks';
 import { createFinale, createFrameSpots, type IFinaleVolley } from '../frame';

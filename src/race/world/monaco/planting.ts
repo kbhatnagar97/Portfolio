@@ -3,13 +3,14 @@
 // seafront and the quays, and the stone balustrade above the sea at Portier.
 import { at, BARRIER_ZONES, HARBOUR_FRONT, KERBS, LIGHT_PANELS, PIT_LANE, sectionById, TUNNEL } from '../../track/monaco/data';
 import { box } from './geometry';
-import type { IKit, TSide } from './landmarks';
+import { named, type IKit, type TSide } from './kit';
 import type { ITrackNear } from './site';
 
 const LAMP_EVERY = 32;
 const LAMP_OUT = 1.8; // pavement behind the barrier face
 const PAVEMENT = 0.12; // kerb height of the pavement above the road
 const ROOM = 3; // metres kept between a tree trunk and a lamp post
+const GROVE_ROOM = 5; // metres from a grove trunk to another pass's barrier face: its pavement and the crown's lean
 const BALUSTRADE = { from: at(1405), to: at(1500), out: 2.85, plinth: 0.25, rail: 0.97, top: 1.1, pitch: 0.32, piece: 2 } as const;
 const STONE = '#ddd5c4';
 
@@ -18,10 +19,11 @@ type TPlant = (kit: IKit, x: number, y: number, z: number) => void;
 const within = (kit: IKit, s: number, from: number, to: number) => kit.track.wrap(s - from) <= kit.track.wrap(to - from);
 const firstLamp = (side: TSide) => (side === 1 ? 0 : LAMP_EVERY / 2); // the two sides alternate
 
-/** Free ground: not water, no landmark on it, and no other leg of the track right beside it. */
-const clear = (kit: IKit, x: number, z: number) => {
+/** Free ground for a post or a trunk on the pavement at s: not water, no landmark on it, and as far from any other
+ * pass of the lap as a street light stands from its own. */
+const clear = (kit: IKit, x: number, z: number, s: number) => {
   const near: ITrackNear = { s: 0, d: 0, clearance: 0 };
-  return !kit.site.isWater(x, z) && !kit.occupied(x, z) && kit.site.near(x, z, near).clearance > 1;
+  return !kit.site.isWater(x, z) && !kit.occupied(x, z) && kit.site.near(x, z, near).clearance > 1 && kit.clearance(x, z, s) >= LAMP_OUT;
 };
 
 /** False where a post would stand in the tunnel, on the pit wall, on the hairpin island, in an escape road or by a
@@ -39,7 +41,7 @@ const lamps = (kit: IKit, side: TSide) => {
   for (let s = firstLamp(side); s < kit.track.length; s += LAMP_EVERY) {
     if (!lampEdge(kit, s, side)) continue;
     const p = kit.point(s, side * (kit.wall(s, side) + LAMP_OUT));
-    if (clear(kit, p.x, p.z)) kit.props.lamp(p.x, p.y + PAVEMENT, p.z, kit.faceTrack(s, side));
+    if (clear(kit, p.x, p.z, s)) kit.props.lamp(p.x, p.y + PAVEMENT, p.z, kit.faceTrack(s, side));
   }
 };
 
@@ -49,7 +51,7 @@ const row = (kit: IKit, s0: number, s1: number, side: TSide, step: number, out: 
     const along = kit.track.wrap(s - firstLamp(side)) % LAMP_EVERY;
     if (out < LAMP_OUT + ROOM && Math.min(along, LAMP_EVERY - along) < ROOM) continue;
     const p = kit.point(s, side * (kit.wall(s, side) + out + kit.random() * 0.6));
-    if (clear(kit, p.x, p.z)) plant(kit, p.x, kit.site.ground(p.x, p.z), p.z);
+    if (clear(kit, p.x, p.z, s)) plant(kit, p.x, kit.site.ground(p.x, p.z), p.z);
   }
 };
 
@@ -76,26 +78,27 @@ const balustrade = (kit: IKit) => {
 
 /** Planting in placement order, one load job each. */
 export const PLANTING: readonly ((kit: IKit) => void)[] = [
-  (kit) => lamps(kit, 1),
-  (kit) => lamps(kit, -1),
+  named('street lights on the left', (kit) => lamps(kit, 1)),
+  named('street lights on the right', (kit) => lamps(kit, -1)),
   // umbrella pines between the start straight's stand and its buildings, and a grove inside Sainte Devote beyond the
   // pit exit lane
-  (kit) => {
+  named('umbrella pines', (kit) => {
     row(kit, at(3300), kit.track.length + at(95), 1, 14, 7, pine);
-    const grove = kit.strip(at(150), at(235), -1, 23, 42);
+    const grove = kit.strip(at(150), at(235), -1, 23, 42); // the Tabac arc runs through its far side
     kit.reserve(grove);
     kit.garden(grove);
     for (let k = 0; k < 9; k++) {
-      const p = kit.point(at(152) + kit.random() * 80, -(25 + kit.random() * 15));
-      if (!kit.site.isWater(p.x, p.z)) pine(kit, p.x, kit.site.ground(p.x, p.z), p.z);
+      const s = at(152) + kit.random() * 80;
+      const p = kit.point(s, -(25 + kit.random() * 15));
+      if (!kit.site.isWater(p.x, p.z) && kit.clearance(p.x, p.z, s) >= GROVE_ROOM) pine(kit, p.x, kit.site.ground(p.x, p.z), p.z);
     }
-  },
+  }),
   // plane trees on the harbour side of the climb; palms on the seafront at Portier, the harbour quays and the pool quay
-  (kit) => {
+  named('tree rows', (kit) => {
     row(kit, at(330), sectionById('beau-rivage-climb').to, -1, 12, 2, planeTree);
     row(kit, at(1395), at(1500), 1, 9, 1.4, palm);
     row(kit, HARBOUR_FRONT.from + 10, HARBOUR_FRONT.arcFrom, 1, 10, 2.2, palm);
     row(kit, HARBOUR_FRONT.arcTo, at(2550), 1, 10, 2.2, palm);
-  },
+  }),
   balustrade,
 ];

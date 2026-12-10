@@ -64,8 +64,8 @@ const closure = (bundle: TBundle, start: string) => {
   return [...seen];
 };
 
-// the home, the playground, the build time code and the React and three.js stacks never reach a case page
-const FORBIDDEN = /\/src\/(site|play|html)\/|\/src\/cases\/(build\/|registry\.ts)|\/node_modules\/(react|react-dom|three|framer-motion|@react-three)\//;
+// the home, the race journey, the playground, the build time code and the React and three.js stacks never reach a case page
+const FORBIDDEN = /\/src\/(site|journey|play|html)\/|\/src\/cases\/(build\/|registry\.ts)|\/node_modules\/(react|react-dom|three|framer-motion|@react-three)\//;
 
 export const assertCaseIsolation = (bundle: TBundle, name: string, assets: IEntryAssets) => {
   for (const f of closure(bundle, assets.js)) {

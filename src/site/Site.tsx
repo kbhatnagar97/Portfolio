@@ -1,43 +1,77 @@
 import { Suspense, useEffect, useState } from 'react';
-// the base sheet goes first, so every section's own rules override it
-import './site.scss';
+import { startSmoothScroll, ScrollTrigger } from './smooth';
 import { automationById, projectById, projectBySlug } from './data';
+import { useReveals } from './motion';
 import { lazyOrNothing } from './lazy';
 import { track } from './track';
 import Nav from './sections/Nav';
 import Hero from './sections/Hero';
-import Drive from './lap/Drive';
-import PitStop from './finish/PitStop';
-import Debrief from './finish/Debrief';
-import Stints from './finish/Stints';
-import Driver from './finish/Driver';
-import Garage from './finish/Garage';
-import PitLane from './finish/PitLane';
-import Footer from './finish/Footer';
-import './finish/finish.scss';
+import Skills from './sections/Skills';
+import Work from './sections/Work';
+import CaseStudies from './sections/CaseStudies';
+import Automations from './sections/Automations';
+import Journey from './sections/Journey';
+import Process from './sections/Process';
+import Contact from './sections/Contact';
+import { unlockEarly } from './audio/early';
+import './site.scss';
 
-// framer-motion only ships with the project story, so it is fetched on idle instead of blocking first paint
+const Scene = lazyOrNothing(() => import('./scene/Scene'));
+// the lab and its audio engine stay out of the main chunk
+const loadLab = () => import('./sections/WorkflowLab');
+const WorkflowLab = lazyOrNothing(loadLab);
+// framer-motion only ships with the modal and lightbox, so it is fetched on idle instead of blocking first paint
 const loadModal = () => import('./sections/ModalLayer');
 const ModalLayer = lazyOrNothing(loadModal);
-// an automation's interactive board, opened from /automations/ through /?lab=<id>
-const WorkflowLab = lazyOrNothing(() => import('./sections/WorkflowLab'));
 
-/** The home: the wheel, the lights, the lap, the flag and the finish. */
 const Site = () => {
   const [openId, setOpenId] = useState<string>();
   const [modalOn, setModalOn] = useState(false);
   const [labId, setLabId] = useState<string>();
-  const project = openId ? projectById(openId) : undefined;
+  const [sceneReady, setSceneReady] = useState(false);
+  useReveals();
 
+  const project = openId ? projectById(openId) : undefined;
+  const flow = labId ? automationById(labId) : undefined;
+  // automations open their interactive board instead of the story modal; the lab's sound unlocks inside this click
   const open = (id: string) => {
-    track('select_content', { content_type: 'project', content_id: id });
-    setModalOn(true);
-    setOpenId(id);
+    const isFlow = !!automationById(id);
+    track('select_content', { content_type: isFlow ? 'automation' : 'project', content_id: id });
+    if (isFlow) {
+      unlockEarly();
+      setLabId(id);
+    } else {
+      setModalOn(true);
+      setOpenId(id);
+    }
   };
 
   useEffect(() => {
+    const stop = startSmoothScroll();
+    // three.js loads after first paint so the text is never waiting on WebGL
     const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 200));
-    idle(() => void loadModal().catch(() => undefined));
+    idle(() => {
+      setSceneReady(true);
+      void loadModal().catch(() => undefined);
+      void import('./sections/Lightbox').catch(() => undefined);
+    });
+    const refresh = () => ScrollTrigger.refresh();
+    document.fonts?.ready.then(refresh);
+    // fetch the lab a screen before its cards come into view, so the first open is instant
+    const io = new IntersectionObserver(
+      (es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        void loadLab().catch(() => undefined);
+      },
+      { rootMargin: '100% 0px' },
+    );
+    const autos = document.getElementById('automations');
+    if (autos) io.observe(autos);
+    return () => {
+      io.disconnect();
+      stop();
+    };
   }, []);
 
   // /?project=<slug> brings the static project pages back into the story, /?lab=<id> opens an automation's board
@@ -58,26 +92,31 @@ const Site = () => {
 
   return (
     <div className='site'>
+      {sceneReady && (
+        <Suspense fallback={null}>
+          <Scene />
+        </Suspense>
+      )}
+      <div className='grain' aria-hidden='true' />
       <Nav />
       <main>
         <Hero />
-        <Drive />
-        <PitStop />
-        <Debrief />
-        <Stints />
-        <Driver />
-        <Garage onOpen={open} />
-        <PitLane />
+        <Skills onOpen={open} />
+        <Work onOpen={open} />
+        <CaseStudies />
+        <Automations onOpen={open} />
+        <Journey />
+        <Process />
+        <Contact />
       </main>
-      <Footer />
       {modalOn && (
         <Suspense fallback={null}>
           <ModalLayer project={project} onNavigate={open} onClose={() => setOpenId(undefined)} />
         </Suspense>
       )}
-      {labId && (
+      {flow && (
         <Suspense fallback={null}>
-          <WorkflowLab key={labId} id={labId} onClose={() => setLabId(undefined)} />
+          <WorkflowLab key={flow.id} id={flow.id} onClose={() => setLabId(undefined)} />
         </Suspense>
       )}
     </div>

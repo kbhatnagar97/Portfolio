@@ -23,7 +23,8 @@ export const PLAN: ILapPlan = {
   links: [
     { id: 'beau-rivage', before: 10, turn: 25, radius: 260, after: 10, width: 11.5 }, // gentle enough to count as a straight
     { id: 'mirabeau', before: 20, turn: -120, radius: 40, after: 10, width: 10 },
-    { id: 'lower-mirabeau', before: 10, turn: -106, radius: 35, after: 10, width: 9 },
+    // after 30: the tunnel stays the real 50 m from the hairpin apex, so the hotel's 34 m deep wing clears the hairpin
+    { id: 'lower-mirabeau', before: 10, turn: -106, radius: 35, after: 30, width: 9 },
     { id: 'harbour-front', before: null, turn: null, radius: 60, after: null, width: 11.5 }, // stands for Tabac
   ],
 };

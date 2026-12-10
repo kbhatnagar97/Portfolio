@@ -6,6 +6,7 @@ import type { IGameState, ITrack } from '../contracts';
 import { CAR_WIDTH } from '../sim/contact';
 import { PLAYER, type IField } from '../sim/field';
 import type { IEvents } from './events';
+import { medalFor } from './medal';
 import { emitMoment } from './moments';
 import { note, NOTE, type INotes } from './notes';
 import type { IRewindPart } from './rewind';
@@ -317,7 +318,10 @@ export const createRules = ({ track, field, tokens, state, events, notes, crash 
       return !Number.isNaN(field.finishS[PLAYER]);
     },
     bank() {
-      const points = rivals === 0 ? POINTS.collectFinish : FINISH_POINTS[Math.min(FINISH_POINTS.length, state.position) - 1];
+      // alone the lap itself pays the collect bank; in a field the place pays, and gold's share of the tokens adds it
+      const place = rivals === 0 ? 0 : FINISH_POINTS[Math.min(FINISH_POINTS.length, state.position) - 1];
+      const gold = medalFor(state.collected, tokens.tokens.length) === 'gold';
+      const points = place + (rivals === 0 || gold ? POINTS.collectFinish : 0);
       score.bank(points);
       return points;
     },

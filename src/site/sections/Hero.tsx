@@ -1,119 +1,96 @@
-import { useEffect, useRef, type CSSProperties, type MouseEvent } from 'react';
-import { preload } from 'react-dom';
-import { CV_HREF, PROFILE } from '../data';
-import { drive } from '../drive-stage';
-import { plainClick, scrollToHash } from '../scroll';
-import { WHEEL_BUTTONS } from '../wheel/buttons';
-import { restSpot } from '../wheel/model/framing';
-import { CAP_TOP } from '../wheel/model/layout';
-import { useWheel } from '../wheel/useWheel';
-import '../wheel/hero.scss';
+import { useEffect, useRef, type MouseEvent } from 'react';
+import { gsap, SplitText, scrollToHash } from '../smooth';
+import { useMagnetic } from '../motion';
+import { AWARD_COUNT, LIVE_COUNT, PROFILE, PROJECTS, YEARS_EXPERIENCE } from '../data';
+import { SHAPE } from '../scene/waypoints';
 
-const NAME_FONT = '/fonts/saira-black-italic-caps.woff2';
-const STILL_SRCSET = [640, 960, 1280].map((w) => `/wheel/wheel-${w}.webp ${w}w`).join(', ');
-// the box's width in each layout (hero.scss), so the browser fetches the smallest still that stays sharp
-const STILL_SIZES = '(max-width: 900px) min(100vw, 600px), (max-aspect-ratio: 4/5) min(100vw, 600px), min(50vw, 100vh - 96px, 780px)';
-const [FIRST_NAME, ...REST_NAME] = PROFILE.name.split(' ');
-// where each cap sits on the still at rest, so its twin link covers it before and after three.js loads
-const TWINS = WHEEL_BUTTONS.map((b) => {
-  const at = restSpot(b.x, b.y, CAP_TOP);
-  return { b, style: { left: `${(at.left * 100).toFixed(2)}%`, top: `${(at.top * 100).toFixed(2)}%`, '--cap': b.color } as CSSProperties };
-});
-const LABEL_GAP = 12;
-const LABEL_EDGE = 12;
+const STATS = [
+  { value: PROJECTS.length, label: 'projects built' },
+  { value: LIVE_COUNT, label: 'live right now' },
+  { value: YEARS_EXPERIENCE, label: 'years shipping' },
+  { value: AWARD_COUNT, label: 'awards at work' },
+];
 
-/** Puts each cap's label over its cap, or under it and inside the hero wherever the hero's edge would cut it. */
-const placeLabels = (section: HTMLElement) => {
-  const h = section.getBoundingClientRect();
-  for (const el of section.querySelectorAll<HTMLElement>('.wheel-hero__label')) {
-    const twin = section.querySelector<HTMLElement>(`.wheel-hero__twin[data-wheel="${el.dataset.for}"]`);
-    if (!twin) continue;
-    const t = twin.getBoundingClientRect();
-    const x = Math.min(Math.max(LABEL_EDGE, t.left - h.left + t.width / 2 - el.offsetWidth / 2), h.width - el.offsetWidth - LABEL_EDGE);
-    const above = t.top - h.top - LABEL_GAP - el.offsetHeight;
-    el.style.translate = `${Math.round(x)}px ${Math.round(above >= LABEL_EDGE ? above : t.bottom - h.top + LABEL_GAP)}px`;
-  }
-};
-
-/** The landing hero: the role, the name, three actions and a 3D racing wheel whose buttons are the site's navigation. */
 const Hero = () => {
-  const hero = useRef<HTMLElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const { lit, light, go } = useWheel(hero, box);
-  preload(NAME_FONT, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
+  const root = useRef<HTMLElement>(null);
+  const primary = useRef<HTMLAnchorElement>(null);
+  useMagnetic(primary);
 
   useEffect(() => {
-    const section = hero.current;
-    if (!section) return;
-    const place = () => placeLabels(section);
-    const resize = new ResizeObserver(place);
-    resize.observe(section);
-    void document.fonts.ready.then(place);
-    return () => resize.disconnect();
+    let ctx: gsap.Context | undefined;
+    let cancelled = false;
+    // split only once the display fonts are in, otherwise the chars are measured on fallback metrics
+    Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 800))]).then(() => {
+      if (cancelled || !root.current) return;
+      root.current.classList.add('is-ready');
+      ctx = gsap.context(() => {
+        const mm = gsap.matchMedia();
+        mm.add('(prefers-reduced-motion: no-preference)', () => {
+          // chars fade as they rise instead of sliding under a clip mask, so no glyph is ever sliced mid-reveal
+          const split = SplitText.create('.hero__line', { type: 'chars' });
+          gsap
+            .timeline({ defaults: { ease: 'expo.out' } })
+            .from(split.chars, { yPercent: 60, opacity: 0, duration: 1.4, stagger: 0.035 }, 0.15)
+            .fromTo('.hero__stat', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: 0.08 }, 0.9)
+            .fromTo('.hero__hint', { opacity: 0 }, { opacity: 1, duration: 1 }, 1.4);
+          gsap.utils.toArray<HTMLElement>('.hero__count').forEach((el) => {
+            const target = Number(el.dataset.value);
+            const counter = { v: 0 };
+            gsap.to(counter, { v: target, duration: 1.8, delay: 1, ease: 'power2.out', onUpdate: () => {
+                el.textContent = String(Math.round(counter.v));
+              },
+            });
+          });
+        });
+      }, root);
+    });
+    return () => {
+      cancelled = true;
+      ctx?.revert();
+    };
   }, []);
 
-  // Start race arms the lights once the page reaches the grid; the arrow only takes you there
-  const toGrid = (e: MouseEvent<HTMLAnchorElement>, arm: boolean) => {
-    if (!plainClick(e)) return;
+  const go = (e: MouseEvent<HTMLAnchorElement>, hash: string) => {
     e.preventDefault();
-    void scrollToHash('#drive').then(() => arm && drive.arm());
+    scrollToHash(hash);
   };
 
   return (
-    <section id='top' ref={hero} className='wheel-hero' aria-labelledby='hero-name'>
-      <div className='wheel-hero__copy'>
-        <p className='wheel-hero__role'>
-          {`${PROFILE.role}, `}
-          <span>{PROFILE.company}</span>
-        </p>
-        <h1 id='hero-name' className='wheel-hero__name'>
-          <span>{FIRST_NAME}</span> <span>{REST_NAME.join(' ')}</span>
+    <section id='top' className='hero' ref={root} data-shape={SHAPE.orb}>
+      <div className='hero__inner'>
+        <h1 className='hero__title'>
+          <span className='hero__line'>Kshitij</span>{' '}
+          <span className='hero__line hero__line--serif'>Bhatnagar</span>
         </h1>
-        <div className='wheel-hero__actions'>
-          <a className='wheel-hero__btn wheel-hero__btn--go' href='#drive' data-track='hero_start_race' onClick={(e) => toGrid(e, true)}>
-            <i aria-hidden='true' />
-            Start race
+        <p className='hero__intro'>{PROFILE.intro}</p>
+        <div className='hero__actions'>
+          <a ref={primary} className='btn btn--solid' href='#work' onClick={(e) => go(e, '#work')} data-track='hero_work'>
+            See the work
           </a>
-          <a className='wheel-hero__btn' href={CV_HREF} download data-track='hero_cv'>
-            Download CV
+          <a className='btn btn--ghost' href='#skills' onClick={(e) => go(e, '#skills')} data-track='hero_skills'>
+            What I do
           </a>
-          <a className='wheel-hero__btn' href={`mailto:${PROFILE.email}`} data-track='hero_email'>
-            Send email
+          <a className='btn btn--ghost' href='/about/' data-track='hero_about'>
+            Who I am
+          </a>
+          <a className='btn btn--ghost' href='/race/' data-track='hero_race'>
+            Race the Las Vegas night
           </a>
         </div>
       </div>
-      <div ref={box} className='wheel-hero__box'>
-        <img src='/wheel/wheel-960.webp' srcSet={STILL_SRCSET} sizes={STILL_SIZES} width={1280} height={960} alt='' aria-hidden='true' fetchPriority='high' />
-        <nav className='wheel-hero__twins' aria-label='Wheel buttons'>
-          {TWINS.map(({ b, style }) => (
-            <a
-              key={b.code}
-              href={b.href}
-              data-wheel={b.code}
-              data-track={b.track}
-              className={`wheel-hero__twin${lit === b.code ? ' is-lit' : ''}`}
-              style={style}
-              aria-label={`${b.label}: ${b.hint}`}
-              onPointerEnter={() => light(b.code)}
-              onPointerLeave={() => light(null)}
-              onFocus={() => light(b.code)}
-              onBlur={() => light(null)}
-              onClick={(e) => go(e, b)}
-            />
-          ))}
-        </nav>
-      </div>
-      {/* the caps' labels paint over the canvas, so a grip never hides one */}
-      {WHEEL_BUTTONS.map((b) => (
-        <p key={b.code} className={`wheel-hero__label${lit === b.code ? ' is-on' : ''}`} data-for={b.code} style={{ '--cap': b.color } as CSSProperties} aria-hidden='true'>
-          <b>{b.label}</b> {b.hint}
-        </p>
-      ))}
-      <a className='wheel-hero__down' href='#drive' aria-label='Scroll to the start line' data-track='hero_scroll' onClick={(e) => toGrid(e, false)}>
-        <svg viewBox='0 0 24 24' aria-hidden='true'>
-          <path d='M12 4v15m0 0-6.5-6.5M12 19l6.5-6.5' />
-        </svg>
-      </a>
+      <dl className='hero__stats'>
+        {STATS.map((s) => (
+          <div className='hero__stat' key={s.label}>
+            <dt>{s.label}</dt>
+            <dd className='hero__count' data-value={s.value}>
+              {s.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className='hero__hint' aria-hidden='true'>
+        <span className='hero__mouse' /> Scroll to explore. The particles react to your cursor.
+      </p>
     </section>
   );
 };

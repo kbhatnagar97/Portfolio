@@ -2,7 +2,7 @@
 // pontoons, and white superyachts moored stern to along the pontoons, the quays and the dike, as they lie on race weekend.
 import { Color } from 'three';
 import { box, cap, counterClockwise, lathe, rectangle, walls, type TPoint } from './geometry';
-import type { IKit } from './landmarks';
+import { named, type IKit } from './kit';
 import { at, HARBOUR_FRONT, WATER_Y } from '../../track/monaco/data';
 
 const CONCRETE = '#c9c3b6';
@@ -85,7 +85,7 @@ const PONTOONS = [168, 248, 326]; // off the north quay
 
 /** The harbour in placement order, one load job each: walls first, so the yachts keep off them. */
 export const HARBOUR: readonly ((kit: IKit) => void)[] = [
-  (kit) => {
+  named('breakwaters', (kit) => {
     breakwater(kit, JETTY, 14, 1.2, -1);
     const [lx, lz] = JETTY[JETTY.length - 1];
     lathe(kit.matte, lx, 1.2, lz, [[2.3, 0], [2.3, 0.6], [1.9, 1], [1.7, 8.4], [2.2, 8.6], [2.2, 8.9]], 16, kit.paint(WHITE));
@@ -93,25 +93,25 @@ export const HARBOUR: readonly ((kit: IKit) => void)[] = [
     lathe(kit.matte, lx, 11.4, lz, [[1.4, 0], [0.9, 0.5], [0.1, 1.2]], 12, kit.paint(LANTERN));
     kit.shade.addBox(lx, lz, 0, 4, 4, 1.2, 12.6);
     breakwater(kit, DIKE, 25, 2, 1);
-  },
-  ...PONTOONS.map((x) => (kit: IKit) => {
+  }),
+  ...PONTOONS.map((x, n) => named(`pontoon ${n + 1}`, (kit) => {
     const from = quayEdge(kit, x);
     const to = from + 86;
     box(kit.matte, x, (from + to) / 2, 0, 2.6, to - from, WATER_Y + 0.1, WATER_Y + 0.55, kit.paint(PONTOON));
     moor(kit, [x, from], [x, to], 1.3, 1, 18, 32);
     moor(kit, [x, from], [x, to], 1.3, -1, 18, 32);
-  }),
+  })),
   // superyachts along the dike's inner face, the jetty, the pool quay and the quay under the Rock
-  (kit) => {
+  named('yachts on the dike and the jetty', (kit) => {
     moor(kit, DIKE[2], DIKE[1], 12.5, -1, 45, 92);
     moor(kit, DIKE[1], DIKE[0], 12.5, -1, 45, 92);
     moor(kit, JETTY[0], JETTY[2], 7, -1, 36, 70);
-  },
-  (kit) => {
+  }),
+  named('yachts on the quays', (kit) => {
     const [from, to] = [HARBOUR_FRONT.arcTo, at(2505)];
     const pool0 = kit.point(from, kit.wall(from, 1) + 4.6);
     const pool1 = kit.point(to, kit.wall(to, 1) + 4.6);
     moor(kit, [pool0.x, pool0.z], [pool1.x, pool1.z], 0, 1, 30, 62);
     moor(kit, [214, 286], [468, 296], 0, 1, 28, 70);
-  },
+  }),
 ];

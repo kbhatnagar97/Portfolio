@@ -3,9 +3,9 @@
 // The hands stay out of frame. Steering wheel space: origin at the hub, x right, y up, z toward the driver.
 import { Color, Group, Mesh, PlaneGeometry, Vector3 } from 'three';
 import type { BufferGeometry } from 'three';
-import { SCREEN_Z } from '../../site/wheel/model/dash';
-import { DISPLAY, MM } from '../../site/wheel/model/layout';
-import { buildWheel } from '../../site/wheel/model/wheel';
+import { SCREEN_Z } from '../../journey/wheel/model/dash';
+import { DISPLAY, MM } from '../../journey/wheel/model/layout';
+import { buildWheel } from '../../journey/wheel/model/wheel';
 import type { IBuildJob } from '../contracts';
 import { detailed, lerp, plate, se, setConst, steps, surface, toIndexed } from './geometry';
 import type { ICarMaterials } from './materials';

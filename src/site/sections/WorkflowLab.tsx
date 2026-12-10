@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { gsap } from 'gsap';
-import { lockScroll, reducedMotion } from '../scroll';
+import { reducedMotion } from '../reduced-motion';
+import { lockScroll } from '../scroll-lock';
 import { audio, debugEvent } from '../audio/engine';
 import { sfx } from '../audio/sfx';
 import { music, type IClock } from '../audio/music';
@@ -1242,7 +1243,7 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
 
   const renderInspector = () =>
     node && (
-      <aside ref={sheet} className='lab__inspector' aria-label={`${node.label} details`}>
+      <aside ref={sheet} className='lab__inspector' aria-label={`${node.label} details`} data-lenis-prevent>
         <header>
           <p className='lab__mono'>
             Stage {flow.nodes.indexOf(node) + 1} of {flow.nodes.length} · {KIND_LABEL[node.kind]}
@@ -1284,7 +1285,7 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
     );
 
   const renderMissions = () => (
-    <div className='lab__missions' id='lab-missions' hidden={!missionsOpen}>
+    <div className='lab__missions' id='lab-missions' hidden={!missionsOpen} data-lenis-prevent>
       <p className='lab__mono'>
         Clearance · {rank} · {xp} / {MAX_XP} XP
       </p>
@@ -1374,7 +1375,7 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
           </div>
         </div>
       )}
-      <div ref={consoleRef} id='lab-log' className={`lab__console ${logOpen ? 'is-open' : ''}`} role='log' aria-live='polite' aria-label='Run log'>
+      <div ref={consoleRef} id='lab-log' className={`lab__console ${logOpen ? 'is-open' : ''}`} role='log' aria-live='polite' aria-label='Run log' data-lenis-prevent>
         {logs.length === 0 && <p className='lab__console-idle'>{isLive(flow) ? 'Standing by. Hit run and watch the data move.' : 'Standing by. Hit run for a sample of how a run will go; dashed stages are planned.'}</p>}
         {logs.map((l) => (
           <p key={l.id} className={l.tone ? `is-${l.tone}` : ''}>

@@ -35,6 +35,7 @@ const BURSTS = {
   corner: { out: 90, up: 85 },
   pass: { ahead: 140, up: 45 },
 } as const;
+const COMBO_SPOT = { out: 150, x: 0, y: 0.45 } as const; // of the camera's frame, as in Monaco
 // the flag's volleys burst at spots of the finish camera's frame, three at once round the car, then beside the card
 const FINALE: readonly IFinaleVolley[] = [
   { afterS: 0, out: 130, x: 0.45, y: 0.5 },
@@ -49,8 +50,11 @@ const FIREWORK_COLOURS = {
   vegas: [SHELLS.magenta, SHELLS.gold, SHELLS.cyan, SHELLS.white, SHELLS.green],
 } as const;
 const CROSSING_M = 40; // a step longer than this is a cut or a rewind, not driving past
-// a broadcast key light rides with the player's car, so its gloss blue, red and yellow read bright between the pools
-const CAR_KEY = { sun: 0.85, sky: 1 };
+// a broadcast key light rides with the cars: never darker than this share between the pools, full under a mast, so
+// the bodywork is modelled by the lights it passes and its gloss blue, red and yellow still read in the gaps
+const CAR_KEY_FLOOR = 0.6;
+// and the banks of lamps on both sides fill the cars far more than the dark sky fills the street
+const CAR_FILL = 4;
 
 /** The world as the contract has it, plus where the Sphere stands, for the lab's shots. */
 export interface IWorldWithLandmarks extends IWorld {
@@ -134,6 +138,9 @@ export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
       case 'lead':
         fireworks.volley(passing(), 5, 60, 1.5, FIREWORK_COLOURS.team);
         break;
+      case 'combo':
+        fireworks.volley(frame.at(COMBO_SPOT), 2, 30, 0.4, FIREWORK_COLOURS.team);
+        break;
       case 'finish':
         finale.start(time.value);
         break;
@@ -206,8 +213,8 @@ export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
     },
     lightAt(s, d, out) {
       floodlights.lightAt(s, d, out);
-      out.sun = Math.max(out.sun, CAR_KEY.sun);
-      out.sky = Math.max(out.sky, CAR_KEY.sky);
+      out.sun = CAR_KEY_FLOOR + (1 - CAR_KEY_FLOOR) * out.sun;
+      out.sky *= CAR_FILL;
       return out;
     },
     setStartLights: (lit) => road.setStartLights(lit),

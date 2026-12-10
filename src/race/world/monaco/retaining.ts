@@ -3,12 +3,12 @@
 // carry the face on down to the terrain the backdrop draws, so no road floats.
 import { terrainFloor } from './backdrop';
 import { quad, type TVec3 } from './geometry';
-import type { IKit, TSide } from './landmarks';
+import { named, PAVEMENT_WIDTH, type IKit, type TSide } from './kit';
 import { noise2 } from './noise';
 import { WATER_Y } from './site';
 
-const PAVEMENT = 3; // pavement width behind the barrier face (notes/track.md)
 const PROUD = 0.02; // in front of the pavement's own outer face, which it overlaps from TOP down to 0.3 m
+const BEHIND_BARRIER = 0.6; // where the hairpin's legs stack, the upper leg's wall comes down this far behind the lower leg's barrier face
 const TOP = 0.2; // metres below the road surface
 const HANG = 0.3; // the pavement's face covers this much drop by itself
 const STEP = 2;
@@ -20,7 +20,8 @@ const retainingWall = (side: TSide, part: number) => (kit: IKit) => {
   const tunnel = kit.track.sections.find((section) => section.id === 'tunnel');
   const covered = (s: number) => tunnel !== undefined && s > tunnel.from - STEP && s < tunnel.to + STEP;
   const column = (s: number) => {
-    const d = side * (kit.wall(s, side) + PAVEMENT + PROUD);
+    const wall = kit.wall(s, side);
+    const d = side * kit.reach(s, side, wall, wall + PAVEMENT_WIDTH + PROUD, BEHIND_BARRIER);
     const top = kit.point(s, d);
     top.y -= TOP;
     const outward = kit.point(s, d + side).sub(kit.point(s, d)).setY(0).normalize();
@@ -50,4 +51,6 @@ const retainingWall = (side: TSide, part: number) => (kit: IKit) => {
 };
 
 /** A share of the lap on one side per load job. */
-export const RETAINING: readonly ((kit: IKit) => void)[] = Array.from({ length: 2 * PARTS }, (_, k) => retainingWall(k % 2 ? -1 : 1, Math.floor(k / 2)));
+export const RETAINING: readonly ((kit: IKit) => void)[] = Array.from({ length: 2 * PARTS }, (_, k) =>
+  named(`${k % 2 ? 'right' : 'left'} retaining wall, part ${Math.floor(k / 2) + 1}`, retainingWall(k % 2 ? -1 : 1, Math.floor(k / 2))),
+);

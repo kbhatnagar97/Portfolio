@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--analytics-->
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
@@ -10,16 +10,17 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="canonical" href="https://kshitijbhatnagar.com/race/" />
-    <meta name="theme-color" content="#070A14" />
+    <meta name="theme-color" content="#070a14" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@500;600&display=swap" />
-    <link rel="preload" href="/fonts/saira-black-italic-caps.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" />
 
     <title>{{RACE_TITLE}}</title>
     <meta name="description" content="{{RACE_DESCRIPTION}}" />
     <meta name="author" content="Kshitij Bhatnagar" />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="alternate" type="text/plain" title="Profile of Kshitij Bhatnagar for AI assistants" href="/llms.txt" />
+    <link rel="alternate" type="text/plain" title="Full profile of Kshitij Bhatnagar for AI assistants" href="/llms-full.txt" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Kshitij Bhatnagar" />
@@ -39,18 +40,9 @@
 
     <!--race-jsonld-->
   </head>
-  <body class="race">
-    <!-- poster until main.ts chooses the 3D race; the start screen and the footer are plain HTML, so they work without it -->
-    <div id="race" class="race-root" tabindex="-1" data-mode="poster">
-      <div id="race-stage" class="race-stage" aria-hidden="true"></div>
-      <img class="race-poster" src="./poster.jpg" width="1600" height="900" alt="" fetchpriority="high" decoding="async" />
-      <div id="race-app" class="race-app"></div>
-      <main class="race-start">
-        <!--race-intro-->
-      </main>
-      <footer class="race-footer"><!--race-footer--></footer>
-    </div>
-    <!--race-templates-->
-    <script type="module" src="/src/race/main.ts"></script>
+  <body>
+    <!-- the journey: prerendered into #root at build, then hydrated -->
+    <div id="root"></div>
+    <script type="module" src="/src/journey/main.tsx"></script>
   </body>
 </html>

@@ -2,23 +2,22 @@
 // and on the outside of every straight, plus three on the line through each apex. layTokens is pure, so the world can
 // draw the same tokens from the track alone. The player collects a token by reaching it within CATCH_M across; the
 // step reads typed arrays and caller owned objects only, so collecting allocates nothing.
-import type { IRivalState, IToken, ITokenField, ITrack, TVenueMode } from '../contracts';
+import type { IRivalState, IToken, ITokenField, ITrack } from '../contracts';
 import type { IClock } from '../sim/rival';
 
 export const TOKEN_POINTS = { line: 25, outside: 50 } as const;
 const ROW_FROM_M = 40; // the first row this far into a straight, the last as far before its end
-const ROW_GAP_M: Readonly<Record<TVenueMode, number>> = { compete: 120, collect: 80 }; // alone in Monaco, more to collect
+const ROW_GAP_M = 80;
 const ROW_TOKENS = 5;
 const TOKEN_GAP_M = 8;
 const OUTSIDE_INSET_M = 2.5; // from the painted edge
 const APEX_GAP_M = 8;
 const GRID_CLEAR_M = 150; // no tokens on the road behind the line: the grid stands there and the race ends there
-// half a gate plus most of a car; alone in Monaco the gates forgive a looser line, so a casual lap keeps scoring
-const CATCH_M: Readonly<Record<TVenueMode, number>> = { compete: 1.5, collect: 3.2 };
-const FILL_GAP_M: Readonly<Record<TVenueMode, number>> = { compete: Infinity, collect: 130 }; // alone, a row every few seconds
+const CATCH_M = 3.2; // half a gate plus most of a car and a looser line, so a casual lap keeps scoring
+const FILL_GAP_M = 130; // a row every few seconds
 
-/** Every token of the lap for this mode, in lap order. */
-export const layTokens = (track: ITrack, mode: TVenueMode): IToken[] => {
+/** Every token of the lap, in lap order: the same density in both games. */
+export const layTokens = (track: ITrack): IToken[] => {
   const { line, edgeLeft, edgeRight, count } = track.tables;
   const cell = (s: number) => Math.min(count - 1, Math.floor(track.wrap(s)));
   const tokens: IToken[] = [];
@@ -30,7 +29,7 @@ export const layTokens = (track: ITrack, mode: TVenueMode): IToken[] => {
     const span = track.wrap(straight.to - straight.from);
     const rowSpan = (ROW_TOKENS - 1) * TOKEN_GAP_M;
     let outside = false;
-    for (let from = ROW_FROM_M; from + rowSpan <= span - ROW_FROM_M; from += ROW_GAP_M[mode]) {
+    for (let from = ROW_FROM_M; from + rowSpan <= span - ROW_FROM_M; from += ROW_GAP_M) {
       // the outside row lies on the far side of the road from the line: taking it means leaving the line
       const left = line[cell(straight.from + from + rowSpan / 2)] <= 0;
       for (let k = 0; k < ROW_TOKENS; k++) {
@@ -48,10 +47,9 @@ export const layTokens = (track: ITrack, mode: TVenueMode): IToken[] => {
   }
   tokens.sort((a, b) => a.s - b.s);
   // a row on the line midway across any long stretch without one
-  const fill = FILL_GAP_M[mode];
   const ends = tokens.map(({ s }) => s);
   for (let k = 0; k + 1 < ends.length; k++) {
-    if (ends[k + 1] - ends[k] < fill) continue;
+    if (ends[k + 1] - ends[k] < FILL_GAP_M) continue;
     const mid = (ends[k] + ends[k + 1]) / 2;
     for (let j = -1; j <= 1; j++) add(mid + j * APEX_GAP_M, line[cell(mid + j * APEX_GAP_M)], TOKEN_POINTS.line);
   }
@@ -67,15 +65,14 @@ export interface ITokens extends ITokenField {
   reach(car: Readonly<IRivalState>, clock: Readonly<IClock>): number;
 }
 
-export const createTokens = (track: ITrack, mode: TVenueMode): ITokens => {
-  const tokens = layTokens(track, mode);
+export const createTokens = (track: ITrack): ITokens => {
+  const tokens = layTokens(track);
   const count = tokens.length;
   const tokenS = Float64Array.from(tokens, (token) => token.s);
   const tokenD = Float64Array.from(tokens, (token) => token.d);
   const taken = new Uint8Array(count);
   const takenAt = new Float64Array(count).fill(NaN);
   const cursor = { next: 0 };
-  const reachM = CATCH_M[mode];
 
   // race distance is s on the lap from the line on, and negative on the grid: every token lies ahead of the grid
   const firstAhead = (car: Readonly<IRivalState>) => {
@@ -103,7 +100,7 @@ export const createTokens = (track: ITrack, mode: TVenueMode): ITokens => {
     reach(car, clock) {
       while (cursor.next < count && tokenS[cursor.next] <= car.progress) {
         const i = cursor.next++;
-        if (Math.abs(tokenD[i] - car.d) > reachM) continue;
+        if (Math.abs(tokenD[i] - car.d) > CATCH_M) continue;
         taken[i] = 1;
         takenAt[i] = clock.raceS;
         return i;

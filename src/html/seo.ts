@@ -1,5 +1,6 @@
 import { caseLlms, caseLlmsFull, caseSitemapUrls } from '../cases/build/seo';
 import { SELECTED } from '../cases/build/select';
+import { JOURNEY_PAGE } from '../journey/meta';
 import { RACE_DESCRIPTION, RACE_IMAGE, RACE_NAME, RACE_PATH } from '../race/meta';
 import { MONACO_PAGE } from '../race/venues/monaco/meta';
 import { ABOUT, abs, esc, HOME, ld, PERSON_ID, PORTRAIT, SITE, WEBSITE_ID } from './core';
@@ -82,6 +83,7 @@ export const sitemap = (today: string) => {
     entry(HOME, me),
     entry(ABOUT, me),
     entry(AUTOMATIONS_URL),
+    entry(SITE + JOURNEY_PAGE.path),
     entry(SITE + RACE_PATH, { src: abs(RACE_IMAGE), title: RACE_NAME }),
     entry(SITE + MONACO_PAGE.path, { src: abs(MONACO_PAGE.image), title: MONACO_PAGE.name }),
     entry(PRIVACY_URL),
@@ -194,8 +196,9 @@ export const llms = (full: boolean, today: string) => {
     '',
     ...POSTS.map((x) => `- ${monthLabel(monthOf(x.date))}: ${x.title}. "${x.hook}"`),
     '',
-    '## Games',
+    '## The race and its games',
     '',
+    `- [${JOURNEY_PAGE.name}](${SITE}${JOURNEY_PAGE.path}): ${JOURNEY_PAGE.description}`,
     `- [${RACE_NAME}](${SITE}${RACE_PATH}): ${RACE_DESCRIPTION}`,
     `- [${MONACO_PAGE.name}](${SITE}${MONACO_PAGE.path}): ${MONACO_PAGE.description}`,
     '',

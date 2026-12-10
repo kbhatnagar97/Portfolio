@@ -40,7 +40,7 @@ export type TPageShell = Pick<IPage, 'css' | 'today'>;
 const current = (path: string, l: ISiteLink) =>
   path === l.href ? ' aria-current="page"' : l.section?.some((s) => path.startsWith(s)) ? ' aria-current="true"' : '';
 
-// the home's header (src/site/sections/Nav.tsx) in static markup: the KB badge, the name, the five links, and on a
+// the race journey's header (src/journey/sections/Nav.tsx) in static markup: the KB badge, the name, the five links, and on a
 // phone one row with a menu button whose sheet opens without any script
 export const siteHeader = (path: string) => {
   const links = SITE_NAV.map((l) => `<a href="${l.href}"${current(path, l)}>${esc(l.label)}</a>`).join('');

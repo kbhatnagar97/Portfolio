@@ -1,5 +1,5 @@
 // The short, celebratory finish (contracts IFinishView): a handful of numbers and one line to share, built once at the
-// line. Compete titles the place; collect, where the player drives alone, titles the points.
+// line. Compete titles the place; collect, where the player drives alone, titles the points. Both count the tokens.
 import type { IFinishView, TVenueId, TVenueMode } from '../contracts';
 import { VENUES } from '../venues';
 import { GAME_COPY as C } from './copy';

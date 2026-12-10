@@ -53,7 +53,7 @@ ${crumbs([[P.name, '/'], ['Privacy']])}
 <p class="updated">Last updated ${UPDATED_LABEL}</p>
 </section>
 ${sec('who', 'Who runs this site', [
-  `This is the personal site of ${esc(P.name)} in ${esc(P.location)}. This page covers every page on kshitijbhatnagar.com, including the two race games and the Gaussian Visualizer.`,
+  `This is the personal site of ${esc(P.name)} in ${esc(P.location)}. This page covers every page on kshitijbhatnagar.com, including the race at /race/, its two games at /race/vegas/ and /race/monaco/, and the Gaussian Visualizer.`,
   `The site has no payments and no accounts. Questions about this page go to <a href="mailto:${esc(P.email)}">${esc(P.email)}</a>.`,
 ])}
 ${analytics}
@@ -64,7 +64,7 @@ ${sec('hosting', 'Hosting', [
   'The site is hosted on Vercel and its domain is managed through Cloudflare. To deliver the pages and keep them secure, these services process your IP address and the pages you request, and may keep logs of those requests.',
 ])}
 ${sec('browser', 'Stored in your browser', [
-  `The site keeps a few things in the local storage of your browser: your sound setting, whether you have seen the hint on the side canvas${GA ? ', your cookie choice' : ''} and your best start on the lap of the home page.`,
+  `The site keeps a few things in the local storage of your browser: your sound setting, whether you have seen the hint on the side canvas${GA ? ', your cookie choice' : ''} and your best start and your best lap time on the race page.`,
   'Each of the two race games, Las Vegas and Monaco, keeps one save there too: how many races you finished, your best race and the last ten of them (day, race time, place, points, overtakes, tokens collected, best combo and top speed), and your driving aid, camera and motion settings. The games also keep your sound and graphics settings, and a marker that lets the page offer its still version when the 3D view crashed or ran too slowly on an earlier visit. Saves from earlier versions of the race may still be there; the games no longer read them.',
   'All of this stays on your device until you clear the data of this site in your browser. None of it is sent anywhere.',
 ])}

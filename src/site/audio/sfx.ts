@@ -1,5 +1,5 @@
 import type { TFlowKind } from '../data';
-import { reducedMotion } from '../scroll';
+import { reducedMotion } from '../reduced-motion';
 import { audio } from './engine';
 import { coarse, db, debugEvent, guarded, heardAt, later, loops, reap, seeded, voices, type IBus, type IVoice } from './core';
 import { music } from './music';

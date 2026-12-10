@@ -350,7 +350,7 @@ export default async (stage: HTMLElement) => {
   console.info(`[world lab] ${timings.length} jobs, ${workMs.toFixed(0)} ms of work over ${buildMs.toFixed(0)} ms; slowest ${slowest.slice(0, 8).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`).join(', ')}; waits ${waits.join(', ') || 'none'}`);
   if (overJobs.length > 0) console.error(`[world lab] ${overJobs.length} jobs over ${JOB_MS} ms: ${overJobs.join(', ')}`);
   // every token gate standing, as a race's start hands them over
-  const tokens = layTokens(track, 'compete');
+  const tokens = layTokens(track);
   world.showTokens({ tokens, taken: new Uint8Array(tokens.length) });
 
   // 2. Compile at the hero view and warm every tier, then lose and restore the context and compare the frames.

@@ -109,8 +109,33 @@ $touch: '(pointer: coarse)';
     animation: hud-bump 0.45s var(--ease);
   }
 
-  > span:not(.hud-combo) {
+  > span:not(.hud-combo, .hud-tally) {
     @extend %label;
+  }
+}
+
+// the tokens of a race in a field, where the place takes the big tile
+.hud-tally {
+  margin-right: 4px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+  font: 600 15px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+
+  > span[aria-hidden] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .hud-token {
+    width: 9px;
+    height: 9px;
+  }
+
+  span span {
+    margin-left: -4px;
+    color: var(--muted);
   }
 }
 

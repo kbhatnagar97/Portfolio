@@ -1,6 +1,6 @@
 // The light facts of the two games, safe to import anywhere: the build config, the home and every game page. Las Vegas:
-// start last of 12 and overtake. Monaco: one car collecting points, since the streets of Monaco leave almost no room
-// to overtake. A page names its venue in <html data-venue>.
+// start last of 12, collect tokens and overtake. Monaco: one car collecting tokens, since the streets of Monaco leave
+// almost no room to overtake. A page names its venue in <html data-venue>.
 import type { ICarInfo, TVenueId, TVenueMode } from '../contracts';
 
 export type { TVenueId, TVenueMode } from '../contracts';
@@ -24,7 +24,7 @@ export const VENUES: Readonly<Record<TVenueId, IVenueInfo>> = {
     id: 'vegas',
     title: 'Las Vegas',
     mode: 'compete',
-    page: { path: '/race/', line: 'Start last of 12 and overtake your way to the front.', short: 'Start last of 12 and overtake.' },
+    page: { path: '/race/vegas/', line: 'Start last of 12, collect tokens and overtake your way to the front.', short: 'Start last of 12, collect and overtake.' },
   },
   monaco: {
     id: 'monaco',

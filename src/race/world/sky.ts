@@ -8,6 +8,7 @@ import {
   CircleGeometry,
   Color,
   CubeCamera,
+  CylinderGeometry,
   HalfFloatType,
   Mesh,
   PMREMGenerator,
@@ -33,7 +34,7 @@ import { createRandom } from './random';
 const DOME_RADIUS = 8000; // inside the band's 9 km far plane
 const IN_VIEW = 0.95; // without a band the dome shrinks to this share of the camera's far plane
 const CAPTURE_FAR = 10000;
-const ENVIRONMENT = 1; // the capture is already a night: its own levels are the reflections' levels
+const ENVIRONMENT = 0.6; // the dark of the capture stays dark on the paint, and its lamps and neon are bright enough to glint
 const SKY_ORDER = -9; // after the rest of the band, so only open sky is shaded
 const BLUR_SPLIT = 2; // the filter's blur steps before this run in one job, the rest in the next
 
@@ -170,17 +171,19 @@ const createCaptureGeometry = () => {
   const parts: BufferGeometry[] = [];
   parts.push(painted(new CircleGeometry(14, 32).rotateX(-Math.PI / 2).translate(0, -0.55, 0), new Color(0.05, 0.05, 0.056)));
   parts.push(painted(new CircleGeometry(4000, 48).rotateX(-Math.PI / 2).translate(0, -0.6, 0), new Color(0.006, 0.0055, 0.005)));
-  for (let i = 0; i < 14; i++) {
-    const bearing = (i / 14) * Math.PI * 2 + random() * 0.2;
-    parts.push(painted(standing(bearing, 22 + random() * 26, 2.4, 0.7, 0.5, 14 + random() * 3), new Color(14, 14.5, 16)));
+  for (let i = 0; i < 18; i++) {
+    const bearing = (i / 18) * Math.PI * 2 + random() * 0.2;
+    parts.push(painted(standing(bearing, 22 + random() * 26, 4, 1, 0.5, 14 + random() * 3), new Color(22, 21, 18.5)));
   }
-  const neon = [new Color(2.4, 0.25, 1.6), new Color(0.2, 1.8, 2.4), new Color(2.6, 1.6, 0.35), new Color(0.6, 0.4, 2.6)];
+  // the floodlit haze over the circuit, seen from inside: what gives the paint its sheen, as the bright sky does by day
+  parts.push(painted(new CylinderGeometry(190, 190, 110, 32, 1, true).scale(-1, 1, 1).translate(0, 55, 0), new Color(0.55, 0.56, 0.64)));
+  const neon = [new Color(6, 0.6, 4), new Color(0.5, 4.5, 6), new Color(6.5, 4, 0.9), new Color(1.5, 1, 6.5)];
   for (let i = 0; i < 16; i++) {
     const bearing = random() * Math.PI * 2;
     parts.push(painted(standing(bearing, 70 + random() * 90, 10 + random() * 16, 2 + random() * 6, 0.5, 4 + random() * 14), neon[i % neon.length]));
   }
   const windows = [new Color(0.16, 0.11, 0.065), new Color(0.12, 0.1, 0.085), new Color(0.2, 0.13, 0.07)];
-  const crowns = [new Color(1.2, 1.15, 1.1), new Color(0.3, 1.1, 1.3), new Color(1.3, 0.35, 1.0), new Color(1.4, 0.95, 0.4)];
+  const crowns = [new Color(2, 1.9, 1.8), new Color(0.5, 1.8, 2.2), new Color(2.2, 0.6, 1.7), new Color(2.3, 1.6, 0.7)];
   for (let i = 0; i < 34; i++) {
     const bearing = (i / 34) * Math.PI * 2 + random() * 0.15;
     const radius = 220 + random() * 520;

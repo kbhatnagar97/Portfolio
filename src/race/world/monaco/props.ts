@@ -15,8 +15,8 @@ import { withSunVisibility } from './sun';
 const CROWD_COLUMNS = 4;
 const CROWD_ROWS = 2;
 
-export interface IProps {
-  readonly root: Group;
+/** Where the placement modules stand props; the build's clearance audit records the same calls. */
+export interface IPropPlacer {
   palm(x: number, y: number, z: number, height: number): void;
   pine(x: number, y: number, z: number, height: number): void;
   tree(x: number, y: number, z: number, height: number): void; // a round crowned street tree
@@ -25,6 +25,10 @@ export interface IProps {
   baluster(x: number, y: number, z: number): void;
   crowd(x: number, y: number, z: number, yaw: number, width: number): void; // a row of seated people facing the yaw's +Z
   yacht(x: number, z: number, yaw: number, length: number, hull: Color, sail: boolean): void; // bow along the yaw's +Z
+}
+
+export interface IProps extends IPropPlacer {
+  readonly root: Group;
   finishJobs(): IBuildJob[];
   show(visible: Uint8Array, density: number): void;
   readonly canvases: readonly ICanvasTexture[]; // the crowd atlas

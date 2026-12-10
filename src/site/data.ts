@@ -1,9 +1,11 @@
 import projectsData from '../content/projects.json';
 import profileData from '../content/profile.json';
 import professionalData from '../content/professional.json';
+import achievementsData from '../content/achievements.json';
+import claudeStoryData from '../content/claude-story.json';
 import automationCards from 'virtual:automation-cards';
+import automationsMoreData from '../content/automations-more.json';
 import type { MouseEvent } from 'react';
-import { plainClick } from './scroll';
 
 export type TProjectStatus = 'Live' | 'In progress' | 'Private' | 'Research' | 'Open source';
 
@@ -105,6 +107,15 @@ export type IAutomationCard = Pick<IAutomation, 'id' | 'name' | 'tagline' | 'cad
   crew: ICrew;
 };
 
+export interface IAutomationLine {
+  name: string;
+  does: string;
+  cadence: string;
+  status?: string;
+  lab?: string;
+  project?: string;
+}
+
 export const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 export const PROJECTS: IProject[] = (projectsData as Omit<IProject, 'slug'>[]).map((p) => ({ ...p, slug: slugOf(p.name) }));
 export const projectBySlug = (slug: string) => PROJECTS.find((p) => p.slug === slug);
@@ -113,7 +124,7 @@ export const projectBySlug = (slug: string) => PROJECTS.find((p) => p.slug === s
 export const storyLink = (p: IProject, onOpen: (id: string) => void) => ({
   href: `/projects/${p.slug}/`,
   onClick: (e: MouseEvent) => {
-    if (!plainClick(e)) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     onOpen(p.id);
   },
@@ -125,10 +136,22 @@ export const isLive = (a: Pick<IAutomation, 'status'>) => (a.status ?? 'Live') =
 export const runLabel = (a: Pick<IAutomation, 'status' | 'cadence'>) => `${a.status ?? 'Live'} · ${a.cadence}`;
 export const ledClass = (a: Pick<IAutomation, 'status'>) => `lab__led ${isLive(a) ? 'lab__led--live' : 'lab__led--soon'}`;
 
+// every personal automation in one list: the interactive boards first, then the ones without a board
+export const AUTOMATION_INDEX: IAutomationLine[] = [
+  ...AUTOMATIONS.map((a) => ({ name: a.name, does: a.tagline, cadence: a.cadence, status: isLive(a) ? undefined : a.status, lab: a.id })),
+  ...(automationsMoreData as IAutomationLine[]),
+];
 export const PROFILE = profileData;
 export const ROLES = professionalData.ROLES;
+export const EARLY = professionalData.EARLY_EXPERIENCE;
+export const AWARDS = achievementsData;
+export const STORY = claudeStoryData;
+
 export const CV_HREF = '/kshitij-bhatnagar-cv.pdf';
-export { LIVE_COUNT, PROJECT_COUNT, YEARS_EXPERIENCE } from './stats';
+
+export const FEATURED = PROJECTS.filter((p) => p.featured);
+export { AWARD_COUNT, LIVE_COUNT, PROJECT_COUNT, YEARS_EXPERIENCE } from './stats';
+export const CATEGORIES = [...new Set(PROJECTS.map((p) => p.category))];
 export const projectById = (id: string) => PROJECTS.find((p) => p.id === id);
 
 export const monogram = (name: string) => {

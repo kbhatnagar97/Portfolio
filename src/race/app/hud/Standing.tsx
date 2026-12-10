@@ -7,7 +7,8 @@ import { useStoreValue } from './useStore';
 
 const F1 = brand('f1');
 
-/** Top left: the place in Las Vegas or the tokens in Monaco, then the points with the combo and its draining chain. */
+/** Top left: the place in a field or the tokens when alone, then the points (after the tokens, in a field) with the
+ * combo and its draining chain. */
 export const Standing = ({ hud }: { readonly hud: IStore<IHudSnapshot> }) => {
   const raced = useStoreValue(hud, (s) => s.mode === 'compete' && s.fieldSize > 1);
   const position = useStoreValue(hud, (s) => s.position);
@@ -40,6 +41,16 @@ export const Standing = ({ hud }: { readonly hud: IStore<IHudSnapshot> }) => {
         </p>
       )}
       <p className='hud-points'>
+        {raced && (
+          <span className='hud-tally'>
+            <span aria-hidden='true'>
+              <i className='hud-token' />
+              {collected}
+              <span>/{tokens}</span>
+            </span>
+            <span className='hud-sr'>{fill(COPY.hud.tokens, { n: collected, total: tokens })}</span>
+          </span>
+        )}
         <b key={score}>{points(score)}</b>
         <span>{COPY.hud.points}</span>
         {combo > 1 && (

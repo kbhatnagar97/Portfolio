@@ -17,7 +17,10 @@ React 19, TypeScript and Vite. three.js with React Three Fiber for the scene, GS
 | `src/content/professional.json`, `achievements.json`, `claude-story.json` | Experience, awards with certificate images, and the How I work section. |
 | `src/site/scene/` | The particle scene. `shapes.ts` builds the point clouds, `state.ts` maps scroll position to a morph, `Scene.tsx` renders it. |
 | `src/site/sections/` | One component per page section, plus the project modal and certificate lightbox. |
+| `src/journey/` | The race at `/race/`: the steering wheel hero, the lights, the scroll driven lap, the flag and the finish page. It reuses the home's data, project modal and automation lab from `src/site/`. |
+| `src/race/` | The two games, Las Vegas at `/race/vegas/` and Monaco at `/race/monaco/`: track, world, car, game rules and HUD. |
 | `vite.config.ts` | Injects the project count, JSON-LD and noscript list into `index.html` at build time. |
+| `vite.race.config.ts` | The second build, run after the first into the same `dist`: prerenders the race page, builds both game pages and holds each to its size budget. |
 | `src/html/` | Build time HTML: the shell every static page shares, the privacy page, the 404 page and the Google Analytics tag. |
 
 Any element with `data-shape="<index>"` becomes a waypoint for the scene. The page centre is mapped onto one continuous morph between neighbouring waypoints, so there is never a jump at a section boundary.

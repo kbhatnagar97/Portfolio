@@ -1,15 +1,17 @@
-// The key light of the night race: the floodlight pools over the circuit, drawn as one high directional light whose
-// share on each surface is its baked pool visibility (the module keeps the day race's name, which the road imports).
+// The key light of the night race: the floodlight pools over the circuit, drawn as one directional light from mast
+// height whose share on each surface is its baked pool visibility (the module keeps the day race's name, which the
+// road imports).
 import { Color, DirectionalLight, HemisphereLight, Object3D, ShaderChunk, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { ITier } from '../contracts';
 
-// Toward the light: high over the track and a little off vertical, so a car's flanks and nose read apart.
-export const SUN_DIRECTION = new Vector3(0.3, 0.92, 0.25).normalize();
-export const SUN_COLOR = new Color('#eef2ff'); // LED floodlights, a touch cooler than daylight
-export const SUN_INTENSITY = 3.4;
-export const SKY_FILL = new Color('#2b3767'); // the night sky and the city glow above
-export const GROUND_FILL = new Color('#4a3527'); // warm street light bouncing off the asphalt
-const FILL_INTENSITY = 0.55; // the light patches scale it by sky visibility
+// Toward the light: a bank of masts to one side, about 46 degrees up, so it rakes a car's flank, models its bodywork
+// and lays a shadow beside it as Monaco's low sun does.
+export const SUN_DIRECTION = new Vector3(0.55, 0.72, 0.42).normalize();
+export const SUN_COLOR = new Color('#f3eee0'); // broadcast floodlights, a warm white
+export const SUN_INTENSITY = 4;
+export const SKY_FILL = new Color('#5a6690'); // the night sky and the city glow above
+export const GROUND_FILL = new Color('#5a3f2c'); // warm street light bouncing off the asphalt
+const FILL_INTENSITY = 0.7; // the light patches scale it by sky visibility
 const LIGHT_DISTANCE = 60; // from the car toward the light, inside the shadow camera's far plane
 
 /** The lights chunk with the key light's direct share scaled by a GLSL expression: how baked pools reach a material. */

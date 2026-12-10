@@ -64,16 +64,16 @@ check(h1 !== undefined && textOf(h1) === profile.name, `home h1 reads "${profile
 check(homeText.includes(profile.role), `home shows the role "${profile.role}"`)
 check(homeText.includes(profile.location), `home shows "${profile.location}"`)
 for (const l of profile.links) check(home.includes(`href="${l.href}"`), `home links ${l.label}`)
-for (const p of ['/about/', '/automations/']) check(home.includes(`href="${p}"`), `home links ${p}`)
-check(home.includes(`href="${CV}"`) && existsSync(join(dist, CV)), `home links the CV and ${CV} is in dist`)
+check(home.includes('href="/about/"'), 'home links /about/')
 check(!!aboutHtml, 'about/index.html exists')
 check(!!automationsHtml, 'automations/index.html exists')
 
 const llms = readIf('llms.txt')
 const llmsFull = readIf('llms-full.txt')
 check(!!llms && !!llmsFull, 'llms.txt and llms-full.txt exist')
-const llmsMissing = [`${SITE}${CV}`, `${SITE}/automations/`, `${SITE}/race/`, `${SITE}/race/monaco/`].filter((u) => !llms.includes(u))
-check(llmsMissing.length === 0, 'llms.txt links the CV, /automations/ and both games', llmsMissing.join(', '))
+// the closing bracket keeps /race/ from passing on the longer game addresses
+const llmsMissing = [CV, '/automations/', '/race/', '/race/vegas/', '/race/monaco/'].filter((p) => !llms.includes(`${SITE}${p})`))
+check(llmsMissing.length === 0, 'llms.txt links the CV, /automations/, the race and both games', llmsMissing.join(', '))
 
 const missing = new Set()
 for (const f of htmlFiles)
@@ -281,16 +281,15 @@ const portraits = files.filter((f) => /images[/\\]kshitij-bhatnagar[^/\\]*\.jpg$
 const exif = portraits.filter((f) => readFileSync(f).includes('Exif')).map((f) => relative(dist, f))
 check(portraits.length > 0 && exif.length === 0, `portraits carry no Exif (${portraits.length} checked)`, exif.join(', '))
 
-// the games are their own build: each page carries its own head and the Person, stays out of the home, shows the fan
-// line, links home and never the CV. Real brand names are allowed (owner, 2026-12-10); the blocklist keeps the rest.
+// the race pages are their own build, run after the site build. Each game page carries its own head and the Person,
+// stays out of the home, shows the fan line, links home and never the CV. Real brand names are allowed (owner, 2026-12-10); the blocklist keeps the rest.
 const FAN_LINE = 'Fan made. Not affiliated with Formula 1, the FIA, any team, driver or sponsor. Trademarks belong to their owners.'
 const blocklist = JSON.parse(readFileSync(new URL('./race-blocklist.json', import.meta.url), 'utf8'))
 const blocked = [...blocklist.caseSensitive.map((p) => new RegExp(p)), ...blocklist.caseInsensitive.map((p) => new RegExp(p, 'i'))]
-check(existsSync(join(dist, 'race', 'index.html')), 'race/index.html exists (the race build ran after the site build)')
 check(home.includes('href="/race/"'), 'home links /race/')
 check(!/\/assets\/race-/.test(home), 'the home loads no race asset')
-// /race/monaco/ is listed in the sitemap, so the sitemap check above fails while its page is missing
-const gamePages = [join('race', 'index.html'), join('race', 'monaco', 'index.html')].filter((p) => existsSync(join(dist, p)))
+const gamePages = [join('race', 'vegas', 'index.html'), join('race', 'monaco', 'index.html')]
+check(gamePages.every((p) => existsSync(join(dist, p))), 'both game pages exist (the race build ran after the site build)')
 for (const name of gamePages) {
   const html = read(join(dist, name))
   const graph = ldOf(html)
@@ -317,6 +316,24 @@ for (const name of gamePages) {
   const leaks = blocked.filter((p) => shown.some((s) => p.test(s))).map((p) => p.source)
   check(leaks.length === 0, `${name} shows no blocked word`, leaks.join(', '))
 }
+
+// the race journey at /race/: a prerendered React page that leads to both games; three.js only loads on demand
+const journey = readIf('race', 'index.html')
+const journeyGraph = ldOf(journey)
+const journeyH1 = [...journey.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => textOf(m[1]))
+const journeyIssues = [
+  [!/<div id="root">\s*<[^/]/.test(journey), '#root is not prerendered'],
+  [journeyH1.length !== 1 || journeyH1[0] !== profile.name, `h1 reads "${journeyH1.join('", "')}"`],
+  [!journey.includes(`<link rel="canonical" href="${SITE}/race/" />`), 'canonical is not /race/'],
+  ...['/race/vegas/', '/race/monaco/', CV].map((p) => [!journey.includes(`href="${p}"`), `no link to ${p}`]),
+  [(journey.match(/<script type="module"/g) ?? []).length !== 1, 'not one module script'],
+  [/<(?:script|link)\b[^>]*\/assets\/race-three-/.test(journey), 'loads three.js up front'],
+  [!journeyGraph.some((n) => n['@type'] === 'Person' && n['@id'] === `${SITE}/#person`), 'no Person id in the JSON-LD'],
+  [!journeyGraph.some((n) => n['@type'] === 'BreadcrumbList'), 'no BreadcrumbList'],
+].filter(([bad]) => bad).map(([, issue]) => issue)
+check(journeyIssues.length === 0, 'race/index.html: prerendered, one h1 with the name, canonical, links both games and the CV, one module script, no three.js up front, Person and BreadcrumbList', journeyIssues.join(', '))
+check(existsSync(join(dist, CV)), `${CV} is in dist`)
+check(sitemap.includes(`<loc>${SITE}/automations/</loc>`) && aboutHtml.includes('href="/automations/"'), '/automations/ is in the sitemap and the static nav')
 
 // privacy and analytics: every page links the policy, and the tag is on every page or on none, with consent set before config
 const unlinked = htmlFiles.filter((f) => !/404\.html$/.test(f) && !read(f).includes('href="/privacy/"')).map((f) => relative(dist, f))

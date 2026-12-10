@@ -1,4 +1,4 @@
-import { reducedMotion } from '../scroll';
+import { reducedMotion } from '../reduced-motion';
 import { audio } from './engine';
 import { coarse, db, debugEvent, guarded, heardAt, later, reap, seeded, type IBus } from './core';
 import { VB, renderSting, stingOf, type IHarmony, type TStinger } from './sfx';
