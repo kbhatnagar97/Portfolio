@@ -1,8 +1,8 @@
 // The car lab (?lab=car): the player's car on grid slot 12 and the 11 rivals on a stand in night road (lab-stage.ts),
 // through the real post pipeline. window.__carLab.seek(n) shows preset n: the hero dive, the chase camera on the grid,
-// studio angles with the flaps shut and open, traffic with tags, the onboard cameras, contact and the finish orbit.
-// Cars stand still while their wheels, lights and flaps live as if moving. stats() counts draw calls and triangles of
-// the player's car, of the rivals and of the whole frame. ?tier=medium or low builds at that load tier.
+// studio angles and close ups with the flaps shut and open, traffic with tags, the onboard cameras, contact and the
+// finish orbit. Cars stand still while their wheels, lights and flaps live as if moving. stats() counts draw calls and
+// triangles of the player's car, of the rivals and of the whole frame. ?tier=medium or low builds at that load tier.
 import { InstancedMesh, LineSegments, Mesh, Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import type { ICarRigProps, ICarState, IFieldState, IRivalState, ITier, TCameraMode, TCameraShot, TTierName } from '../contracts';
@@ -90,6 +90,13 @@ const PRESETS: readonly IPreset[] = [
   { name: 'rear wing from behind', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [0.6, 1.3, 5.2], [0, 0.7, 2], 30) },
   { name: 'rival alongside, from the player', traffic: true, kmh: 250, camera: 'chase', studio: studio(9, [-1.6, 1.3, 5], [0, 0.3, 0], 40) },
   { name: 'far mesh through a long lens', traffic: false, kmh: 0, camera: 'chase', studio: studio(1, [9, 4, -95], [0, 0.4, 0], 3.2) },
+  { name: 'hero three quarter front', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-3.4, 1.25, -4.6], [0, 0.42, -0.7], 30) },
+  { name: 'nose close', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-1.25, 0.8, -3.9], [0, 0.28, -2.45], 30) },
+  { name: 'cover and pod close', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-2.9, 1.45, 0.9], [0, 0.62, 0.5], 28) },
+  { name: 'rear close', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [1.9, 1.25, 4.6], [0, 0.62, 1.7], 30) },
+  { name: 'rival near mesh close', traffic: false, kmh: 0, camera: 'chase', studio: studio(10, [-3.0, 1.2, -3.8], [0, 0.42, -0.5], 30) },
+  { name: 'pack from behind, close', traffic: true, kmh: 250, camera: 'chase', studio: studio(-1, [0.4, 2.2, 9.5], [0, 0.6, -20], 34) },
+  { name: 'cockpit on the grid', traffic: false, kmh: 0, camera: 'cockpit' },
 ];
 
 /** A state with every field the views read, at rest. */

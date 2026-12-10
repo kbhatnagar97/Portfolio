@@ -1,54 +1,55 @@
 [
   {
-    "ICON": "🏆",
-    "TITLE": "4× Spot Awards",
+    "TITLE": "Spot Award, 4 times",
     "SUBTITLE": "HashedIn by Deloitte",
-    "DESCRIPTION": "Exceptional collaboration and impact",
+    "DESCRIPTION": "February 2023 to April 2026, for client impact and teamwork",
     "IMAGES": [
-      "/images/Linkedin/Work/Spot-Award-02-08-23.jpeg",
-      "/images/Linkedin/Work/Spot-Award-11-09-23.jpeg",
-      "/images/Linkedin/Work/Spot-Award-04-09-24.jpeg",
-      "/images/Linkedin/Work/Spot-Award-04-08-26.png"
+      "/images/credentials/spot-2023-02.webp",
+      "/images/credentials/spot-2023-11.webp",
+      "/images/credentials/spot-2024-04.webp",
+      "/images/credentials/spot-2026-04.webp"
     ]
   },
   {
     "TITLE": "Long Term Service Honors",
     "SUBTITLE": "HashedIn by Deloitte",
     "DESCRIPTION": "3 and 5 years of service, April 2026",
-    "IMAGES": [
-      "/images/Linkedin/Work/Service-Honor-5-Years-27-04-26.jpeg",
-      "/images/Linkedin/Work/Service-Honor-3-Years-27-04-26.jpeg"
-    ]
+    "IMAGES": ["/images/credentials/service-5y.webp", "/images/credentials/service-3y.webp"]
   },
   {
-    "ICON": "📋",
-    "TITLE": "Loyalty Certificate",
+    "TITLE": "Certificate of Loyalty",
     "SUBTITLE": "HashedIn by Deloitte",
-    "DESCRIPTION": "Consistent dedication and commitment",
-    "IMAGES": ["/images/Linkedin/Work/LoyaltyCertificate.jpeg"]
+    "DESCRIPTION": "Long term award for meritorious performance, November 2023",
+    "IMAGES": ["/images/credentials/loyalty-2023.webp"]
   },
   {
-    "ICON": "🌟",
-    "TITLE": "Excellence Award",
+    "TITLE": "Applause Award",
     "SUBTITLE": "HashedIn by Deloitte",
-    "DESCRIPTION": "Leadership and technical excellence",
-    "IMAGES": ["/images/Linkedin/Work/Excellence-Award-12-06-22.jpeg"]
+    "DESCRIPTION": "Dedication and going the extra mile, December 2022",
+    "IMAGES": ["/images/credentials/applause-2022.webp"]
   },
   {
-    "ICON": "📜",
     "TITLE": "Lean Six Sigma Green Belt",
-    "SUBTITLE": "Process Optimization",
-    "DESCRIPTION": "PSLSSGB67545 certification",
-    "IMAGES": [
-      "/images/Linkedin/Certifications/LeanSixSigma-GreenBeltCertificate.jpeg",
-      "/images/Linkedin/Certifications/LeanSixSigma-LetterOfAknowledgment.jpeg"
-    ]
+    "SUBTITLE": "Pebble Sierra Academy",
+    "DESCRIPTION": "Process improvement, January 2018",
+    "IMAGES": ["/images/credentials/six-sigma.webp"]
   },
   {
-    "ICON": "🧠",
-    "TITLE": "Neural Networks & Deep Learning",
+    "TITLE": "Neural Networks and Deep Learning",
     "SUBTITLE": "DeepLearning.AI",
-    "DESCRIPTION": "Advanced AI/ML knowledge",
-    "IMAGES": ["/images/Linkedin/Certifications/Neural-Networks-and-Deep-learning-Certificate.jpeg"]
+    "DESCRIPTION": "Coursera certificate, October 2020",
+    "IMAGES": ["/images/credentials/deep-learning.webp"]
+  },
+  {
+    "TITLE": "Claude Certified Architect, Foundations",
+    "SUBTITLE": "Anthropic",
+    "DESCRIPTION": "928 of 1000, October 2026",
+    "IMAGES": ["/images/credentials/cca-foundations.webp"]
+  },
+  {
+    "TITLE": "Claude Certified Architect, Professional",
+    "SUBTITLE": "Anthropic",
+    "DESCRIPTION": "983 of 1000, October 2026",
+    "IMAGES": ["/images/credentials/cca-professional.webp"]
   }
 ]

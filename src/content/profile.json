@@ -1,11 +1,11 @@
 {
   "name": "Kshitij Bhatnagar",
-  "role": "Software Engineer",
+  "role": "Software Engineer III",
   "company": "HashedIn by Deloitte",
   "headline": "Software engineer and AI native product builder",
   "location": "New Delhi, India",
   "careerStart": "2020-02",
-  "intro": "I turn ideas into live products: the interface, the 3D, the AI and the infrastructure underneath. Six years of enterprise frontend by day, a studio of shipped side products by night.",
+  "intro": "I turn ideas into live products: the interface, the 3D, the AI and the infrastructure underneath.",
   "email": "kshitijbhatnagar97@gmail.com",
   "photo": "/images/kshitij-bhatnagar-portrait.jpg",
   "skills": [
@@ -15,7 +15,7 @@
       "title": "Interfaces that feel effortless",
       "body": "Production React and TypeScript for enterprise clients since 2020: design systems, reusable component libraries, keyboard friendly accessible UI and pages that load fast.",
       "proof": ["Component library that cut dev time by 40%", "30 to 40% faster page loads", "85%+ unit test coverage held"],
-      "tools": ["React", "TypeScript", "Next.js", "Web Components", "SCSS", "Tailwind", "Jest", "Accessibility"],
+      "tools": ["React", "TypeScript", "Next.js", "Lit", "SCSS", "Tailwind", "Jest", "Accessibility"],
       "projects": ["habit-tracker", "hapnin", "jetstream", "therapy-site"]
     },
     {
@@ -54,20 +54,16 @@
       "duration": "2016 to 2020",
       "grade": "CGPA 8.8",
       "certificates": [
-        "/images/Linkedin/VIT/VIT-Degree.jpeg",
-        "/images/Linkedin/VIT/VIT-Transfer-Certificate.jpeg",
-        "/images/Linkedin/VIT/Teaching-Assistant-Certificate.png",
-        "/images/Linkedin/VIT/SPIE-Membership-Certificate.jpeg"
+        "/images/credentials/vit-degree.webp",
+        "/images/credentials/vit-teaching-assistant.webp",
+        "/images/credentials/spie-membership.webp"
       ]
     },
     {
       "degree": "Higher Secondary, Science",
       "institution": "The Shri Ram School",
       "duration": "2002 to 2016",
-      "certificates": [
-        "/images/Linkedin/School/ShrRam-Transfer-Certificate.jpeg",
-        "/images/Linkedin/School/ShriRam-Character-Certificate.jpeg"
-      ]
+      "certificates": []
     }
   ],
   "leadership": [

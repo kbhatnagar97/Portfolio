@@ -35,9 +35,14 @@ export const CORNERS = [
   { axle: REAR_AXLE, side: 1 },
 ] as const;
 
-/** Livery values of gdd 13.4, sRGB. */
+/** Livery values of gdd 13.4 and the v4 car study, sRGB. */
 export const COLOURS = {
-  navy: 0x15214a,
+  blue: 0x0c2678, // the body: a deep royal blue under a satin coat
+  ink: 0x070a12, // the black lower body, the jacquard's flecks and the rear wing
+  gold: 0xf5ad1c, // the nose tip and the airbox
+  scarlet: 0xe2261c, // the engine cover flash, the endplate bands and the numbers
+  maroon: 0x9e1219, // the rear endplates below their blue band
+  navy: 0x15214a, // the driver's suit and helmet shell
   red: 0xe0233a,
   yellow: 0xffc21a,
   carbon: 0x141518,

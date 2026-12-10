@@ -1,22 +1,31 @@
 {
   "ROLES": [
     {
+      "POSITION": "Software Engineer III",
+      "COMPANY": "HashedIn by Deloitte",
+      "DURATION": "Dec 2026 to Present",
+      "TYPE": "Current Role",
+      "ACHIEVEMENTS": ["Promoted from Software Engineer II in December 2026"]
+    },
+    {
       "POSITION": "Software Engineer II",
       "COMPANY": "HashedIn by Deloitte",
-      "DURATION": "2022 to Present",
+      "DURATION": "Feb 2022 to Dec 2026",
       "TYPE": "Technical Leadership & Innovation",
       "ACHIEVEMENTS": [
-        "Leading React.js development for enterprise applications",
-        "40% improved data visualization accuracy",
+        "Tech lead from February 2024",
         "Built a reusable component library, 40% less dev time",
+        "40% improved data visualization accuracy",
         "Architected Microfrontend POC migration",
+        "Led a Webpack to Rspack migration",
+        "Owns hiring end to end, from interview to onboarding",
         "Mentoring 5+ junior engineers"
       ]
     },
     {
       "POSITION": "Software Engineer I",
       "COMPANY": "HashedIn by Deloitte",
-      "DURATION": "2020 to 2022",
+      "DURATION": "Oct 2020 to Feb 2022",
       "TYPE": "Foundation Building & Core Development",
       "ACHIEVEMENTS": [
         "Multi factor authentication with OKTA",
@@ -49,7 +58,7 @@
       "ROLE": "Summer Intern",
       "DURATION": "May 2018 to Jul 2018",
       "FOCUS": "Power plant efficiency studies",
-      "CERTIFICATE": "/images/Linkedin/Work/GOV-Summer-Intern-Certificate.jpeg"
+      "CERTIFICATE": "/images/credentials/power-plant-internship.webp"
     }
   ]
 }

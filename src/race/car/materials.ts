@@ -181,7 +181,7 @@ export const flapVertex = (open: string): readonly TEdit[] => [
 const BASE = { rough: 0.42, metal: 0.15, flake: 0.6 };
 
 /**
- * GLSL: the livery from car space position and normal (vCarPos, vCarNormal) and each piece's family and own
+ * GLSL: a rival's livery from car space position and normal (vCarPos, vCarNormal) and each piece's family and own
  * coordinates (vPart, vLivery), car-realism 5.9 and 12.3. base, accent and line are GLSL colours; marks is a
  * premultiplied GLSL vec4 of p and n drawn over the body, such as a rival's numbers.
  */
@@ -242,6 +242,9 @@ Finish livery() {
 	return body;
 }`;
 
+// the nose number lies on the flat top just ahead of the front suspension, where the slim nose is wide enough for it
+const NOSE_NUMBER = { z: -1.95, length: 0.15, width: 0.16 };
+
 /**
  * GLSL: carNumber( p, n, ax ), the car's number, premultiplied, on top of the nose (read from in front of the car) and
  * on both faces of the fin. `read` turns a GLSL uv in the number's unit square into the GLSL that samples it.
@@ -254,8 +257,142 @@ vec4 numberMark( vec2 uv, float mask ) {
 }
 
 vec4 carNumber( vec3 p, vec3 n, float ax ) {
-	return numberMark( vec2( ( 0.1 - p.x ) / 0.2, ( p.z + 2.25 ) / 0.15 ), step( 0.4, n.y ) * step( p.y, 0.5 ) )
+	vec2 nose = vec2( ( ${f(NOSE_NUMBER.width / 2)} - p.x ) / ${f(NOSE_NUMBER.width)}, ( p.z - ${f(NOSE_NUMBER.z)} ) / ${f(NOSE_NUMBER.length)} );
+	return numberMark( nose, step( 0.4, n.y ) * step( p.y, 0.6 ) )
 		+ numberMark( vec2( p.x > 0.0 ? ( 1.15 - p.z ) / 0.2 : ( p.z - 0.95 ) / 0.2, ( p.y - 0.75 ) / 0.14 ), step( ax, 0.01 ) * step( 0.8, abs( n.x ) ) );
+}`;
+
+// a satin coat, thinner and rougher than the rivals' gloss, spreads the floodlights into soft highlights
+const PLAYER_COAT = { strength: 0.7, rough: 0.28 };
+const JACQUARD = { cell: 0.032, gap: 0.12 }; // diamond diagonal in metres; gap is the blue left round each, in cells
+const JACQUARD_FILL = (1 - 2 * JACQUARD.gap) ** 2; // share of a cell its diamond covers
+
+/**
+ * GLSL: the jacquard, dark diamonds on a 45 degree lattice projected along each axis. Density is read at a cell's
+ * centre so a gradient adds whole diamonds, never cut ones; below about a pixel per diamond it fades to its mean.
+ */
+const JACQUARD_GLSL = /* glsl */ `
+struct Fleck { vec2 centre; float mask; float hash; float footprint; };
+
+Fleck jacquardCell( vec2 q, int salt ) {
+	vec2 g = vec2( q.x + q.y, q.y - q.x ) * ${f(1 / JACQUARD.cell)};
+	vec2 id = floor( g );
+	vec2 c = fract( g ) - 0.5;
+	float footprint = fwidth( g.x ) + fwidth( g.y );
+	float w = 0.5 * footprint + 1e-5;
+	float mask = smoothstep( ${f(JACQUARD.gap)} - w, ${f(JACQUARD.gap)} + w, 0.5 - max( abs( c.x ), abs( c.y ) ) );
+	vec2 mid = ( id + 0.5 ) * ${f(JACQUARD.cell)};
+	uvec3 h = pcg3( uvec3( ivec3( ivec2( id ), salt ) + 32768 ) );
+	return Fleck( 0.5 * vec2( mid.x - mid.y, mid.x + mid.y ), mask, float( h.x ) * ( 1.0 / 4294967295.0 ), footprint );
+}
+
+float fleckCover( Fleck cell, float density ) {
+	float sharp = step( cell.hash, density ) * cell.mask;
+	return mix( sharp, density * ${f(JACQUARD_FILL)}, smoothstep( 0.4, 1.0, cell.footprint ) );
+}
+
+// the dark line runs low along the nose and at mid flank from the sidepods back
+float darkLine( float z ) {
+	return mix( 0.17, 0.45, smoothstep( -1.5, -0.7, z ) );
+}
+
+// sparse over the top; on the flanks closing up toward the dark line and thickening toward the gearbox
+float fleckDensity( float y, float z, float side ) {
+	float line = darkLine( z );
+	float low = 1.0 - smoothstep( line - 0.05, line + 0.28, y );
+	return clamp( 0.05 + side * ( 0.95 * low + 0.3 * smoothstep( 0.8, 1.7, z ) ), 0.0, 1.0 );
+}
+
+float jacquard( vec3 p, vec3 n, float side ) {
+	vec3 w = pow( abs( n ), vec3( 6.0 ) );
+	w /= w.x + w.y + w.z;
+	Fleck sx = jacquardCell( p.zy, 1 );
+	Fleck sy = jacquardCell( p.xz, 2 );
+	Fleck sz = jacquardCell( p.xy, 3 );
+	return fleckCover( sx, fleckDensity( sx.centre.y, sx.centre.x, side ) ) * w.x
+		+ fleckCover( sy, fleckDensity( p.y, sy.centre.y, side ) ) * w.y
+		+ fleckCover( sz, fleckDensity( sz.centre.y, p.z, side ) ) * w.z;
+}`;
+
+/**
+ * GLSL: the player's livery, after the 2026 reference car without any of its marks; the halo, carbon, cockpit and suit
+ * keep the finishes of the rivals' livery.
+ */
+const playerLiveryGlsl = () => /* glsl */ `
+${JACQUARD_GLSL}
+
+Finish livery() {
+	vec3 n = normalize( vCarNormal );
+	vec3 p = vCarPos;
+	float ax = abs( p.x );
+	float outward = n.x * sign( p.x );
+	Finish blue = Finish( ${linear(COLOURS.blue)}, ${f(BASE.rough)}, ${f(BASE.metal)}, ${f(PLAYER_COAT.strength)}, ${f(PLAYER_COAT.rough)}, ${f(BASE.flake)}, 0.0 );
+	Finish ink = Finish( ${linear(COLOURS.ink)}, 0.42, 0.0, ${f(PLAYER_COAT.strength)}, ${f(PLAYER_COAT.rough)}, 0.0, 0.0 );
+	Finish gold = Finish( ${linear(COLOURS.gold)}, 0.4, 0.0, ${f(PLAYER_COAT.strength)}, ${f(PLAYER_COAT.rough)}, 0.0, 0.0 );
+	Finish red = Finish( ${linear(COLOURS.scarlet)}, 0.38, 0.0, ${f(PLAYER_COAT.strength)}, ${f(PLAYER_COAT.rough)}, 0.0, 0.0 );
+	Finish white = Finish( ${linear(COLOURS.text)}, 0.36, 0.0, ${f(PLAYER_COAT.strength)}, ${f(PLAYER_COAT.rough)}, 0.0, 0.0 );
+	Finish maroon = Finish( ${linear(COLOURS.maroon)}, 0.4, 0.0, ${f(PLAYER_COAT.strength)}, ${f(PLAYER_COAT.rough)}, 0.0, 0.0 );
+	Finish haloLine = Finish( ${linear(COLOURS.yellow)}, 0.4, 0.0, 1.0, 0.0, 0.0, 0.0 );
+	Finish carbon = Finish( carbonWeave( p, n ), 0.5, 0.0, 0.6, 0.22, 0.0, 0.0 );
+
+	// every mask is computed before the part is chosen, so derivatives and texture reads stay in uniform control flow
+	float side = smoothstep( 0.25, 0.65, abs( n.x ) + max( -n.y, 0.0 ) );
+	float line = darkLine( p.z );
+	float solid = side * ( 1.0 - smoothstep( line - 0.14, line - 0.03, p.y ) );
+	// the cockpit's inner walls stay plain, so the onboard view keeps its calm frame
+	float facingIn = 1.0 - smoothstep( -0.4, -0.1, outward );
+	float dark = max( jacquard( p, n, side ) * ( 1.0 - facingIn ), solid );
+	// gold tip: ahead of a line rising from the nose's lower edge to its top, a hand's width ahead of the number
+	float noseGold = above( p.y - 0.83 * p.z, 2.22 ) * step( -0.35, n.y );
+	// gold airbox: the head of the engine cover, its back edge leaning forward toward the sidepods
+	float finFace = step( ax, 0.01 ) * step( 0.8, abs( n.x ) );
+	float airbox = above( p.y, 0.71 ) * ( 1.0 - above( p.z, 0.42 + 0.55 * ( p.y - 0.86 ) ) ) * ( 1.0 - finFace );
+	// scarlet flash: a blade from behind the airbox that narrows and falls toward the rear axle, on the cover's flanks
+	float t = ( p.z - 0.4 ) / 0.86;
+	float flashMid = mix( 0.83, 0.6, t );
+	float flashHalf = 0.1 * pow( clamp( 1.0 - t, 0.0, 1.0 ), 1.3 ) + 0.004;
+	float flash = band( p.y - flashMid, -flashHalf, flashHalf ) * band( t + 0.4 * ( p.y - flashMid ), 0.0, 1.0 )
+		* smoothstep( 0.3, 0.55, abs( n.x ) ) * step( 0.03, ax ) * ( 1.0 - airbox );
+	// white panels behind the numbers, leaning back like the numbers' italic
+	float finPanel = band( p.z + 0.3 * ( p.y - 0.82 ), 0.925, 1.175 ) * band( p.y, 0.735, 0.905 ) * finFace;
+	float noseMid = ${f(NOSE_NUMBER.z + NOSE_NUMBER.length / 2)};
+	float nosePanel = band( p.z - noseMid, ${f(-NOSE_NUMBER.length / 2 - 0.015)}, ${f(NOSE_NUMBER.length / 2 + 0.015)} )
+		* band( p.x + 0.3 * ( p.z - noseMid ), ${f(-NOSE_NUMBER.width / 2 - 0.02)}, ${f(NOSE_NUMBER.width / 2 + 0.02)} )
+		* step( 0.4, n.y ) * step( p.y, 0.6 );
+	float seam = band( p.z, -1.752, -1.748 );
+	vec4 marks = carNumber( p, n, ax );
+
+	Finish body = finishMix( blue, ink, dark );
+	body = finishMix( body, gold, max( noseGold, airbox ) );
+	body = finishMix( body, red, flash );
+	body = finishMix( body, white, max( finPanel, nosePanel ) );
+	body.colour = body.colour * ( 1.0 - marks.a ) + marks.rgb;
+	body.flake *= 1.0 - max( marks.a, max( finPanel, nosePanel ) );
+	body.colour *= 1.0 - 0.6 * seam;
+
+	// wings: blue over the front elements, black over the rear ones, carbon underneath; the active flaps' trailing edges
+	// in scarlet show which elements move
+	Finish wing = finishMix( carbon, finishMix( blue, ink, step( 0.9, p.z ) ), smoothstep( -0.15, 0.15, n.y ) );
+	float trailing = 1.0 - above( vLivery.y, 0.012 );
+	float outer = smoothstep( 0.1, 0.3, outward );
+	float foot = above( p.y, 0.1 );
+	float plateTop = 1.0 - above( vLivery.y, 0.055 );
+	float rearTop = 1.0 - above( vLivery.y, 0.1 );
+	float haloBand = band( vLivery.x, 0.2335, 0.2665 );
+
+	int part = int( vPart + 0.5 );
+	if ( part == ${PART.carbon} ) return carbon;
+	if ( part == ${PART.halo} ) return finishMix( carbon, haloLine, haloBand );
+	if ( part == ${PART.wing} ) return wing;
+	if ( part == ${PART.wingStripe} ) return finishMix( wing, red, trailing );
+	if ( part == ${PART.frontPlate} ) return finishMix( carbon, finishMix( blue, red, plateTop ), outer * foot );
+	if ( part == ${PART.rearPlate} ) return finishMix( carbon, finishMix( maroon, blue, rearTop ), outer );
+	if ( part == ${PART.lip} ) return finishMix( ink, gold, above( p.y, 0.7 ) );
+	if ( part == ${PART.tcam} ) return Finish( ${linear(0x0e0f12)}, 0.35, 0.0, 1.0, 0.0, 0.0, 0.0 );
+	if ( part == ${PART.interior} ) return Finish( ${linear(COLOURS.interior)}, 0.85, 0.0, 0.0, 0.0, 0.0, 0.0 );
+	if ( part == ${PART.navy} ) return blue;
+	if ( part == ${PART.suit} ) return Finish( ${linear(COLOURS.navy, 0.8)}, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0 );
+	return body;
 }`;
 
 /** GLSL: one wheel surface, printed from the atlas, with the lip ring in the car's own colour and the nut faintly lit. */
@@ -280,7 +417,7 @@ varying vec3 vCarNormal;
 ${FINISH_GLSL}
 ${CARBON_WEAVE}
 ${carNumberGlsl((uv) => `texture( uNumber, ${uv} )`)}
-${liveryGlsl(linear(COLOURS.navy), linear(COLOURS.red), linear(COLOURS.yellow), 'carNumber( p, n, ax )')}`;
+${playerLiveryGlsl()}`;
 
 const FLAKE_CELLS = 1500; // per metre: flakes about 0.7 mm, far below a pixel beyond arm's length (car-realism 6.1)
 // pigment and resin under a clear coat meet the coat, not air, so they reflect far less than a bare surface: the navy
@@ -396,7 +533,7 @@ vec3 atlas( float band ) {
         'color_fragment',
         `float lowerBand = min( floor( uBlur ), 1.0 );
 vec3 printed = mix( atlas( lowerBand ), atlas( lowerBand + 1.0 ), uBlur - lowerBand );
-Finish wheel = wheelFinish( int( vTag + 0.5 ), printed, ${linear(COLOURS.navy)}, step( 0.5, vWheel.y ) );
+Finish wheel = wheelFinish( int( vTag + 0.5 ), printed, ${linear(COLOURS.blue)}, step( 0.5, vWheel.y ) );
 diffuseColor.rgb = wheel.colour;`,
       ],
       ['roughnessmap_fragment', 'roughnessFactor = wheel.rough;'],

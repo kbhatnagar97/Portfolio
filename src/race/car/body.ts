@@ -17,6 +17,7 @@ import {
   rect,
   se,
   shrink,
+  slab,
   smoothstep,
   stations,
   steps,
@@ -37,17 +38,18 @@ const pair = (geometry: BufferGeometry) => [geometry, mirrorX(geometry)];
 
 // Chassis: superellipse sections through the station table (car-realism 5.1).
 
-// the 2026 nose is wide and flat to its tip (RS-NOSE): at least 0.1 half width 25 mm behind it
+// the nose keeps a flat spoon tip but slims behind it and rises in a straight ramp (v4 car study); from the cockpit
+// back a lower exponent n rounds a section, so each highlight turns over a wider, softer shoulder
 const HULL_Z = [-2.865, -2.55, -2.2, -1.85, -1.55, -1, -0.55, -0.05, 0.25, 0.75, 1.25, 1.7, 2.1, 2.42];
 const HULL = stations(HULL_Z, {
-  a: [0.1, 0.105, 0.125, 0.15, 0.2, 0.25, 0.29, 0.32, 0.3, 0.24, 0.16, 0.12, 0.085, 0.06],
-  top: [0.18, 0.262, 0.372, 0.505, 0.615, 0.65, 0.66, 0.67, 0.68, 0.6, 0.52, 0.47, 0.41, 0.37],
-  bottom: [0.085, 0.118, 0.165, 0.18, 0.13, 0.07, 0.06, 0.06, 0.06, 0.07, 0.08, 0.13, 0.21, 0.25],
-  n: [3, 3, 3, 3, 3.2, 3.5, 3.8, 4, 4, 3.6, 3.2, 3, 2.8, 2.5],
+  a: [0.1, 0.1, 0.115, 0.145, 0.2, 0.25, 0.29, 0.32, 0.3, 0.24, 0.16, 0.12, 0.085, 0.06],
+  top: [0.165, 0.27, 0.388, 0.505, 0.615, 0.65, 0.66, 0.67, 0.68, 0.6, 0.52, 0.47, 0.41, 0.37],
+  bottom: [0.088, 0.12, 0.165, 0.18, 0.13, 0.07, 0.06, 0.06, 0.06, 0.07, 0.08, 0.13, 0.21, 0.25],
+  n: [3.6, 3.4, 3.2, 3.1, 3.1, 3.5, 3.8, 4, 4, 3.4, 2.9, 2.75, 2.6, 2.4],
 });
 const NOSE = HULL_Z[0];
 const TAIL = HULL_Z[HULL_Z.length - 1];
-const NOSE_CAP = 0.035;
+const NOSE_CAP = 0.05;
 const TAIL_CAP = 0.03;
 
 const hullSection = (z: number) => {
@@ -106,7 +108,7 @@ const hullRing =
 /** Rows along the chassis: caps sampled by angle, the opening's rows at its own outline samples. */
 const hullRows = (detail: number) => {
   const rows: number[] = [];
-  const cap = detailed(6, detail, 3);
+  const cap = detailed(8, detail, 4);
   for (let i = 0; i < cap; i++) rows.push(NOSE - NOSE_CAP * Math.cos(((i / cap) * Math.PI) / 2));
   const front = OPENING.centre - OPENING.front;
   const rear = OPENING.centre + OPENING.rear;
@@ -272,10 +274,11 @@ const POD = stations(POD_Z, {
 });
 const POD_FRONT = POD_Z[0];
 const POD_REAR = POD_Z[POD_Z.length - 1];
-const POD_N = 3.2;
+const POD_N = 2.8;
 const POD_FILLET = 0.02;
 const POD_CAP = 0.05;
 const LOWER_FRONT = -0.62;
+const LOWER_N = 3.2;
 
 interface IPodSection {
   readonly cx: number;
@@ -341,7 +344,7 @@ const lowerRing: TRing = (z) => {
   const hy = ((top - FLOOR_TOP) / 2) * k;
   return (v, out) => {
     const psi = Math.PI / 2 - TAU * v;
-    out.set(cx + hx * se(Math.cos(psi), 4), cy + hy * se(Math.sin(psi), 4), z);
+    out.set(cx + hx * se(Math.cos(psi), LOWER_N), cy + hy * se(Math.sin(psi), LOWER_N), z);
   };
 };
 
@@ -394,7 +397,7 @@ const COVER = stations(COVER_Z, {
 const COVER_FRONT = COVER_Z[0];
 const COVER_REAR = COVER_Z[COVER_Z.length - 1];
 const COVER_BOTTOM = 0.4;
-const COVER_N = 2.6;
+const COVER_N = 2.4;
 const COVER_FILLET = 0.015;
 const COVER_CAP = 0.05;
 
@@ -458,9 +461,9 @@ const buildCover = (bins: IBins, detail: number) => {
     outline: (v, out) => coverPoint(COVER_FRONT, v, COVER_FILLET, 1, out),
   };
   bins.paint.push(...buildInlet(inlet, segments));
-  bins.paint.push(paintPart(plate(FIN, 0.006, 'zy', 0, 0.02), PART.body));
-  // roof camera: a stem and a bar on the airbox, fluorescent so marshals can tell cars apart
-  const stem = plate(
+  bins.paint.push(paintPart(slab(FIN, 0.008, 'zy', 0, 0.05, detail), PART.body));
+  // roof camera: a stem and a bar on the airbox
+  const stem = slab(
     [
       [0.15, 0.94],
       [0.2, 0.94],
@@ -471,8 +474,9 @@ const buildCover = (bins: IBins, detail: number) => {
     'zy',
     0,
     0.006,
+    detail,
   );
-  const bar = plate(
+  const bar = slab(
     [
       [-0.07, 0.15],
       [0.07, 0.15],
@@ -483,6 +487,7 @@ const buildCover = (bins: IBins, detail: number) => {
     'xz',
     1.005,
     0.014,
+    detail,
   );
   bins.paint.push(paintPart(stem, PART.tcam), paintPart(bar, PART.tcam));
   bins.proxy.push(keep(shrink(surface(coverRing, steps(10, COVER_FRONT + COVER_FILLET, COVER_REAR), 10), 0.015), BIN_ATTRIBUTES.proxy));

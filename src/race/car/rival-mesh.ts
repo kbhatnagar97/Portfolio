@@ -60,10 +60,13 @@ const unify = (geometry: BufferGeometry, bin: TBin) => {
 const helmet = (rows: number, segments: number) =>
   paintPart(blob(0.11, 0.125, 0.14, 2, 2, rows, segments).translate(HELMET_CENTRE[0], HELMET_CENTRE[1], HELMET_CENTRE[2]), KIND.helmet);
 
-/** Build jobs for the near mesh at the builders' lowest detail; `done` receives the merged geometry. */
+// the builders' lowest detail, but wheels round enough that a tyre alongside shows no corners
+const NEAR_DETAIL = { body: 0, wheels: 0.5 };
+
+/** Build jobs for the near mesh; `done` receives the merged geometry. */
 export const nearMeshJobs = (done: (geometry: BufferGeometry) => void): IBuildJob[] => {
   const bins = createBins();
-  const jobs = [...bodyJobs(bins, 0), ...aeroJobs(bins, 0), ...wheelJobs(bins, 0)];
+  const jobs = [...bodyJobs(bins, NEAR_DETAIL.body), ...aeroJobs(bins, NEAR_DETAIL.body), ...wheelJobs(bins, NEAR_DETAIL.wheels)];
   return [
     ...jobs.map((job) => ({ ...job, label: `rival ${job.label}` })),
     {

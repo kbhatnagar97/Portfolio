@@ -1,6 +1,7 @@
 // Build time geometry tools for the car: one parametric surface for every curved panel (car-realism 5.1),
-// a lathe for wheels, bevelled plates for flat parts, airfoil sections, monotone station tables and merging.
-import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Shape, Vector2, Vector3 } from 'three';
+// a lathe for wheels, bevelled plates and round edged slabs for flat parts, airfoil sections, monotone station tables
+// and merging.
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 
 export type TRingPoint = (v: number, out: Vector3) => void;
 /** A surface as a family of rings: ring(u) returns the point on that ring at v in [0, 1). */
@@ -225,6 +226,10 @@ export const rect = (p0: number, q0: number, p1: number, q1: number): [number, n
   [p0, q1],
 ];
 
+/** The outline in the shape's own (x, y): the turn that lays a shape onto 'zy' or 'xz' flips one axis, so undo it. */
+const shapeOutline = (outline: readonly (readonly [number, number])[], plane: TPlane) =>
+  outline.map(([p, q]) => (plane === 'zy' ? ([-p, q] as const) : plane === 'xz' ? ([p, -q] as const) : ([p, q] as const)));
+
 /** Rounded outline as a Shape: each corner is cut back by radius and rounded with a quadratic curve. */
 const roundedShape = (outline: readonly (readonly [number, number])[], radius: number) => {
   const shape = new Shape();
@@ -260,9 +265,8 @@ export const plate = (
 ) => {
   const bevel = Math.min(thickness * 0.25, 0.002);
   const depth = Math.max(thickness - 2 * bevel, 1e-4);
-  const flipped = outline.map(([p, q]) => (plane === 'zy' ? ([-p, q] as const) : plane === 'xz' ? ([p, -q] as const) : ([p, q] as const)));
   // a 2 mm bevel reads the same as one chamfer or a rounded pair, at a third of the edge triangles
-  const geometry = new ExtrudeGeometry(roundedShape(flipped, corner), {
+  const geometry = new ExtrudeGeometry(roundedShape(shapeOutline(outline, plane), corner), {
     depth,
     bevelEnabled: true,
     bevelThickness: bevel,
@@ -277,6 +281,85 @@ export const plate = (
   if (plane === 'xz') geometry.rotateX(-Math.PI / 2);
   geometry.deleteAttribute('uv');
   return toIndexed(geometry);
+};
+
+/** Points round a rounded outline with their unit tangents: each corner curve divided, each straight edge one span. */
+const outlineStations = (shape: Shape, cornerSegments: number) => {
+  const at: Vector2[] = [];
+  const along: Vector2[] = [];
+  for (const curve of shape.curves) {
+    if (curve.getLength() < 1e-6) continue;
+    const divisions = 'isLineCurve' in curve ? 1 : cornerSegments;
+    for (let j = 0; j < divisions; j++) {
+      at.push(curve.getPoint(j / divisions, new Vector2()));
+      along.push(curve.getTangent(j / divisions, new Vector2()));
+    }
+  }
+  return { at, along };
+};
+
+/**
+ * Flat part whose whole edge is a half round: two flat faces joined by a rim whose normals turn smoothly from one face
+ * to the other, so the coat's highlight runs round the edge instead of catching on a chamfer. Same outline, plane and
+ * offset as plate; corner is the outline's corner radius and detail the load's car detail.
+ */
+export const slab = (
+  outline: readonly (readonly [number, number])[],
+  thickness: number,
+  plane: TPlane,
+  offset: number,
+  corner: number,
+  detail: number,
+) => {
+  const cornerSegments = detailed(5, detail, 2);
+  // a rim is a few millimetres across: its smooth normals carry the roundness, so a few segments are enough
+  const rimSegments = detailed(4, detail, 2);
+  const r = thickness / 2;
+  // a rim centred deeper inside than a corner's own radius would fold over itself there
+  const { at, along } = outlineStations(roundedShape(shapeOutline(outline, plane), Math.max(corner, 2 * r)), cornerSegments);
+  const turn = ShapeUtils.isClockWise(at) ? -1 : 1;
+  const count = at.length;
+  const cols = rimSegments + 1;
+  const position: number[] = [];
+  const normal: number[] = [];
+  const inner: Vector2[] = [];
+  at.forEach((p, i) => {
+    // outward in the plane, then half a circle from the back face to the front face round a centre r inside the edge
+    const mx = along[i].y * turn;
+    const my = -along[i].x * turn;
+    const centre = new Vector2(p.x - mx * r, p.y - my * r);
+    inner.push(centre);
+    for (let j = 0; j < cols; j++) {
+      const th = Math.PI * (j / rimSegments - 0.5);
+      position.push(centre.x + mx * r * Math.cos(th), centre.y + my * r * Math.cos(th), r * Math.sin(th));
+      normal.push(mx * Math.cos(th), my * Math.cos(th), Math.sin(th));
+    }
+  });
+  const index: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = i * cols;
+    const b = ((i + 1) % count) * cols;
+    for (let j = 0; j < rimSegments; j++) index.push(a + j, b + j, a + j + 1, b + j, b + j + 1, a + j + 1);
+  }
+  const faces = count * cols;
+  for (const side of [1, -1]) {
+    for (const c of inner) {
+      position.push(c.x, c.y, side * r);
+      normal.push(0, 0, side);
+    }
+  }
+  for (const [a, b, c] of ShapeUtils.triangulateShape(inner, [])) {
+    index.push(faces + a, faces + b, faces + c, faces + count + a, faces + count + c, faces + count + b);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
+  geometry.setIndex(index);
+  orient(geometry);
+  geometry.translate(0, 0, offset);
+  if (plane === 'zy') geometry.rotateY(Math.PI / 2);
+  if (plane === 'xz') geometry.rotateX(-Math.PI / 2);
+  return geometry;
 };
 
 /** ExtrudeGeometry and friends come without an index; give them a trivial one so every part merges alike. */

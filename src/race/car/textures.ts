@@ -292,12 +292,12 @@ export const drawNumber = (ctx: CanvasRenderingContext2D, number: number, colour
   ctx.fillText(String(number), x + cell / 2, y + cell * 0.53, cell - 12);
 };
 
-/** The car's own number on a small texture of its own, drawn once the fonts are ready. */
+/** The car's own number on a small texture of its own, drawn once the fonts are ready: scarlet, for its white panels. */
 const carNumber = (load: ILoadQuality, fontsReady: Promise<unknown>) => {
   const { c, ctx } = canvas(128, 128);
   const t = texture(c, load);
   void fontsReady.then(() => {
-    drawNumber(ctx, CAR_NUMBER, css(COLOURS.text), 0, 0, 128);
+    drawNumber(ctx, CAR_NUMBER, css(COLOURS.scarlet), 0, 0, 128);
     t.needsUpdate = true;
   });
   return t;

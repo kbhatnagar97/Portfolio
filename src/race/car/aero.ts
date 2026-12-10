@@ -4,7 +4,7 @@
 import { Vector2 } from 'three';
 import type { BufferGeometry } from 'three';
 import type { IBuildJob } from '../contracts';
-import { airfoil, around, clamp, detailed, lerp, mirrorX, plate, rect, smoothstep, steps, surface } from './geometry';
+import { airfoil, around, clamp, detailed, lerp, mirrorX, plate, rect, slab, smoothstep, steps, surface } from './geometry';
 import type { IAirfoil, TPlane, TRing } from './geometry';
 import { BIN_ATTRIBUTES, carbonPart, FLAP, flapPart, keep, LIGHT, lightPart, paintPart, PART } from './parts';
 import type { IBins } from './parts';
@@ -86,23 +86,24 @@ const belowTop = (top: readonly [number, number][]) => (z: number, y: number) =>
 
 const FRONT_SPAN = 0.675;
 const outboard = (x: number) => smoothstep(0.22, 0.66, Math.abs(x));
+// chords and endplates a size smaller than the earlier car (v4 car study: the slim 2026 proportions)
 const FRONT_MAIN: IElement = {
-  chord: 0.24,
-  foil: foil(0.1, 0.06, 0.24),
+  chord: 0.215,
+  foil: foil(0.1, 0.06, 0.215),
   span: FRONT_SPAN,
   leading: (x, out) => out.set(-2.925 + 0.225 * (Math.abs(x) / FRONT_SPAN) ** 1.5, 0.075 + 0.1 * outboard(x)),
   angle: () => 4 * DEG,
 };
 const FRONT_FLAP: IElement = {
-  chord: 0.15,
-  foil: foil(0.08, 0.08, 0.15),
+  chord: 0.135,
+  foil: foil(0.08, 0.08, 0.135),
   span: FRONT_SPAN,
   leading: behind(FRONT_MAIN, 0.025, 0.012),
   angle: (x) => (18 + 8 * outboard(x)) * DEG,
 };
 const FRONT_TAB: IElement = {
-  chord: 0.11,
-  foil: foil(0.08, 0.08, 0.11),
+  chord: 0.1,
+  foil: foil(0.08, 0.08, 0.1),
   span: FRONT_SPAN,
   leading: behind(FRONT_FLAP, 0.02, 0.012),
   angle: () => 35 * DEG,
@@ -112,11 +113,11 @@ const FRONT_ACTIVE: IFlap = { group: FLAP.front, hinge: (x, out) => FRONT_FLAP.l
 // set back near the tyre, rising toward it (RS-FWEP-SIDE)
 const FRONT_PLATE: [number, number][] = [
   [-2.65, 0.115],
-  [-2.675, 0.21],
-  [-2.325, 0.385],
-  [-2.175, 0.385],
-  [-2.16, 0.26],
-  [-2.1, 0.115],
+  [-2.675, 0.2],
+  [-2.35, 0.355],
+  [-2.2, 0.355],
+  [-2.18, 0.25],
+  [-2.12, 0.115],
 ];
 const FRONT_PLATE_X = 0.68;
 // the endplate's foot runs out toward the tyre (RS-FWEP-TOP), (x, z)
@@ -135,22 +136,22 @@ const REAR_SPAN = 0.535;
 const tipRise = (x: number) => 0.03 * smoothstep(0.15, REAR_SPAN, Math.abs(x));
 const tipFlat = (x: number) => 1 - 0.35 * smoothstep(0.15, REAR_SPAN, Math.abs(x));
 const REAR_MAIN: IElement = {
-  chord: 0.22,
-  foil: foil(0.12, 0.07, 0.22),
+  chord: 0.2,
+  foil: foil(0.12, 0.07, 0.2),
   span: REAR_SPAN,
   leading: (x, out) => out.set(1.875, 0.775 + tipRise(x)),
   angle: () => 5 * DEG,
 };
 const REAR_FLAP: IElement = {
-  chord: 0.15,
-  foil: foil(0.09, 0.08, 0.15),
+  chord: 0.14,
+  foil: foil(0.09, 0.08, 0.14),
   span: REAR_SPAN,
   leading: behind(REAR_MAIN, 0.019, 0.011),
   angle: (x) => 16 * DEG * tipFlat(x),
 };
 const REAR_TAB: IElement = {
-  chord: 0.11,
-  foil: foil(0.08, 0.06, 0.11),
+  chord: 0.1,
+  foil: foil(0.08, 0.06, 0.1),
   span: REAR_SPAN,
   leading: behind(REAR_FLAP, 0.009, 0.01),
   angle: (x) => 28 * DEG * tipFlat(x),
@@ -170,13 +171,13 @@ const REAR_ACTIVE: IFlap = {
 const REAR_PLATE: [number, number][] = [
   [1.865, 0.835],
   [1.95, 0.905],
-  [2.44, 0.905],
-  [2.411, 0.765],
-  [2.398, 0.7],
-  [2.378, 0.6],
-  [2.357, 0.5],
-  [2.325, 0.345],
-  [2.075, 0.345],
+  [2.4, 0.905],
+  [2.371, 0.765],
+  [2.358, 0.7],
+  [2.338, 0.6],
+  [2.317, 0.5],
+  [2.296, 0.4],
+  [2.045, 0.4],
   [2.017, 0.45],
   [1.962, 0.55],
   [1.907, 0.65],
@@ -199,8 +200,8 @@ const PYLON: [number, number][] = [
 const PLATE_THICKNESS = 0.01;
 
 /**
- * Bends the part of a plate below `from` inward, reaching x at `to`. The two faces take the bent surface's own
- * normal, which depends on height alone, so the light runs smoothly across the long triangles of the outline.
+ * Bends the part of a plate below `from` inward, reaching x at `to`. Every normal, faces and rounded rim alike, turns
+ * with the bend (x' = x + f(y) takes n to (n.x, n.y - f'(y) n.x, n.z)), so the light runs smoothly over the bend.
  */
 const bendIn = (geometry: BufferGeometry, offset: number, bend: typeof REAR_PLATE_BEND) => {
   const p = geometry.getAttribute('position');
@@ -209,12 +210,12 @@ const bendIn = (geometry: BufferGeometry, offset: number, bend: typeof REAR_PLAT
   for (let i = 0; i < p.count; i++) {
     const t = clamp((p.getY(i) - bend.from) / height, 0, 1);
     p.setX(i, p.getX(i) - offset + lerp(offset, bend.x, t * t * (3 - 2 * t)));
-    const side = Math.sign(n.getX(i));
-    // the rims and bevels keep their own normals
-    if (Math.abs(n.getX(i)) < 0.9) continue;
     const slope = ((bend.x - offset) * 6 * t * (1 - t)) / height;
-    const length = Math.hypot(1, slope);
-    n.setXYZ(i, side / length, (-side * slope) / length, 0);
+    const nx = n.getX(i);
+    const ny = n.getY(i) - slope * nx;
+    const nz = n.getZ(i);
+    const length = Math.hypot(nx, ny, nz) || 1;
+    n.setXYZ(i, nx / length, ny / length, nz / length);
   }
   return geometry;
 };
@@ -240,9 +241,9 @@ const buildFrontWing = (bins: IBins, detail: number) => {
     buildElement(FRONT_MAIN, spanRows, detail, PART.wing),
     buildElement(FRONT_FLAP, spanRows, detail, PART.wing, FRONT_ACTIVE),
     buildElement(FRONT_TAB, spanRows, detail, PART.wingStripe, FRONT_ACTIVE),
-    ...endplates(plate(FRONT_PLATE, PLATE_THICKNESS, 'zy', FRONT_PLATE_X, 0.03), PART.frontPlate, FRONT_PLATE.slice(1, 4)),
+    ...endplates(slab(FRONT_PLATE, PLATE_THICKNESS, 'zy', FRONT_PLATE_X, 0.04, detail), PART.frontPlate, FRONT_PLATE.slice(1, 4)),
   );
-  const foot = carbonPart(plate(FRONT_FOOT, 0.008, 'xz', 0.115, 0.03));
+  const foot = carbonPart(slab(FRONT_FOOT, 0.008, 'xz', 0.115, 0.03, detail));
   bins.carbon.push(foot, mirrorX(foot));
   bins.proxy.push(proxyPlate(rect(-0.895, -2.925, 0.895, -2.125), 0.05, 'xz', 0.15));
 };
@@ -254,19 +255,19 @@ const buildRearWing = (bins: IBins, detail: number) => {
     buildElement(REAR_FLAP, spanRows, detail, PART.wing, REAR_ACTIVE),
     buildElement(REAR_TAB, spanRows, detail, PART.wingStripe, REAR_ACTIVE),
     ...endplates(
-      bendIn(plate(REAR_PLATE, PLATE_THICKNESS, 'zy', REAR_PLATE_X, 0.02), REAR_PLATE_X, REAR_PLATE_BEND),
+      bendIn(slab(REAR_PLATE, PLATE_THICKNESS, 'zy', REAR_PLATE_X, 0.025, detail), REAR_PLATE_X, REAR_PLATE_BEND),
       PART.rearPlate,
       REAR_PLATE.slice(0, 3),
     ),
   );
-  bins.carbon.push(carbonPart(plate(PYLON, 0.02, 'zy', 0, 0.02)));
+  bins.carbon.push(carbonPart(slab(PYLON, 0.02, 'zy', 0, 0.03, detail)));
   // rain light strips along the upright part of each endplate's trailing edge
   const strip = plate(
     [
-      [2.381, 0.72],
-      [2.399, 0.72],
-      [2.43, 0.88],
-      [2.412, 0.88],
+      [2.341, 0.72],
+      [2.359, 0.72],
+      [2.39, 0.88],
+      [2.372, 0.88],
     ],
     0.002,
     'zy',
@@ -275,7 +276,7 @@ const buildRearWing = (bins: IBins, detail: number) => {
   );
   bins.lights.push(lightPart(strip, LIGHT.rear), lightPart(mirrorX(strip), LIGHT.rear));
   const plateProxy = proxyPlate(REAR_PLATE.slice(0, 5), 0.03, 'zy', REAR_PLATE_X - 0.01);
-  bins.proxy.push(proxyPlate(rect(-REAR_SPAN, 1.88, REAR_SPAN, 2.3), 0.1, 'xz', 0.84), plateProxy, mirrorX(plateProxy));
+  bins.proxy.push(proxyPlate(rect(-REAR_SPAN, 1.88, REAR_SPAN, 2.26), 0.1, 'xz', 0.84), plateProxy, mirrorX(plateProxy));
 };
 
 // Floor and diffuser in bare carbon (car-realism 8, research car-2026 4.3).
@@ -371,8 +372,8 @@ const buildFloor = (bins: IBins, detail: number) => {
     );
     pieces.push(fence, mirrorX(fence));
   }
-  const board = plate(BOARD, 0.008, 'zy', 0.6, 0.02, corners);
-  const foot = plate(FOOT, 0.008, 'xz', 0.085, 0.02, corners);
+  const board = slab(BOARD, 0.008, 'zy', 0.6, 0.02, detail);
+  const foot = slab(FOOT, 0.008, 'xz', 0.085, 0.02, detail);
   pieces.push(board, mirrorX(board), foot, mirrorX(foot));
   for (const piece of pieces) bins.carbon.push(carbonPart(piece));
   bins.proxy.push(proxyPlate(FLOOR, 0.012, 'xz', 0.041));
@@ -418,9 +419,9 @@ const buildDiffuser = (bins: IBins, detail: number) => {
 
 /** The rivals' far mesh wings and floor: flat plates on the same outlines. */
 export const farAero = (): BufferGeometry[] => [
-  paintPart(plate(rect(-FRONT_SPAN, -2.9, FRONT_SPAN, -2.45), 0.03, 'xz', 0.14, 0.01, 1), PART.wing),
+  paintPart(plate(rect(-FRONT_SPAN, -2.9, FRONT_SPAN, -2.48), 0.03, 'xz', 0.14, 0.01, 1), PART.wing),
   ...endplates(plate(FRONT_PLATE, PLATE_THICKNESS, 'zy', FRONT_PLATE_X, 0.01, 1), PART.frontPlate, FRONT_PLATE.slice(1, 4)),
-  paintPart(plate(rect(-REAR_SPAN, 1.875, REAR_SPAN, 2.31), 0.06, 'xz', 0.84, 0.01, 1), PART.wing),
+  paintPart(plate(rect(-REAR_SPAN, 1.875, REAR_SPAN, 2.27), 0.06, 'xz', 0.84, 0.01, 1), PART.wing),
   ...endplates(plate(REAR_PLATE, PLATE_THICKNESS, 'zy', REAR_PLATE_X, 0.01, 1), PART.rearPlate, REAR_PLATE.slice(0, 3)),
   paintPart(plate(FLOOR, 0.012, 'xz', 0.041, 0.01, 1), PART.carbon),
 ];
