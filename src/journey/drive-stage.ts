@@ -1,4 +1,4 @@
-// The home's lap in plain TypeScript, no React and no WebGL: where the car is, how fast it goes, which lane it holds,
+// The journey's lap in plain TypeScript, no React and no WebGL: where the car is, how fast it goes, which lane it holds,
 // the five start lights, the skills and gold coins it catches, its points and place, and the telemetry of the visitor's
 // lap. Scroll drives it; keys, buttons and swipes steer it. The 2D map, the HUD, the cards, the debrief and a 3D view
 // all read this one state, so the page works whether or not a 3D view ever mounts.

@@ -45,7 +45,7 @@ const useEntrance = () => {
   return section;
 };
 
-/** Half the screen is his photo; the other half, three numbers. */
+/** Half the screen is the driver's photo; the other half, three numbers. */
 const Driver = () => {
   const section = useEntrance();
   return (

@@ -1,6 +1,6 @@
 // The tokens of the drive model as pickups on the road: a skill is a spinning crystal in its group's colour floating in
-// its lane, a bonus coin a spinning gold disc, each with a soft glow round it. On a catch the pickup vanishes, a ring of
-// light runs out round the car and a burst of shards flies off where the pickup was. The instanced meshes share one
+// its lane, a bonus coin a spinning gold disc, each with a soft glow round it. On a catch the pickup vanishes, and a ring
+// of light and a burst of shards run out round the car and travel with it. The instanced meshes share one
 // caught-time attribute and animate in their shaders on game time, so a frame costs one uniform write. Nothing faces
 // the camera close up, so the chase camera can drive straight through a pickup.
 import {
@@ -31,14 +31,18 @@ const COIN_GLOW = 0.25; // of a crystal's glow: a coin's wide face under a full 
 const WAITING = -1; // caught time of a token still on the road
 const LONG_GONE = -1e4; // caught before the view mounted
 const SHARDS = 10; // per pickup
+// seconds a catch plays round the car. Its ring and shards ride with the car: left where the pickup was, they would be
+// behind the camera within two frames at racing speed and show only as slivers flashing past the lens
+const BURST_S = 0.55;
 
 export interface IPickups extends IDisposable {
   readonly root: Group;
-  /** Token i was caught by the car at `car` (on the road): it bursts and a ring of light runs out round the car. */
-  burst(i: number, car: Readonly<Vector3>): void;
+  /** Token i was caught: it bursts, and a ring of light runs out round the car. */
+  burst(i: number): void;
   /** Every token back on the road. */
   reset(): void;
-  update(timeS: number): void;
+  /** car is the visitor's car on the road, which the catches still playing ride with. */
+  update(timeS: number, car: Readonly<Vector3>): void;
 }
 
 /** Where a token sits: its lap point and its metres across the road. */
@@ -82,7 +86,7 @@ void main() {
   ${OUTPUT}
 }`;
 
-// lies flat on the road and runs out to 2.6 m round the car in 0.55 s after a catch, well short of the chase camera;
+// lies flat on the road and runs out to 2.6 m round the car in BURST_S after a catch, well short of the chase camera;
 // collapsed to nothing the rest of the time
 const RING_VERTEX = /* glsl */ `${AGE}
 varying vec2 vAcross;
@@ -90,7 +94,7 @@ varying vec3 vColour;
 varying float vLife;
 void main() {
   float age = ageOf();
-  float k = clamp(age / 0.55, 0.0, 1.0);
+  float k = clamp(age / ${BURST_S.toFixed(2)}, 0.0, 1.0);
   vLife = age < 0.0 ? 0.0 : 1.0 - k;
   float radius = vLife > 0.0 ? 0.6 + 2.0 * (1.0 - (1.0 - k) * (1.0 - k)) : 0.0;
   vAcross = position.xz;
@@ -111,7 +115,8 @@ void main() {
   ${OUTPUT}
 }`;
 
-// slivers thrown out and up from where the pickup was for 0.45 s, falling as they fade; a point the rest of the time
+// slivers thrown out and up from over the car for 0.45 s, to 2.6 m at most, falling as they fade; a point the rest of
+// the time
 const SHARD_VERTEX = /* glsl */ `${AGE}
 attribute vec3 aThrow;
 varying vec3 vColour;
@@ -119,7 +124,7 @@ void main() {
   float age = ageOf();
   float k = clamp(age / 0.45, 0.0, 1.0);
   float life = age < 0.0 ? 0.0 : 1.0 - k;
-  vec3 flown = position * life + aThrow * (4.0 * k * (2.0 - k)) - vec3(0.0, 2.2 * k * k, 0.0);
+  vec3 flown = position * life + aThrow * (2.6 * k * (2.0 - k)) - vec3(0.0, 2.2 * k * k, 0.0);
   vColour = instanceColor * life;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(flown, 1.0);
 }`;
@@ -227,7 +232,7 @@ export const createPickups = (
       .replace('#include <common>', `#include <common>\n${AGE}`)
       .replace('#include <begin_vertex>', CRYSTAL_MOTION);
   };
-  crystalMaterial.customProgramCacheKey = () => 'home-drive-crystal';
+  crystalMaterial.customProgramCacheKey = () => 'journey-drive-crystal';
   const glowMaterial = additive(GLOW_VERTEX, GLOW_FRAGMENT, time);
   const ringMaterial = additive(RING_VERTEX, RING_FRAGMENT, time);
   const coinMaterial = new ShaderMaterial({ uniforms: { uTime: time }, vertexShader: COIN_VERTEX, fragmentShader: COIN_FRAGMENT });
@@ -245,6 +250,7 @@ export const createPickups = (
   root.name = 'skill pickups';
   root.add(...meshes);
 
+  const playing: number[] = []; // the tokens whose catch still plays round the car
   const at = { s: 0, d: 0 };
   const road = new Vector3();
   const matrix = new Matrix4();
@@ -258,7 +264,6 @@ export const createPickups = (
     crystals.setMatrixAt(i, coin ? none : matrix);
     coins.setMatrixAt(i, coin ? matrix : none);
     glows.setMatrixAt(i, matrix);
-    shards.setMatrixAt(i, matrix);
     colour.set(colourOf(token));
     rings.setColorAt(i, colour);
     shards.setColorAt(i, colour);
@@ -271,20 +276,29 @@ export const createPickups = (
 
   return {
     root,
-    burst(i, car) {
+    burst(i) {
       if (i < 0 || i >= count) return;
       caught.array[i] = time.value;
       caught.needsUpdate = true;
-      // the car may still be easing into the lane: the ring runs out from the car, so the catch reads as the car's
-      rings.setMatrixAt(i, matrix.makeTranslation(car.x, car.y + RING_LIFT, car.z));
-      rings.instanceMatrix.needsUpdate = true;
+      playing.push(i);
     },
     reset() {
       caught.array.fill(WAITING);
       caught.needsUpdate = true;
+      playing.length = 0;
     },
-    update(timeS) {
+    update(timeS, car) {
       time.value = timeS;
+      if (playing.length === 0) return;
+      let kept = 0;
+      for (const i of playing) {
+        rings.setMatrixAt(i, matrix.makeTranslation(car.x, car.y + RING_LIFT, car.z));
+        shards.setMatrixAt(i, matrix.makeTranslation(car.x, car.y + LIFT, car.z));
+        if (timeS - caught.array[i] < BURST_S) playing[kept++] = i;
+      }
+      playing.length = kept;
+      rings.instanceMatrix.needsUpdate = true;
+      shards.instanceMatrix.needsUpdate = true;
     },
     dispose() {
       for (const geometry of geometries) geometry.dispose();

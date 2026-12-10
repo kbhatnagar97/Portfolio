@@ -37,7 +37,7 @@ const LOOKS: Partial<Record<TBrandId, Pick<IDecalSpec, 'plate' | 'tint'>>> = {
   'american-express': { plate: '#016FD0' },
   'crypto-com': { plate: '#03316C', tint: '#FFFFFF' },
   dhl: { plate: '#FECC00' },
-  lenovo: { plate: '#E42022', tint: '#FFFFFF' },
+  lenovo: { plate: '#E42022' }, // its mark is white letters on a red block: one flat tint would fill the block
   'liqui-moly': { plate: '#00458F' },
   'louis-vuitton': { plate: '#3A2A20', tint: '#E9DCC0' },
   'moet-chandon': { plate: '#111111' },

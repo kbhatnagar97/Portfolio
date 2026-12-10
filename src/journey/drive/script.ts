@@ -1,4 +1,4 @@
-// The home lap's race: where the visitor's car and four rivals are at a point of the scroll. The visitor starts at the
+// The journey lap's race: where the visitor's car and four rivals are at a point of the scroll. The visitor starts at the
 // back of the grid and the rivals give way one at a time (off the line, into turn 5, after the Sphere, then the lead on
 // the Strip), so every visitor wins. Everything follows the drive model's progress and lane, forward and back; this
 // only places the cars and tells the world about the moments it crosses. frame never allocates.
@@ -30,7 +30,7 @@ const ALONGSIDE_M = 6; // a car's length and a little: closer than this, the two
 const SIDE_GAP_M = 2.6; // centre to centre across: a car's width and a clear gap
 // a near miss: the visitor steers this far off the middle toward a rival alongside, which then holds the gap. It
 // shakes the camera a little and throws a few sparks off that flank, as a light touch would
-const NEAR_MISS = { off: 1.6, trauma: 0.32, sparks: 3 };
+const NEAR_MISS = { off: 1.6, trauma: 0.55, sparks: 6 };
 const TRAUMA_DECAY = 1.2; // per second, as in the game's simulation
 const EDGE_MARGIN = 1.3;
 const LINE_OMEGA = 3.2; // the rivals' sideways spring
@@ -87,7 +87,7 @@ const steerToward = (steer: ISteer, target: number, omega: number, dt: number) =
 };
 
 /** The rivals of PLAN from the venue's grid, front first, indexed for the field; the venue's own when a code is gone. */
-export const homeRivals = (grid: readonly IRivalInfo[]): IRivalInfo[] =>
+export const lapRivals = (grid: readonly IRivalInfo[]): IRivalInfo[] =>
   PLAN.map((p, k) => ({ ...(grid.find((r) => r.code === p.code) ?? grid[k]), index: k }));
 
 /** Seconds ahead of the visitor (negative behind) as [race time, gap] pairs; eased between, drifting back after. */

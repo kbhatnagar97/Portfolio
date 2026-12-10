@@ -6,16 +6,16 @@
   "ogTitle": "Kshitij Bhatnagar, Software Engineer and AI Native Product Builder",
   "imageAlt": "Kshitij Bhatnagar, software engineer and AI native product builder in New Delhi, India",
   "aboutTitle": "About Kshitij Bhatnagar | Software Engineer III",
-  "aboutDescription": "Kshitij Bhatnagar, Software Engineer III at HashedIn by Deloitte in New Delhi: his career from intern, skills, credentials and latest LinkedIn posts.",
+  "aboutDescription": "Kshitij Bhatnagar, Software Engineer III at HashedIn by Deloitte in New Delhi: career from intern, skills, credentials and latest LinkedIn posts.",
   "identity": "Kshitij Bhatnagar is a software engineer and AI native product builder based in New Delhi, India. He designs and ships his own products end to end: the interface, 3D and data visualisation, AI agents and automation, and the infrastructure, sign in and payments underneath.",
   "byline": "Enterprise frontend by day, a studio of shipped side products by night.",
   "career": {
     "chips": { "Intern": "HTML to ReactJS", "Software Engineer I": "85%+ test coverage", "Software Engineer II": "Microfrontend POC" },
     "lead": { "from": "Feb 2024", "title": "Tech lead", "chip": "Owns hiring" }
   },
-  "howHeWorks": "He directs AI coding agents the way a lead directs a team. He frames the problem, sets the architecture and makes the trade offs, then puts agents to work exploring the code, building, testing and shipping.",
+  "howWork": "Kshitij directs AI coding agents the way a lead directs a team: framing the problem, setting the architecture and making the trade offs, then putting agents to work exploring the code, building, testing and shipping.",
   "howQuote": "The judgment stays mine, the speed comes from the machine.",
-  "howProcess": "His process lives in reusable skills built on Anthropic's own agentic engineering practices, so every project ships with strong SEO, Cloudflare security and numbers he can stand behind, and reaches a live product faster than a traditional build.",
+  "howProcess": "The process lives in reusable skills built on Anthropic's own agentic engineering practices, so every project ships with strong SEO, Cloudflare security and numbers that hold up, and reaches a live product faster than a traditional build.",
   "disambiguatingDescription": "Software engineer and AI native product builder from New Delhi, India, who designs and ships his own web products and AI tools.",
   "experienceLead": "Every role below is at HashedIn by Deloitte.",
   "howStrip": {

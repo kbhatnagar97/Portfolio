@@ -3,7 +3,8 @@
 import { COPY, fill } from '../../content';
 import type { IFinishView, TVenueId } from '../../contracts';
 import { VENUES } from '../../venues';
-import { points } from './format';
+import { medalFor } from '../../game/medal';
+import { points, tokensLabel } from './format';
 
 const W = 1200;
 const H = 630;
@@ -15,14 +16,14 @@ const DISPLAY = "'Saira', 'Arial Black', sans-serif";
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const TITLE_PX = 168;
 
-/** The time and the tokens, with the points between them when racing (the title has the place) or the best combo
- * after them when collecting (the title has the points). */
+/** The time and the tokens, with the points between them when racing (the title has the place; the medal sits with
+ * the tokens that earned it) or the best combo after them when collecting (the title has the points). */
 const stats = (result: IFinishView): readonly (readonly [label: string, value: string])[] => {
   const time = [COPY.finish.time, result.raceTime] as const;
-  const tokens = [COPY.finish.collected, `${result.collected}/${result.tokens}`] as const;
+  const count = `${result.collected}/${result.tokens}`;
   return result.mode === 'compete'
-    ? [time, [COPY.finish.points, points(result.points)], tokens]
-    : [time, tokens, [COPY.finish.combo, fill(COPY.hud.combo, { n: result.bestCombo })]];
+    ? [time, [COPY.finish.points, points(result.points)], [tokensLabel(medalFor(result.collected, result.tokens)), count]]
+    : [time, [COPY.finish.collected, count], [COPY.finish.combo, fill(COPY.hud.combo, { n: result.bestCombo })]];
 };
 
 const checkers = (ctx: CanvasRenderingContext2D, x: number, y: number, cell: number, columns: number) => {

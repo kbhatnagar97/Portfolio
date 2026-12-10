@@ -1,4 +1,4 @@
-// The home lap's clock. The page's progress is race time at a steady rate, and the car covers the lap at a real pace
+// The journey lap's clock. The page's progress is race time at a steady rate, and the car covers the lap at a real pace
 // for that time: flat out on the straights, braking toward every apex and pulling away after it. So an even scroll
 // brakes for the corners and runs fast on the Strip, and every car the script places follows the same pace.
 const STEP_S = 1 / 60;

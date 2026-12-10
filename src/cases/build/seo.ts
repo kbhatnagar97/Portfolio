@@ -98,7 +98,7 @@ const bare = (s: string) => s.trim().replace(/[.]$/, '');
 // the pages show each figure's kind, so this line may say it too
 const figure = (m: IMetric) => `${m.value} ${bare(m.label)} (${KINDS[m.kind].toLowerCase()})`;
 
-// the "## Case studies" section of llms.txt, between Automations and How he works
+// the "## Case studies" section of llms.txt, between Automations and How Kshitij works
 export const caseLlms = (cases: ICase[]) =>
   cases.length
     ? [

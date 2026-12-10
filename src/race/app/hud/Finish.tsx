@@ -3,9 +3,9 @@ import { COPY, fill } from '../../content';
 import type { IFinishView, IHudSnapshot, IRaceActions, IStore } from '../../contracts';
 import { GAME_COPY } from '../../game/copy';
 import { VENUES, type IVenueInfo } from '../../venues';
-import { medalFor } from '../../game/medal';
+import { medalFor, type TMedal } from '../../game/medal';
 import { Button } from './Button';
-import { points } from './format';
+import { points, tokensLabel } from './format';
 import { drawShareCard } from './shareCard';
 import { useStoreValue } from './useStore';
 
@@ -18,8 +18,15 @@ const ICONS = {
   speed: <path d='M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-5' />,
 };
 
-const Stat = ({ icon, value, label }: { readonly icon: keyof typeof ICONS; readonly value: string; readonly label: string }) => (
-  <li className='hud-stat'>
+interface IStatProps {
+  readonly icon: keyof typeof ICONS;
+  readonly value: string;
+  readonly label: string;
+  readonly medal?: TMedal | null; // tints the tile in the medal its number earned
+}
+
+const Stat = ({ icon, value, label, medal }: IStatProps) => (
+  <li className='hud-stat' data-medal={medal ?? undefined}>
     <svg {...ICON}>{ICONS[icon]}</svg>
     <b>{value}</b>
     <span>{label}</span>
@@ -49,6 +56,9 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
   const gained = raced && result.gained > 0 ? (result.gained === 1 ? COPY.finish.gainedOne : fill(COPY.finish.gained, { n: result.gained })) : null;
   const best = result.best && !result.autodrive;
   const medal = medalFor(result.collected, result.tokens);
+  // alone the tokens are the result, so the medal sits under the headline; in a field the place is the headline and
+  // the medal stays with the tokens, where it can never contradict a win or a loss
+  const solo = raced ? null : medal;
   const card = useRef<File | null>(null);
   useEffect(() => again.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -81,13 +91,17 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
       <h2 id={id} className='hud-result__title'>
         {result.title}
       </h2>
-      <p className='hud-result__tags'>
-        <span className='is-medal' data-medal={medal}>
-          {COPY.finish.medals[medal]}
-        </span>
-        {gained && <span>{gained}</span>}
-        {best && <span className='is-best'>{COPY.finish.best}</span>}
-      </p>
+      {(solo || gained || best) && (
+        <p className='hud-result__tags'>
+          {solo && (
+            <span className='is-medal' data-medal={solo}>
+              {COPY.finish.medals[solo]}
+            </span>
+          )}
+          {gained && <span>{gained}</span>}
+          {best && <span className='is-best'>{COPY.finish.best}</span>}
+        </p>
+      )}
       <dl className='hud-result__main'>
         <div>
           <dt>{COPY.finish.time}</dt>
@@ -102,7 +116,7 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
       </dl>
       <ul className='hud-result__stats'>
         {raced && <Stat icon='overtake' value={String(result.overtakes)} label={COPY.finish.overtakes} />}
-        <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={COPY.finish.collected} />
+        <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={raced ? tokensLabel(medal) : COPY.finish.collected} medal={raced ? medal : null} />
         <Stat icon='combo' value={fill(COPY.hud.combo, { n: result.bestCombo })} label={COPY.finish.combo} />
         {!raced && <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />}
       </ul>

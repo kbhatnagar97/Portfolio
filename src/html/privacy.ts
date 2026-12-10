@@ -12,8 +12,8 @@ const GA = Boolean(GA_MEASUREMENT_ID);
 const DESCRIPTION = GA
   ? 'What kshitijbhatnagar.com collects: Google Analytics 4, Google Fonts, hosting and what an email link shares. How to opt out.'
   : 'What kshitijbhatnagar.com collects: no analytics, Google Fonts, hosting, browser storage and what an email link shares.';
-const UPDATED = '2026-12-10';
-const UPDATED_LABEL = '10 December 2026';
+const UPDATED = '2026-12-11';
+const UPDATED_LABEL = '11 December 2026';
 const OPT_OUT = 'https://tools.google.com/dlpage/gaoptout';
 const PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 

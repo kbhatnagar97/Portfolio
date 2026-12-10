@@ -21,10 +21,11 @@ import { FINISH, type IDriveMoment, type IDriveStage } from '../drive-stage';
 import { tokenColor } from '../lap/groups';
 import { createFlag } from './flag';
 import { createPickups } from './pickups';
-import { createRaceScript, homeRivals, LANE_M } from './script';
+import { createRaceScript, lapRivals, LANE_M } from './script';
 
 const LIGHTER: Readonly<Record<TTierName, TTierName>> = { high: 'medium', medium: 'low', low: 'low' };
 const HEAVIER: Readonly<Record<TTierName, TTierName>> = { low: 'medium', medium: 'high', high: 'high' };
+const SHARP_DPR = 2;
 const BUILD_SLICE_MS = 4; // the page keeps scrolling smoothly while the lap builds
 const SETTLE_MS = 1500;
 const MAX_FRAME_S = 0.1;
@@ -33,12 +34,29 @@ const ROLL_M = 0.5; // the car has left its box
 const GREEN_M = 400; // the marshal panels show green from lights out to the first corners
 // the lap's cards stack down the left of a wide stage and along the bottom of a narrow one once the car rolls; the lens
 // shifts the scene (as fractions of the frame) into the room they leave and a wide stage pulls back a little, so the
-// car never drives behind them
-const LENS = { wide: { x: -0.12, y: 0, zoom: 0.88 }, narrow: { x: 0, y: 0.09, zoom: 1 } } as const;
+// car never drives behind them. keep is the span of the frame's width (-1 left edge to 1 right edge) the car's middle
+// stays inside: a tight corner swings the rig's aim round the bend, and would carry the car out of the frame
+const LENS = {
+  wide: { x: -0.12, y: 0, zoom: 0.88, keep: [-0.1, 0.38] },
+  narrow: { x: 0, y: 0.09, zoom: 1, keep: [-0.2, 0.2] },
+} as const;
+const KEEP_KNEE = 0.12; // the eye starts turning after the car this far inside a keep edge, so it never jolts
 const NARROW_PX = 900;
 // the chase camera sits at this share of the car's metres across the road, a beat behind it, so the car stays in that
 // room in any lane and while it changes lanes (the game's rig keeps 0.6 with a 0.3 s lag, which swings it out of frame)
 const TRUCK = { share: 0.9, lagS: 0.1 };
+// metres along the road the rig's chase camera rests behind the car on a wide and on an upright frame. Braking pulls
+// the game's camera in from there, which here, with the lens shifted aside for the cards, would crop the car in every
+// braking zone, so the lap's eye never comes closer
+const REST_GAP = { wide: 6, upright: 9 };
+const UP = new Vector3(0, 1, 0);
+
+/** x eased into lo..hi: unchanged in the middle, levelling off toward an edge from knee inside it. */
+const easeInto = (x: number, lo: number, hi: number, knee: number) => {
+  if (x > hi - knee) return hi - knee + knee * Math.tanh((x - hi + knee) / knee);
+  if (x < lo + knee) return lo + knee - knee * Math.tanh((lo + knee - x) / knee);
+  return x;
+};
 
 export interface IGpuInfo {
   readonly renderer: string;
@@ -53,13 +71,11 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
   const governor = createGovernor(TIERS[tierName]);
   const load = LOADS[tierName];
   const lapStage = host.closest<HTMLElement>('.lap__stage');
-  // The drawing buffer is one tier sharper than the effects, so the lap is as crisp as the game the device was guessed
-  // for; the governor still steps both down together on slow frames. A device guessed low stays low.
-  const sharp = (tier: ITier): ITier => {
-    if (guessed === 'low') return tier;
-    const { dprCap, pixelBudget } = TIERS[HEAVIER[tier.name]];
-    return { ...tier, dprCap, pixelBudget };
-  };
+  // The drawing buffer is sharper than the effects: the pixel budget of the tier the device was guessed for, at up to
+  // SHARP_DPR, which a phone's small screen fits inside that budget. The governor still steps both down together, and
+  // the lowest tier gives the sharpness up when it still runs slow. A device guessed low stays low.
+  let sharpened = guessed !== 'low';
+  const sharp = (tier: ITier): ITier => (sharpened ? { ...tier, dprCap: SHARP_DPR, pixelBudget: TIERS[HEAVIER[tier.name]].pixelBudget } : tier);
   const surface = createSurface(host, sharp(governor.tier), !gpuInfo.floatBuffers);
   const { renderer } = surface;
   const canvas = renderer.domElement;
@@ -91,7 +107,7 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
   try {
     const track = vegas.track();
     const carDeps = { track, renderer, load, reducedMotion, fontsReady: fontsReady() };
-    const info = homeRivals(vegas.rivals);
+    const info = lapRivals(vegas.rivals);
     const world = gpu.own(vegas.buildWorld({ track, renderer, load, tier: governor.tier }));
     const car = gpu.own(createCar(carDeps));
     const rivals = gpu.own(createRivals(carDeps, info));
@@ -123,10 +139,13 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     let dive = 0;
     let lens: (typeof LENS)[keyof typeof LENS] = LENS.wide;
     let lensK = Number.NaN;
+    let frameAspect = 1;
     let truckD = 0;
     const eyeOnRoad: ITrackCoord = { s: 0, d: 0, height: 0 };
     const roadCentre = new Vector3();
     const roadLeft = new Vector3();
+    const seen = new Vector3(); // the car in the camera's own space
+    const behind = new Vector3();
     const flagEl = host.closest('.lap')?.querySelector<HTMLElement>('.flag') ?? null;
     let flagShown = -1;
     let lamps = Number.NaN;
@@ -138,7 +157,8 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
       if (k === lensK) return;
       lensK = k;
       rig.camera.zoom = 1 + (lens.zoom - 1) * k;
-      rig.camera.setViewOffset(1, 1, lens.x * k, lens.y * k, 1, 1);
+      // setViewOffset takes the frame's shape from its full size, so a 1 by 1 frame would stretch the picture to a square's
+      rig.camera.setViewOffset(frameAspect, 1, lens.x * k * frameAspect, lens.y * k, frameAspect, 1);
     };
 
     /** Moves the rig's camera sideways after the car; never the orbit or the calm camera, which eases on from the last frame. */
@@ -151,6 +171,28 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
       track.toWorld(eyeOnRoad.s, 1, roadLeft).sub(roadCentre);
       eye.addScaledVector(roadLeft, (TRUCK.share * truckD - eyeOnRoad.d) * lensK);
       rig.camera.updateMatrixWorld();
+    };
+
+    /** Holds the eye its rest distance off the car, then turns it after the car where a bend would carry it out of the keep span. */
+    const keepInFrame = (pose: Readonly<ICarSnapshot>) => {
+      if (rig.shot !== 'race') return;
+      const { camera } = rig;
+      behind.subVectors(camera.position, pose.position).setY(0);
+      const gap = behind.length();
+      const rest = camera.aspect < 1 ? REST_GAP.upright : REST_GAP.wide;
+      if (gap > 0 && gap < rest) {
+        camera.position.addScaledVector(behind, rest / gap - 1);
+        camera.updateMatrixWorld();
+      }
+      seen.copy(pose.position).applyMatrix4(camera.matrixWorldInverse);
+      if (seen.z > -1) return;
+      const off = seen.x / -seen.z;
+      const halfWidth = (Math.tan(MathUtils.degToRad(camera.fov) / 2) * camera.aspect) / camera.zoom;
+      const shift = -2 * lens.x * lensK; // the lens moves the whole scene this far across the frame
+      const kept = (easeInto(off / halfWidth + shift, lens.keep[0], lens.keep[1], KEEP_KNEE) - shift) * halfWidth;
+      if (kept === off) return;
+      camera.rotateOnWorldAxis(UP, Math.atan(kept) - Math.atan(off));
+      camera.updateMatrixWorld();
     };
 
     /** Everything moves to the model's state; dt is game seconds, 0 for a still frame. */
@@ -187,6 +229,7 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
       car.update(script.car, props, dt);
       rig.update(car, script.car, dt);
       truck(pose, dt);
+      keepInFrame(pose);
       // the flag rises with its own block of the page, and the HUD, the map, the steer row and the cards give way to it
       const rise = flagEl ? MathUtils.clamp(1 - flagEl.getBoundingClientRect().top / innerHeight, 0, 1) : 0;
       flag.update(rig.camera, rise, reducedMotion ? 0 : gameS);
@@ -195,7 +238,7 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
         lapStage.style.setProperty('--flag', rise.toFixed(3));
       }
       rivals.update(script.field, props, rig.camera, dt);
-      pickups.update(gameS);
+      pickups.update(gameS, script.car.position);
       world.update(rig.camera, pose, gameS);
     };
     const draw = (dt: number, warm: boolean) => {
@@ -233,6 +276,7 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     const fit = () => {
       rig.resize(surface.width, surface.height);
       lens = host.clientWidth < NARROW_PX ? LENS.narrow : LENS.wide;
+      frameAspect = surface.width / surface.height;
       lensK = Number.NaN;
       shiftLens(MathUtils.smootherstep(dive, 0, 1));
     };
@@ -246,7 +290,7 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
       rig.camera.updateProjectionMatrix();
     };
     const onMoment = (m: IDriveMoment) => {
-      if (m.kind === 'catch') pickups.burst(m.token, script.car.position);
+      if (m.kind === 'catch') pickups.burst(m.token);
       else if (m.kind === 'reset') {
         pickups.reset();
         script.reset();
@@ -257,7 +301,9 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     applyTier(governor.tier);
     unsubscribe.push(
       governor.onChange((tier, reason) => {
-        if (reason !== 'slow') applyTier(tier);
+        if (reason !== 'slow') return applyTier(tier);
+        sharpened = false;
+        surface.setTier(tier);
       }),
       stage.subscribe(run),
       stage.onMoment(onMoment),

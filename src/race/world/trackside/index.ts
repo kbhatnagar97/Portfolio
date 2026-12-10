@@ -41,6 +41,8 @@ export interface ITrackside {
   readonly mesh: Mesh; // in the track world
   /** The marks, then the boards; run after the floodlights' and the Sphere's jobs. */
   jobs(renderer: WebGLRenderer): IBuildJob[];
+  /** The boards alone, which need no renderer: what the clearance audit lays out. */
+  layoutJobs(): IBuildJob[];
   rebuildGpu(renderer: WebGLRenderer): void;
   dispose(): void;
 }
@@ -366,51 +368,52 @@ export const createTrackside = (deps: ITracksideDeps): ITrackside => {
   };
 
   let built: BufferGeometry | null = null;
+  const layoutJobs = (): IBuildJob[] => [
+    ...([1, -1] as const).flatMap((side) => slicedJobs('trackside', WRAP_SLICES, panels, (from, to) => wraps(side, sphereZone(), from, to))),
+    ...slicedJobs('trackside', 2, track.corners.length, brakingZones),
+    { label: 'trackside', weight: 1, run: marshalPosts },
+    {
+      label: 'trackside',
+      weight: 1,
+      run: () => {
+        gantry();
+        pitBuilding();
+        bridges(sphereZone());
+      },
+    },
+    {
+      label: 'trackside',
+      weight: 1,
+      run: () => {
+        const zone = sphereZone();
+        if (zone) truss(zone);
+      },
+    },
+    {
+      label: 'trackside',
+      weight: 1,
+      run: () => {
+        const zone = sphereZone();
+        if (zone) runOffPaint(zone);
+      },
+    },
+    ...builder.buildJobs('trackside', 3, (geometry) => {
+      built = geometry;
+    }),
+    {
+      label: 'trackside',
+      weight: 1,
+      run: () => {
+        if (!built) return;
+        mesh.geometry.dispose();
+        mesh.geometry = built;
+      },
+    },
+  ];
   return {
     mesh,
-    jobs: (renderer) => [
-      ...marks.jobs(renderer),
-      ...([1, -1] as const).flatMap((side) => slicedJobs('trackside', WRAP_SLICES, panels, (from, to) => wraps(side, sphereZone(), from, to))),
-      ...slicedJobs('trackside', 2, track.corners.length, brakingZones),
-      { label: 'trackside', weight: 1, run: marshalPosts },
-      {
-        label: 'trackside',
-        weight: 1,
-        run: () => {
-          gantry();
-          pitBuilding();
-          bridges(sphereZone());
-        },
-      },
-      {
-        label: 'trackside',
-        weight: 1,
-        run: () => {
-          const zone = sphereZone();
-          if (zone) truss(zone);
-        },
-      },
-      {
-        label: 'trackside',
-        weight: 1,
-        run: () => {
-          const zone = sphereZone();
-          if (zone) runOffPaint(zone);
-        },
-      },
-      ...builder.buildJobs('trackside', 3, (geometry) => {
-        built = geometry;
-      }),
-      {
-        label: 'trackside',
-        weight: 1,
-        run: () => {
-          if (!built) return;
-          mesh.geometry.dispose();
-          mesh.geometry = built;
-        },
-      },
-    ],
+    jobs: (renderer) => [...marks.jobs(renderer), ...layoutJobs()],
+    layoutJobs,
     rebuildGpu: (renderer) => marks.rebuildGpu(renderer),
     dispose() {
       mesh.geometry.dispose();

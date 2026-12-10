@@ -3,13 +3,14 @@
 // seafront and the quays, and the stone balustrade above the sea at Portier.
 import { at, BARRIER_ZONES, HARBOUR_FRONT, KERBS, LIGHT_PANELS, PIT_LANE, sectionById, TUNNEL } from '../../track/monaco/data';
 import { box } from './geometry';
-import { named, type IKit, type TSide } from './kit';
+import { named, PAVEMENT_WIDTH, type IKit, type TSide } from './kit';
 import type { ITrackNear } from './site';
 
 const LAMP_EVERY = 32;
 const LAMP_OUT = 1.8; // pavement behind the barrier face
 const PAVEMENT = 0.12; // kerb height of the pavement above the road
 const ROOM = 3; // metres kept between a tree trunk and a lamp post
+const PORTAL_ROOM = 8; // metres a palm keeps from the tunnel portal, so its fronds stay off the headwall
 const GROVE_ROOM = 5; // metres from a grove trunk to another pass's barrier face: its pavement and the crown's lean
 const BALUSTRADE = { from: at(1405), to: at(1500), out: 2.85, plinth: 0.25, rail: 0.97, top: 1.1, pitch: 0.32, piece: 2 } as const;
 const STONE = '#ddd5c4';
@@ -50,8 +51,10 @@ const row = (kit: IKit, s0: number, s1: number, side: TSide, step: number, out: 
   for (let s = s0; s < s1; s += step * (0.8 + kit.random() * 0.4)) {
     const along = kit.track.wrap(s - firstLamp(side)) % LAMP_EVERY;
     if (out < LAMP_OUT + ROOM && Math.min(along, LAMP_EVERY - along) < ROOM) continue;
-    const p = kit.point(s, side * (kit.wall(s, side) + out + kit.random() * 0.6));
-    if (clear(kit, p.x, p.z, s)) plant(kit, p.x, kit.site.ground(p.x, p.z), p.z);
+    const behind = out + kit.random() * 0.6;
+    const p = kit.point(s, side * (kit.wall(s, side) + behind));
+    // the ground under a pavement is the fill behind its retaining wall, as low as a pass of the lap below it
+    if (clear(kit, p.x, p.z, s)) plant(kit, p.x, behind < PAVEMENT_WIDTH ? p.y + PAVEMENT : kit.site.ground(p.x, p.z), p.z);
   }
 };
 
@@ -96,7 +99,7 @@ export const PLANTING: readonly ((kit: IKit) => void)[] = [
   // plane trees on the harbour side of the climb; palms on the seafront at Portier, the harbour quays and the pool quay
   named('tree rows', (kit) => {
     row(kit, at(330), sectionById('beau-rivage-climb').to, -1, 12, 2, planeTree);
-    row(kit, at(1395), at(1500), 1, 9, 1.4, palm);
+    row(kit, at(1395), TUNNEL.from - PORTAL_ROOM, 1, 9, 1.4, palm);
     row(kit, HARBOUR_FRONT.from + 10, HARBOUR_FRONT.arcFrom, 1, 10, 2.2, palm);
     row(kit, HARBOUR_FRONT.arcTo, at(2550), 1, 10, 2.2, palm);
   }),

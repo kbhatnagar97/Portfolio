@@ -139,11 +139,11 @@ const deadLocs = locs.filter((u) => {
 })
 check(locs.length > 0 && deadLocs.length === 0, `every sitemap URL exists in dist (${locs.length})`, deadLocs.join(', '))
 
-// /about/ says each fact once and names him, his role and his employer where crawlers and AI assistants look first
+// /about/ says each fact once and names Kshitij, the role and the employer where crawlers and AI assistants look first
 const mainText = visible(aboutHtml.match(/<main[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? '')
 const opening = mainText.split(' ').slice(0, 100).join(' ')
 const unnamed = [profile.name, profile.role, profile.company].filter((s) => !opening.includes(s))
-check(unnamed.length === 0, '/about/ names him, his role and his employer in the first 100 words of <main>', unnamed.join(', '))
+check(unnamed.length === 0, '/about/ names Kshitij, the role and the employer in the first 100 words of <main>', unnamed.join(', '))
 const seen = new Map()
 for (const s of aboutText.split(/[.?!]\s/).map((x) => x.trim()).filter((x) => x.length >= 40)) seen.set(s, (seen.get(s) ?? 0) + 1)
 const repeated = [...seen].filter(([, n]) => n > 1).map(([s]) => s)

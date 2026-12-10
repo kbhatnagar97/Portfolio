@@ -12,7 +12,8 @@ export const withSsr = async <T>(root: string, plugins: PluginOption[], run: (lo
     mode: 'production',
     logLevel: 'error',
     optimizeDeps: { noDiscovery: true, include: [] },
-    server: { middlewareMode: true, hmr: false, watch: null },
+    // ws off: in middleware mode Vite would still bind its WebSocket port, which two builds at once fight over
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   });
   try {
     return await run((url) => server.ssrLoadModule(url));

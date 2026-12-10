@@ -43,7 +43,7 @@ export const notFound = ({ css, today }: TPageShell) => `<!DOCTYPE html>
           <a class="btn" href="/automations/">Automations</a>
           <a class="btn" href="/about/">About Kshitij Bhatnagar</a>
         </div>
-        <p class="eyebrow">Some of his products</p>
+        <p class="eyebrow">Products by Kshitij Bhatnagar</p>
         <ul class="nf__more">${PRODUCTS.map(([name, path]) => `<li><a class="pill" href="${path}">${name}</a></li>`).join('')}</ul>
       </div>
     </main>

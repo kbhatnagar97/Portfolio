@@ -872,14 +872,19 @@ $touch: '(pointer: coarse)';
     background: var(--medal, var(--sun));
     color: var(--ink);
   }
+}
 
-  [data-medal='silver'] {
-    --medal: #d9dee8;
-  }
+// the medal's colour, for the tag under a collect headline and the tokens tile of a race
+.hud-result [data-medal] {
+  --medal: var(--sun);
+}
 
-  [data-medal='bronze'] {
-    --medal: #e0965a;
-  }
+.hud-result [data-medal='silver'] {
+  --medal: #d9dee8;
+}
+
+.hud-result [data-medal='bronze'] {
+  --medal: #e0965a;
 }
 
 .hud-result__main {
@@ -934,6 +939,15 @@ $touch: '(pointer: coarse)';
   span {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  &[data-medal] {
+    border-color: var(--medal);
+
+    svg,
+    span {
+      color: var(--medal);
+    }
   }
 }
 

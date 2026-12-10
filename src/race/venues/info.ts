@@ -7,7 +7,7 @@ export type { TVenueId, TVenueMode } from '../contracts';
 
 /** What a page and the side by side choice of games show of a venue. */
 export interface IVenuePage {
-  readonly path: string; // the game's page, '/race/'
+  readonly path: string; // the game's page, '/race/vegas/'
   readonly line: string; // one line under the title on the choice
   readonly short: string; // the same in a few words, for the other game's folded card on a phone
 }

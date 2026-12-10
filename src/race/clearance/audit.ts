@@ -7,6 +7,7 @@ import { createCorridor, newPass } from './corridor';
 
 const STEP = 0.5; // metres between samples along an edge
 const BURIED = 0.6; // deeper than this under the road is foundation, or belongs to a pass of the lap underneath
+const STANDING = [-BURIED, Infinity] as const; // the heights that count for anything built up from the ground
 const CEILING = 5.5; // higher than this over a covered road stands on the tunnel's roof
 const EDGE = 6; // numbers per edge: ax, ay, az, bx, by, bz
 
@@ -14,7 +15,10 @@ const EDGE = 6; // numbers per edge: ax, ay, az, bx, by, bz
 export interface IStructure {
   readonly name: string;
   readonly edges: ArrayLike<number>; // ax, ay, az, bx, by, bz for every edge
-  readonly body?: number; // metres its body reaches beyond the edges: a trunk's or a post's radius
+  readonly body?: number; // metres its body reaches beyond the edges: a trunk's or a post's radius; negative for a skin hung on the barrier face
+  /** Metres above the road that count, when not every height does: under them is paint on the road or ground at any
+   * depth, over them a gantry, a bridge or a board that the cars pass beneath. */
+  readonly heights?: readonly [number, number];
 }
 
 /** A structure inside a barrier line, at its worst sample. */
@@ -34,14 +38,14 @@ export const auditClearance = (track: ITrack, structures: readonly IStructure[])
   const first = newPass();
   const second = newPass();
   /** Metres the point reaches inside the barrier face of a pass at road height; 0 when it stands clear. */
-  const insideOf = (pass: Readonly<typeof first>, y: number, body: number) => {
+  const insideOf = (pass: Readonly<typeof first>, y: number, body: number, [lowest, highest]: readonly [number, number]) => {
     const above = y - pass.y;
-    if (pass.clearance >= body || above < -BURIED || (above > CEILING && roofed(pass.s))) return 0;
+    if (pass.clearance >= body || above < lowest || above > highest || (above > CEILING && roofed(pass.s))) return 0;
     return body - pass.clearance;
   };
 
   const breaches: IBreach[] = [];
-  for (const { name, edges, body = 0 } of structures) {
+  for (const { name, edges, body = 0, heights = STANDING } of structures) {
     let worst = 0;
     let samples = 0;
     const at = { s: 0, x: 0, z: 0 };
@@ -53,11 +57,11 @@ export const auditClearance = (track: ITrack, structures: readonly IStructure[])
         const t = k / steps;
         const [x, y, z] = [ax + dx * t, ay + dy * t, az + dz * t];
         if (!corridor.near(x, z, null, first)) continue;
-        let inside = insideOf(first, y, body);
+        let inside = insideOf(first, y, body, heights);
         let s = first.s;
         // where two passes stack or run side by side, the farther one counts as well
-        if (corridor.near(x, z, first.s, second) && insideOf(second, y, body) > inside) {
-          inside = insideOf(second, y, body);
+        if (corridor.near(x, z, first.s, second) && insideOf(second, y, body, heights) > inside) {
+          inside = insideOf(second, y, body, heights);
           s = second.s;
         }
         if (inside <= 0) continue;

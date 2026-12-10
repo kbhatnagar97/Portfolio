@@ -17,13 +17,15 @@ import { assertBuildable } from './src/cases/build/select'
 
 const CONTENT_FILES = 'src/content index.html'
 
+const buildDay = () => new Date().toISOString().slice(0, 10)
+
 // no @types/node in this repo, so the one node builtin loads untyped
 const lastModified = async () => {
   try {
     const cp = (await import('node:child_process' as string)) as { execSync: (cmd: string) => { toString(): string } }
-    return cp.execSync(`git log -1 --format=%cs -- ${CONTENT_FILES}`).toString().trim() || new Date().toISOString().slice(0, 10)
+    return cp.execSync(`git log -1 --format=%cs -- ${CONTENT_FILES}`).toString().trim() || buildDay()
   } catch {
-    return new Date().toISOString().slice(0, 10)
+    return buildDay()
   }
 }
 
@@ -31,7 +33,7 @@ const lastModified = async () => {
 // project pages, privacy, 404, the case studies, the sitemap and the llms files.
 const siteSeo = (): Plugin => {
   let config: ResolvedConfig
-  let today = new Date().toISOString().slice(0, 10)
+  let today = buildDay()
   return {
     name: 'site-seo',
     async configResolved(resolved) {

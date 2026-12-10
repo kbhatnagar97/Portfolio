@@ -113,15 +113,17 @@ export const createMonacoWorld: TCreateWorld = (deps) => {
   const frame = createFrameSpots();
   const inFrame = frame.at;
   let field: Readonly<ITokenField> | null = null;
-  const medal = (): TMedal => {
-    if (!field) return 'bronze';
+  const medal = (): TMedal | null => {
+    if (!field) return null;
     let taken = 0;
     for (let k = 0; k < field.tokens.length; k++) taken += field.taken[k];
     return medalFor(taken, field.tokens.length);
   };
-  const finale = createFinale(frame, FINALE, (k, spot) =>
-    fireworks.volley(spot, FINALE_SHELLS, 30, 1.2, k % 2 === 0 ? MEDAL_COLOURS[medal()] : TEAM_COLOURS),
-  );
+  // every other shell wears the medal's colours; a lap with no medal keeps the team's throughout
+  const finale = createFinale(frame, FINALE, (k, spot) => {
+    const earned = k % 2 === 0 ? medal() : null;
+    fireworks.volley(spot, FINALE_SHELLS, 30, 1.2, earned ? MEDAL_COLOURS[earned] : TEAM_COLOURS);
+  });
   const celebrate = (moment: Readonly<IMoment>) => {
     switch (moment.kind) {
       case 'start':

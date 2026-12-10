@@ -294,7 +294,7 @@ export const validateOverview = (data: unknown, names: ReadonlySet<number>): IPr
   copyProblems(data, p);
   publicProblems(data, names, p);
   gapProblems(o.gaps, p);
-  // the overview title already names him, so it takes no suffix
+  // the overview title already names Kshitij, so it takes no suffix
   lengthProblems(o.seoTitle, o.description, p);
   if (!o.draft) {
     for (const k of ['title', 'deck', 'seoTitle', 'description'] as const) if (!o[k].trim()) p.errors.push(`${k}: empty`);

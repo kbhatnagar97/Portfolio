@@ -391,7 +391,7 @@ export interface ICameraRequest {
 
 export interface ILightProbe {
   sun: number; // 0..1 key light at the probe point: the floodlight pools along the circuit
-  sky: number; // 0..1 ambient: sky glow and city light
+  sky: number; // ambient: sky glow and city light, 0..1 on the street; a venue may light its cars above its streets
   tunnel: number; // 0..1 inside a tunnel
 }
 

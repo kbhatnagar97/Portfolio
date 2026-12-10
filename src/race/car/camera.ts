@@ -48,7 +48,7 @@ const COCKPIT = { fov: 66, widen: 6, pitch: -4 * DEG, look: 6 * DEG };
 // the aim
 const HERO = {
   grid: {
-    landscape: { behind: 22, up: 17, side: 3.5, past: 46, aimUp: -6, aimSide: -1.5, fov: 52 },
+    landscape: { behind: 12, up: 10, side: -1.5, past: 46, aimUp: -2, aimSide: -4, fov: 52 },
     portrait: { behind: 26, up: 24, side: 0, past: 30, aimUp: -10, aimSide: 0, fov: 74 },
   },
   car: {
