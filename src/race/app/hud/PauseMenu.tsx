@@ -1,11 +1,18 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { COPY, fill } from '../../content';
 import type { IRaceActions, IUiSnapshot } from '../../contracts';
+import type { IVenueInfo } from '../../venues';
 import { Button } from './Button';
 import { Choice } from './Choice';
-import { COPY } from './copy';
 import { ASSISTS, CAMERAS, QUALITIES } from './options';
 import { Switch } from './Switch';
 import { useDialogFocus } from './useDialogFocus';
+
+interface IMenuProps {
+  readonly view: IUiSnapshot;
+  readonly other: IVenueInfo;
+  readonly actions: IRaceActions;
+}
 
 /** Clear my progress, asked twice: the question opens under the link and focus comes back to it. */
 const ClearProgress = ({ actions }: { readonly actions: IRaceActions }) => {
@@ -48,7 +55,7 @@ const ClearProgress = ({ actions }: { readonly actions: IRaceActions }) => {
 };
 
 /** The menu itself; Escape here resumes, and its preventDefault keeps the key router from pausing again. */
-const Menu = ({ view, actions, onResume }: { readonly view: IUiSnapshot; readonly actions: IRaceActions; readonly onResume: () => void }) => {
+const Menu = ({ view, other, actions, onResume }: IMenuProps & { readonly onResume: () => void }) => {
   const id = useId();
   const panel = useDialogFocus<HTMLElement>();
   const onKeyDown = (event: KeyboardEvent) => {
@@ -59,7 +66,7 @@ const Menu = ({ view, actions, onResume }: { readonly view: IUiSnapshot; readonl
   return (
     <section
       ref={panel}
-      className='hud-pause hud-box'
+      className='hud-panel hud-pause'
       role='dialog'
       aria-modal='true'
       aria-labelledby={`${id}title`}
@@ -75,21 +82,17 @@ const Menu = ({ view, actions, onResume }: { readonly view: IUiSnapshot; readonl
           {COPY.pause.resume}
         </Button>
         <Button onClick={actions.restart}>{COPY.pause.again}</Button>
-        <Button onClick={actions.openDossier}>{COPY.pause.chapters}</Button>
+        <a className='hud-button' href={other.page.path} data-hud>
+          {fill(COPY.pause.play, { venue: other.title })}
+        </a>
       </div>
-      <Choice legend={COPY.start.driving} options={ASSISTS} value={view.assist} onChange={actions.setAssist} />
-      <div className='hud-pause__autodrive'>
-        <Switch label={COPY.assist.autodrive} on={view.autodrive} onClick={() => actions.setAutodrive(!view.autodrive)} aria-describedby={`${id}auto`} />
-        <p id={`${id}auto`} className='hud-note'>
-          {COPY.assist.autodriveNote}
-        </p>
-      </div>
+      <Choice legend={COPY.pause.driving} options={ASSISTS} value={view.assist} onChange={actions.setAssist} />
       <div className='hud-pause__pair'>
         <Choice legend={COPY.pause.camera} options={CAMERAS} value={view.camera} onChange={actions.setCamera} />
         <Choice legend={COPY.pause.quality} options={QUALITIES} value={view.quality} onChange={actions.setQuality} />
       </div>
       <div className='hud-actions'>
-        <Switch label={COPY.hud.sound} on={view.sound} onClick={() => actions.setSound(!view.sound)} />
+        <Switch label={COPY.pause.sound} on={view.sound} onClick={() => actions.setSound(!view.sound)} />
         <Switch label={COPY.pause.calm} on={view.calm} onClick={() => actions.setCalm(!view.calm)} />
       </div>
       {view.device === 'desktop' && <p className='hud-note'>{COPY.pause.keys}</p>}
@@ -107,7 +110,7 @@ const Menu = ({ view, actions, onResume }: { readonly view: IUiSnapshot; readonl
  * The pause layer. Resume shows "Ready" for the game's 0.8 s beat before the race runs again; the game clears
  * pauseReason for that beat, and the visitor's own Resume shows it at once.
  */
-export const PauseMenu = ({ view, actions }: { readonly view: IUiSnapshot; readonly actions: IRaceActions }) => {
+export const PauseMenu = ({ view, other, actions }: IMenuProps) => {
   const [resuming, setResuming] = useState(false);
   // a resume the race refused, with the 3D view still lost, brings the menu back
   useEffect(() => {
@@ -117,7 +120,7 @@ export const PauseMenu = ({ view, actions }: { readonly view: IUiSnapshot; reado
   }, [resuming]);
   if (resuming || view.pauseReason === null) {
     return (
-      <p className='hud-ready hud-box' role='status'>
+      <p className='hud-ready' role='status'>
         {COPY.hud.ready}
       </p>
     );
@@ -125,6 +128,7 @@ export const PauseMenu = ({ view, actions }: { readonly view: IUiSnapshot; reado
   return (
     <Menu
       view={view}
+      other={other}
       actions={actions}
       onResume={() => {
         setResuming(true);

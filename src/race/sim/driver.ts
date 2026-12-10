@@ -11,11 +11,14 @@ import { REACH_MARGIN, type IPedals, type IVehicle } from './vehicle';
 
 /** v3 section 4 assist speed factors, the second with Push; Pro has none. */
 export const ASSIST_FACTORS: Readonly<Record<TAssistMode, readonly [number, number] | null>> = {
-  assisted: [0.94, 0.97],
+  assisted: [0.96, 0.98],
   pro: null,
 };
 const KEY_RATE_SLOW = 5; // m/s the target moves under a held key, easing to the fast rate at 300 km/h
 const KEY_RATE_FAST = 3;
+const STEER_BUILD_S = 0.25; // keys build the target's sideways speed over this long and let it ease out as long
+const STEADY_STEER = 0.5; // Space halves how far any steering moves the target
+const STEADY_LINE_RATE = 3; // m/s back toward the line while Space is held
 const LINE_ASSIST_WAIT_S = 0.8;
 const LINE_ASSIST_RATE = 1.5; // m/s back toward the line
 const MOUSE_EASE = 3; // per second: back on the line within about 1 s once the pointer leaves
@@ -78,6 +81,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
     blend: 1, // 1 when Autodrive's blend back is done
     blendFrom: 0, // target minus Autodrive's target when the takeover ended
     zeroCharge: 0,
+    rate: 0, // m/s the keys move the target at, to the right
   };
   const ahead = { gap: 0, speed: 0, braking: 0 };
 
@@ -115,13 +119,18 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
   /** Assisted and Pro: the mouse band spans the reach, keys move the target, a finger moves it from where it landed. */
   const steerByInput = (frame: Readonly<IInputFrame>, dt: number) => {
     const span = (reach.left + reach.right) / 2;
+    const before = steer.target;
     if (frame.touchLive) {
       if (!steer.touching) steer.anchor = steer.target;
       steer.target = steer.anchor - frame.touchU * span;
       steer.kind = 'touch';
-    } else if (frame.steerAxis !== 0) {
-      const rate = KEY_RATE_SLOW - (KEY_RATE_SLOW - KEY_RATE_FAST) * Math.min(1, car.speed / TOP);
-      steer.target -= frame.steerAxis * rate * dt;
+      steer.rate = 0;
+    } else if (frame.steerAxis !== 0 || steer.rate !== 0) {
+      // inertia: the sideways speed builds and eases out, so a change of direction never snaps
+      const top = KEY_RATE_SLOW - (KEY_RATE_SLOW - KEY_RATE_FAST) * Math.min(1, car.speed / TOP);
+      const most = (top / STEER_BUILD_S) * dt;
+      steer.rate += Math.min(most, Math.max(-most, frame.steerAxis * top - steer.rate));
+      steer.target -= steer.rate * dt;
       steer.kind = 'keys';
     } else if (frame.pointerLive) {
       const u = frame.steerU;
@@ -133,7 +142,13 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       steer.target -= frame.nudgeU;
       steer.kind = 'touch';
     }
-    steer.live = frame.touchLive || frame.steerAxis !== 0 || (frame.pointerLive && steer.kind === 'mouse') || frame.nudgeU !== 0;
+    if (frame.steady) {
+      steer.target = before + (steer.target - before) * STEADY_STEER;
+      const pull = STEADY_LINE_RATE * dt;
+      steer.target -= Math.min(pull, Math.max(-pull, steer.target - lp.d));
+      steer.offset = steer.target - lp.d;
+    }
+    steer.live = frame.touchLive || frame.steerAxis !== 0 || steer.rate !== 0 || (frame.pointerLive && steer.kind === 'mouse') || frame.nudgeU !== 0;
     if (steer.live) {
       steer.sinceSteer = 0;
       steer.locked = false;
@@ -244,6 +259,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       steer.blend = 1;
       steer.blendFrom = 0;
       steer.zeroCharge = 0;
+      steer.rate = 0;
       status.pushing = false;
       status.holding = false;
       status.stoppedS = 0;
@@ -261,8 +277,8 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       } else {
         steerByInput(frame, dt);
         aim();
-        pedals.brake = frame.brake;
-        pedals.throttle = frame.charge * (frame.brake > 0.05 ? 0 : 1);
+        pedals.brake = frame.steady ? 1 : frame.brake;
+        pedals.throttle = frame.charge * (pedals.brake > 0.05 ? 0 : 1);
         steer.zeroCharge = (steer.zeroCharge + dt) * (frame.charge > 0 ? 0 : 1);
         status.holding = factors !== null && steer.zeroCharge >= AUTO_HOLD_AFTER_S;
         if (status.holding) pedals.brake = Math.max(pedals.brake, AUTO_HOLD_DECEL / brakeCapability(car.speed));

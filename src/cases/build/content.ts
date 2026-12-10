@@ -122,7 +122,7 @@ const CASE_FIELDS: Record<string, TCheck> = {
   gaps: list(str),
   blocks: isObject,
 };
-const CASE_OPTIONAL: Record<string, TCheck> = { flagship: bool, project: str, credits: list(shape({ text: str }, { url: str })) };
+const CASE_OPTIONAL: Record<string, TCheck> = { flagship: bool, project: str, credits: list(shape({ text: str }, { url: str })), glance: list(str) };
 const OVERVIEW_FIELDS: Record<string, TCheck> = {
   draft: bool,
   title: str,

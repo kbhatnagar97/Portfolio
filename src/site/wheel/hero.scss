@@ -1,31 +1,10 @@
-// The landing hero: name lockup, role, one line, the wheel and its legend. Stage classes: is-live, is-over, is-diving.
-
-// capitals, digits and a little punctuation of Saira black italic, width axis 75 to 125; lowercase falls back
-@font-face {
-  font-family: 'Saira';
-  src: url('/fonts/saira-black-italic-caps.woff2') format('woff2');
-  font-style: italic;
-  font-weight: 900;
-  font-stretch: 75% 125%;
-  font-display: swap;
-  unicode-range: U+0020, U+0027, U+002C, U+002E, U+0030-0039, U+0041-005A;
-}
+// The landing hero: role, name, three actions, the wheel with its button twins, and the arrow down to the lap.
+// Stage classes from stage.ts: is-live, is-over, is-diving (with --dive).
 
 .wheel-hero {
-  --wh-bg: #070a14;
-  --wh-text: #f3efe7;
-  --wh-soft: #c3cadc;
-  --wh-muted: #8f9ab6;
-  --wh-line: rgb(160 182 235 / 0.14);
-  --wh-sun: #ffc21a;
-  --wh-red: #ff3048;
-  --wh-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --wh-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --wh-display: 'Saira', 'Arial Black', 'Helvetica Neue', sans-serif;
   --wh-gutter: 64px;
-  // the copy lines up with a 1312 px content column, like the sections below
+  // the copy lines up with the page's 1312 px content column
   --wh-inline: max(var(--wh-gutter), (100vw - 1312px) / 2);
-  --wh-bar: 76px;
   // the wheel's box; the poster still and the live framing both follow it
   --wh-box: min(50vw, 100vh - 96px, 780px);
   --wh-box-right: max(8px, var(--wh-inline) - 56px);
@@ -39,19 +18,12 @@
   justify-content: center;
   min-height: 100vh;
   min-height: 100svh;
-  padding: calc(var(--wh-bar) + 24px) var(--wh-inline) 72px;
+  padding: calc(var(--nav-h) + 24px) var(--wh-inline) 96px;
   overflow: clip;
-  background: linear-gradient(180deg, #070a14 0%, #080c19 60%, #060811 100%);
-  color: var(--wh-text);
-  font-family: var(--wh-sans);
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 1px;
-    background: var(--wh-line);
-  }
+  background:
+    radial-gradient(70% 60% at 78% 62%, rgb(54 78 150 / 0.3), transparent 70%),
+    linear-gradient(180deg, #070a14 0%, #080c19 60%, #060811 100%);
+  color: var(--text);
 
   &.is-over {
     cursor: pointer;
@@ -66,78 +38,31 @@
   }
 }
 
-.wheel-hero__bar {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--wh-bar);
-  padding-inline: var(--wh-inline);
-}
-
-.wheel-hero__mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font: 600 13px/1 var(--wh-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--wh-muted);
-
-  i {
-    width: 22px;
-    height: 8px;
-    background: linear-gradient(90deg, var(--wh-red) 0 50%, var(--wh-sun) 50% 100%);
-    transform: skewX(-24deg);
-  }
-}
-
-.wheel-hero__hello {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid var(--wh-line);
-  border-radius: 999px;
-  font: 500 14px/1 var(--wh-sans);
-  color: var(--wh-text);
-  text-decoration: none;
-  transition: border-color 0.2s, background-color 0.2s;
-
-  &:hover {
-    border-color: rgb(160 182 235 / 0.4);
-    background: rgb(160 182 235 / 0.06);
-  }
-}
-
-// the copy and the legend paint above the canvas so they stay crisp; the canvas never takes the pointer
-.wheel-hero__copy,
-.wheel-hero__legend {
+// the copy paints above the canvas so it stays crisp; the canvas never takes the pointer
+.wheel-hero__copy {
   position: relative;
   z-index: 2;
+  max-width: var(--wh-room);
 }
 
 .wheel-hero__role {
-  margin: 0;
-  font: 500 13px/1.5 var(--wh-mono);
-  letter-spacing: 0.02em;
-  color: var(--wh-muted);
+  font: 500 14px/1.5 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--muted);
 
-  b {
-    font-weight: 500;
-    color: var(--wh-text);
+  // the company name never breaks across lines
+  span {
+    white-space: nowrap;
   }
 }
 
 .wheel-hero__name {
-  margin: 14px 0 0;
-  font-family: var(--wh-display);
+  margin-top: 14px;
+  font-family: var(--font-display);
   font-style: italic;
   font-weight: 900;
   font-stretch: 112.5%;
-  // wide enough to be the loudest thing on the page, narrow enough to clear the wheel's left grip
+  // the loudest thing on the page, narrow enough to clear the wheel's left grip
   font-size: clamp(48px, min(var(--wh-room) / 6.4, 15.5vh), 136px);
   line-height: 0.84;
   letter-spacing: -0.012em;
@@ -149,11 +74,57 @@
   }
 }
 
-.wheel-hero__line {
-  max-width: 46ch;
-  margin: 22px 0 0;
-  font: 400 clamp(16px, 1.35vw, 19px) / 1.45 var(--wh-sans);
-  color: var(--wh-soft);
+.wheel-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: clamp(28px, 5vh, 48px);
+}
+
+.wheel-hero__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font: 600 15px/1 var(--font-sans);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    transform 0.2s var(--ease);
+
+  &:hover {
+    border-color: rgb(160 182 235 / 0.5);
+    background: var(--surface-2);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &--go {
+    border-color: var(--sun);
+    background: var(--sun);
+    color: #120d00;
+
+    &:hover {
+      border-color: #ffd34f;
+      background: #ffd34f;
+    }
+
+    // five start lamps in a row
+    i {
+      width: 38px;
+      height: 6px;
+      background: radial-gradient(circle at 3px 3px, #e0182f 2.6px, transparent 3px) 0 0 / 8px 6px repeat-x;
+    }
+  }
 }
 
 .wheel-hero__box {
@@ -175,7 +146,7 @@
     background: radial-gradient(closest-side, rgb(54 78 150 / 0.42), rgb(20 30 64 / 0.18) 55%, transparent);
   }
 
-  img {
+  > img {
     width: 100%;
     height: 100%;
   }
@@ -192,15 +163,118 @@
   transition: opacity 0.35s ease-out;
 }
 
+// focusable links over the caps: the keyboard and screen reader way to the wheel's buttons, and the pointer's until
+// the live wheel takes over picking
+.wheel-hero__twins {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.wheel-hero__twin {
+  position: absolute;
+  width: 7.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--cap);
+    outline-offset: 3px;
+  }
+}
+
+.wheel-hero__label {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(240px, 60vw);
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--cap) 55%, transparent);
+  border-radius: 12px;
+  background: rgb(7 10 20 / 0.92);
+  font: 400 13px/1.35 var(--font-sans);
+  color: var(--muted);
+  text-align: left;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+
+  b {
+    font: italic 900 17px/1 var(--font-display);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: var(--cap);
+  }
+
+  &.is-on {
+    opacity: 1;
+  }
+}
+
+.wheel-hero__down {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 22px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  translate: -50% 0;
+  color: var(--text);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+
+  &:hover {
+    border-color: var(--sun);
+    background: rgb(255 194 26 / 0.1);
+  }
+
+  svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    animation: wheel-hero-nudge 1.8s var(--ease) infinite;
+  }
+}
+
+@keyframes wheel-hero-nudge {
+  0%,
+  100% {
+    translate: 0 -3px;
+  }
+  50% {
+    translate: 0 3px;
+  }
+}
+
 .wheel-hero.is-live {
   .wheel-hero__canvas {
     opacity: 1;
   }
 
   // the still leaves only once the canvas, showing the very same frame, is fully in
-  .wheel-hero__box img {
+  .wheel-hero__box > img {
     opacity: 0;
     transition: opacity 0s 0.35s;
+  }
+
+  // the live wheel picks caps itself and presses through the twin, so the pointer passes to it
+  .wheel-hero__twin {
+    pointer-events: none;
   }
 }
 
@@ -209,167 +283,75 @@
     z-index: 4;
   }
 
-  :is(.wheel-hero__bar, .wheel-hero__copy, .wheel-hero__legend, .wheel-hero__cue) {
+  :is(.wheel-hero__copy, .wheel-hero__down, .wheel-hero__label) {
     opacity: calc(1 - var(--dive, 0));
   }
 }
 
-.wheel-hero__legend {
-  max-width: calc(var(--wh-room) - 24px);
-  margin-top: clamp(24px, 4.5vh, 44px);
-
-  ul {
-    display: grid;
-    grid-template-rows: repeat(4, auto);
-    grid-template-columns: repeat(2, minmax(0, 250px));
-    grid-auto-flow: column;
-    gap: 2px 26px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  a {
-    --cap: var(--wh-muted);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 46px;
-    border-bottom: 1px solid var(--wh-line);
-    color: var(--wh-text);
-    text-decoration: none;
-    transition: border-color 0.2s;
-
-    &:hover,
-    &:focus-visible,
-    &.is-lit {
-      border-color: var(--cap);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--cap);
-      outline-offset: 4px;
-      border-radius: 4px;
-    }
-  }
-}
-
-.wheel-hero__cap {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--cap);
-  box-shadow:
-    0 0 0 3px #0c1122,
-    0 0 0 4px rgb(255 255 255 / 0.14);
-  transition: box-shadow 0.2s;
-
-  :is(a:hover, a:focus-visible, a.is-lit) > & {
-    box-shadow:
-      0 0 0 3px #0c1122,
-      0 0 0 4px var(--cap),
-      0 0 18px 2px var(--cap);
-  }
-}
-
-.wheel-hero__code {
-  flex: none;
-  width: 54px;
-  font: 500 11px/1 var(--wh-mono);
-  letter-spacing: 0.1em;
-  color: var(--wh-muted);
-}
-
-.wheel-hero__to {
-  font: 500 16px/1.2 var(--wh-sans);
-}
-
-.wheel-hero__cue {
-  position: absolute;
-  left: var(--wh-inline);
-  bottom: 22px;
-  z-index: 2;
-  margin: 0;
-  font: 500 11px/1 var(--wh-mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--wh-muted);
-}
-
-// stacked: name, wheel, then the legend as a grid, for phones, tablets held upright and narrow windows
+// stacked: name, actions, then the wheel, for phones, tablets held upright and narrow windows
 @media (width <= 900px), (aspect-ratio < 4 / 5) {
   .wheel-hero {
-    --wh-bar: 60px;
     --wh-box: min(100vw, 600px);
     justify-content: flex-start;
-    padding: calc(var(--wh-bar) + 18px) var(--wh-inline) calc(24px + env(safe-area-inset-bottom));
+    padding: calc(var(--nav-h) + 18px) var(--wh-inline) calc(84px + env(safe-area-inset-bottom));
   }
 
-  .wheel-hero__hello {
-    min-height: 40px;
-    padding: 0 14px;
-    font-size: 13px;
-  }
-
-  .wheel-hero__role span {
-    display: block;
-    text-wrap: balance;
+  .wheel-hero__copy {
+    max-width: none;
   }
 
   .wheel-hero__name {
     font-size: min((100vw - 2 * var(--wh-inline)) / 6.4, 15vh, 120px);
   }
 
-  .wheel-hero__line {
-    margin-top: 14px;
-    font-size: 15px;
+  .wheel-hero__actions {
+    margin-top: 22px;
   }
 
-  // the 4:3 box carries empty sky above and below the wheel; negative margins tuck it between the copy and the legend
+  // the 4:3 box carries empty sky above and below the wheel; negative margins tuck it under the actions
   .wheel-hero__box {
     position: relative;
     top: auto;
     right: auto;
     translate: none;
     align-self: center;
-    margin: calc(var(--wh-box) * -0.09) 0 calc(var(--wh-box) * -0.06);
-  }
-
-  .wheel-hero__legend {
-    max-width: none;
-    margin-top: 0;
-
-    ul {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0 18px;
-    }
-
-    a {
-      min-height: 44px;
-    }
-  }
-
-  .wheel-hero__code,
-  .wheel-hero__cue {
-    display: none;
+    margin: calc(var(--wh-box) * -0.04) 0 calc(var(--wh-box) * -0.08);
   }
 }
 
-// a phone is narrow but tall: a condensed cut keeps the name big
+// a phone is narrow but tall: a condensed cut keeps the name big; Start race takes a row of its own
 @media (width < 600px) {
   .wheel-hero__name {
     font-stretch: 84%;
     font-size: min((100vw - 2 * var(--wh-inline)) / 4.55, 15vh, 96px);
     line-height: 0.86;
   }
+
+  .wheel-hero__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .wheel-hero__btn {
+    min-height: 50px;
+    padding: 0 12px;
+    font-size: 14px;
+
+    &--go {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wheel-hero__canvas,
-  .wheel-hero__hello,
-  .wheel-hero__legend a,
-  .wheel-hero__cap {
+  .wheel-hero__btn,
+  .wheel-hero__label {
     transition: none;
+  }
+
+  .wheel-hero__down svg {
+    animation: none;
   }
 }

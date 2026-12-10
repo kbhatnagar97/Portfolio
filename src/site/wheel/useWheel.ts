@@ -1,7 +1,8 @@
-// Brings the live wheel to the hero once the page has painted, and ties it to the legend links: hovering either lights
-// the same button, pressing a cap clicks its link, and START dives into the screen before it leaves for the race.
+// Brings the live wheel to the hero once the page has painted, and ties it to the caps' DOM twins: hovering a cap or
+// focusing its twin lights the same button, pressing a cap clicks its twin, and START dives into the screen before it
+// leaves for the race.
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { reducedMotion, scrollToHash } from '../smooth';
+import { plainClick, reducedMotion, scrollToHash } from '../scroll';
 import { DIVE_CODE, type IWheelButton, type TWheelCode } from './buttons';
 import type { IWheelStage } from './stage';
 
@@ -29,7 +30,7 @@ export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTM
     const boxEl = box.current;
     if (!heroEl || !boxEl || saveData()) return;
     let gone = false;
-    // a cap press is a click on its legend link, so both share one route, one analytics event and one dive
+    // a cap press is a click on its twin link, so both share one route, one analytics event and one dive
     const press = (code: TWheelCode) => heroEl.querySelector<HTMLAnchorElement>(`a[data-wheel="${code}"]`)?.click();
     const stop = afterLoadAndIdle(() => {
       import('./stage')
@@ -52,15 +53,15 @@ export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTM
     };
   }, [hero, box]);
 
-  const light = (code: TWheelCode | null) => stage.current?.light(code);
+  // the poster still has no stage, so the twins light themselves there
+  const light = (code: TWheelCode | null) => (stage.current ? stage.current.light(code) : setLit(code));
 
   const go = (e: MouseEvent<HTMLAnchorElement>, b: IWheelButton) => {
-    // modified clicks keep the browser's own meaning, such as a new tab
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!plainClick(e)) return;
     if (b.href.startsWith('#')) {
       if (!document.querySelector(b.href)) return;
       e.preventDefault();
-      scrollToHash(b.href);
+      void scrollToHash(b.href);
       return;
     }
     const live = stage.current;

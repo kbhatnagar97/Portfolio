@@ -2,7 +2,7 @@
 // Source: Tomislav Bacinger's open circuit data (github.com/bacinger), file us-2023.geojson, MIT licence, Copyright (c) 2019-2025 Tomislav Bacinger.
 
 import { readFileSync } from 'node:fs';
-import { roadWidth } from '../../src/race/track/data.ts';
+import { roadWidth } from '../../src/race/track/real.ts';
 
 const CONTROL = { lon: -115.162284, lat: 36.108916 }; // the timing line, on the trace
 const ARC_DIVISIONS = 8000;

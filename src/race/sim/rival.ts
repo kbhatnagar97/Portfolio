@@ -1,7 +1,8 @@
 // The rival driver (v3 section 5): the v2 autopilot on the racing line at a per car share of the corner limit, with a
 // seeded variation per corner and a seeded launch reaction, plus simple fair racecraft. It never rear ends, pulls out
-// to pass a slower car on a straight when that side is clear, leaves room to a car alongside, and makes at most one
-// defensive move per straight. Under Autodrive it drives the player's car. It runs once per car per step and reads the
+// to pass a slower car on a straight when that side is clear, leaves room to a car alongside, makes at most one
+// defensive move per straight, and gives a little way to the player's car once it pulls out alongside: passing is the
+// fun of the game. Under Autodrive it drives the player's car and pulls out wherever no braking zone is near. It runs once per car per step and reads the
 // traffic the field shares; numbers cross calls in objects only, as in sim/vehicle.ts.
 import type { ICarState, ITrack } from '../contracts';
 import { CAR_LENGTH, CAR_WIDTH } from './contact';
@@ -23,6 +24,7 @@ export interface ITraffic {
 export interface IRivalTables {
   readonly cornerAt: Int16Array; // the corner a car at this metre is in or approaching
   readonly zone: Uint8Array; // 1 inside the braking zone of a corner that needs brakes
+  readonly exit: Uint8Array; // 1 in such a zone past its apex: Autodrive may start a pass on the way out
   readonly straightAt: Int16Array; // index into track.straights, run on to the next braking zone; -1 off them
   readonly inside: Int8Array; // per straight: 1 when the corner after it turns left, -1 right
 }
@@ -43,9 +45,12 @@ export interface IRivalDriver {
   readonly pedals: IPedals;
   factor: number; // share of each corner's limit
   cap: number; // m/s, never faster: the cool down after the flag
+  push: number; // share of the engine's push: the field's pace director eases it
+  giveWay: boolean; // pulls off the line to let the player's car by: the field's pace director says when
   defends: boolean; // answers the player with a defensive move
   duel: boolean; // the pole car (v3 section 3a): covers the inside from further back and deploys in overtake mode
   boost: boolean; // would deploy the battery now: passing on a straight; Autodrive uses it
+  eager: boolean; // starts a pass anywhere outside a braking zone, not only on a straight: Autodrive
   /** A new race: per corner variation from the seed, and the launch reaction in seconds. */
   reset(seed: number, reactionS: number): void;
   /** One step at clock.raceS. */
@@ -82,10 +87,16 @@ const UNLIMITED_M = 1e6;
 const SWERVE_M = 2; // a target this far across from the car is a swerve: the aero closes
 const FLAT_OUT = 300 / 3.6; // m/s: a corner whose line is never slower is a kink
 const ASSIST_BRAKE_SPAN = 3; // m/s over the allowed speed that asks for full brakes
+const YIELD = 0.06; // share of the corner limit a rival gives up while the player's car pulls out beside it
+const YIELD_LOOK_M = 12; // or closing on it from this far behind
+const YIELD_AIM_M = 1; // the player's steering target this far off the line: it is pulling out, not just following
+const EAGER_PULL_M = 25; // Autodrive starts a pass on a slower car this close ahead
+const GIVE_WAY_M = 3.4; // off the line, clear of a player's car riding it
 
 const LINE = 0;
 const PASS = 1;
 const DEFEND = 2;
+const GIVE = 3;
 
 /** mulberry32: a small seeded generator, the same race every time for the same seed. */
 export const seeded = (seed: number) => {
@@ -104,6 +115,7 @@ export const buildRivalTables = (track: ITrack, line: ILine): IRivalTables => {
   const { corners, straights } = track;
   const cornerAt = new Int16Array(count);
   const zone = new Uint8Array(count);
+  const exit = new Uint8Array(count);
   const straightAt = new Int16Array(count).fill(-1);
   // a kink taken flat out has no braking zone: a pass runs on through it
   const braking = corners.map((corner) => {
@@ -121,7 +133,11 @@ export const buildRivalTables = (track: ITrack, line: ILine): IRivalTables => {
         nearest = ahead;
         best = c;
       }
-      if (braking[c] && track.wrap(i - corner.zoneFrom) <= track.wrap(corner.zoneTo - corner.zoneFrom)) zone[i] = 1;
+      if (!braking[c] || track.wrap(i - corner.zoneFrom) > track.wrap(corner.zoneTo - corner.zoneFrom)) return;
+      zone[i] = 1;
+      // 1 past this corner's apex, 2 before it: on the way in to another corner, the metre is no way out
+      const apex = corner.apexS ?? corner.markerS;
+      exit[i] |= track.wrap(i - apex) <= track.wrap(corner.zoneTo - apex) ? 1 : 2;
     });
     cornerAt[i] = best;
   }
@@ -143,7 +159,8 @@ export const buildRivalTables = (track: ITrack, line: ILine): IRivalTables => {
     const at = Math.floor(track.wrap(corner.apexS ?? corner.markerS)) % count;
     return line.kLine[at] >= 0 ? 1 : -1;
   });
-  return { cornerAt, zone, straightAt, inside };
+  for (let i = 0; i < count; i++) exit[i] = exit[i] === 1 ? 1 : 0;
+  return { cornerAt, zone, exit, straightAt, inside };
 };
 
 /**
@@ -202,6 +219,7 @@ export const createRivalDriver = (
     offset: 0, // target minus the line
     passing: -1, // car id being passed
     passSide: 0,
+    giveSide: 0, // the side a GIVE moves to, kept until the player is by
     passD: 0, // the d a pass aims for, beside the passed car's lane
     defended: -1, // straight index already defended
     blocked: false, // held behind a slower car on the last step
@@ -250,7 +268,8 @@ export const createRivalDriver = (
       gap(id);
       if (plan.gap <= -ALONGSIDE_S * 2 || plan.gap >= LANE_LOOK_M) continue;
       if (Math.abs(traffic.offset[id] - lane) >= ROOM_M) continue;
-      if (plan.gap < ALONGSIDE_S * 2 || traffic.cars[id].speed < car.speed) return true;
+      // Autodrive passes a train one car at a time: only a car beside the gap it aims for stops it
+      if (plan.gap < ALONGSIDE_S * 2 || (!driver.eager && traffic.cars[id].speed < car.speed)) return true;
     }
     return false;
   };
@@ -305,9 +324,10 @@ export const createRivalDriver = (
 
     if (plan.mode === PASS) {
       gap(plan.passing);
-      // not half alongside by the braking point, the pass is off: it tucks in behind for the corner
-      const late = tables.zone[cell] === 1 && plan.gap > CAR_LENGTH / 2;
-      if (traffic.active[plan.passing] === 0 || plan.gap < -PASS_CLEAR_M || (straight < 0 && plan.gap > ALONGSIDE_S) || late) plan.mode = LINE;
+      // not half alongside by the braking point, the pass is off: it tucks in behind for the corner; Autodrive dives on
+      const late = !driver.eager && tables.zone[cell] === 1 && tables.exit[cell] === 0 && plan.gap > CAR_LENGTH / 2;
+      const offStraight = straight < 0 && !driver.eager;
+      if (traffic.active[plan.passing] === 0 || plan.gap < -PASS_CLEAR_M || (offStraight && plan.gap > ALONGSIDE_S) || late) plan.mode = LINE;
       else if (plan.gap > CAR_LENGTH) {
         passRoom();
         if (plan.space < LANE_M) {
@@ -317,12 +337,19 @@ export const createRivalDriver = (
         }
       }
     } else if (plan.mode === DEFEND && straight < 0) plan.mode = LINE;
-    if (plan.mode === LINE && straight >= 0 && tables.zone[cell] === 0) {
+    if (driver.giveWay && plan.mode !== GIVE) {
+      // away from the player's lane, else toward the wider side of the road
+      const lane = traffic.aim[traffic.player] - traffic.offset[self];
+      plan.giveSide = Math.abs(lane) > LANE_M / 2 ? -Math.sign(lane) : plan.reachLeft - lp.d >= plan.reachRight + lp.d ? 1 : -1;
+      plan.mode = GIVE;
+    } else if (!driver.giveWay && plan.mode === GIVE) plan.mode = LINE;
+    const open = tables.zone[cell] === 0 || (driver.eager && tables.exit[cell] === 1);
+    if (plan.mode === LINE && (straight >= 0 || driver.eager) && open) {
       const ahead = nearestAhead();
       // the tow builds the run: it pulls out late, sooner the faster it closes
       const found = ahead >= 0 ? 1 : 0;
       const run = found * (car.speed - traffic.cars[Math.max(0, ahead)].speed);
-      const near = plan.aheadGap < PASS_PULL_M + Math.max(0, run) * PASS_PULL_S;
+      const near = plan.aheadGap < (driver.eager ? EAGER_PULL_M : PASS_PULL_M) + Math.max(0, run) * PASS_PULL_S;
       if (found === 1 && (plan.blocked || run > PASS_SLOWER) && near) tryPass(ahead);
       else if (straight >= 0 && shouldDefend(straight, cell)) {
         plan.mode = DEFEND;
@@ -340,7 +367,7 @@ export const createRivalDriver = (
       const inside = tables.inside[plan.defended];
       const edge = inside > 0 ? plan.reachLeft : plan.reachRight;
       wanted = inside * Math.max(0, edge - DEFEND_EDGE) - lp.d;
-    }
+    } else if (plan.mode === GIVE) wanted = plan.giveSide * GIVE_WAY_M;
     const before = plan.offset;
     const last = pedals.target;
     const most = OFFSET_RATE * dt;
@@ -370,12 +397,22 @@ export const createRivalDriver = (
     pedals.offLine = Math.abs(room.target - car.d) > SWERVE_M;
   };
 
+  /** 1 while the player's car pulls out of this car's lane, beside it or closing from just behind: time to give way. */
+  const yielding = () => {
+    const player = traffic.player;
+    if (player === self || traffic.active[player] === 0) return 0;
+    gap(player);
+    if (plan.gap >= CAR_LENGTH || plan.gap <= -YIELD_LOOK_M) return 0;
+    if (Math.abs(traffic.aim[player]) < YIELD_AIM_M) return 0;
+    return Math.abs(traffic.offset[player] - traffic.offset[self]) >= LANE_M ? 1 : 0;
+  };
+
   /** The corner limit at this car's factor, and never closing on a car directly ahead faster than it can stop closing. */
   const speed = () => {
     const cell = Math.min(count - 1, Math.floor(car.s));
     ask.s = car.s;
     ask.speed = car.speed;
-    ask.factor = driver.factor * (1 + variation[tables.cornerAt[cell]]);
+    ask.factor = driver.factor * (1 + variation[tables.cornerAt[cell]]) * (1 - YIELD * yielding());
     line.assistSpeed(ask);
     let limit = Math.min(ask.assist, driver.cap);
     plan.blocked = false;
@@ -406,9 +443,12 @@ export const createRivalDriver = (
     pedals,
     factor: 1,
     cap: Infinity,
+    push: 1,
+    giveWay: false,
     defends: true,
     duel: false,
     boost: false,
+    eager: false,
     reset(seed, reactionS) {
       const random = seeded(seed);
       for (let c = 0; c < variation.length; c++) variation[c] = VARIATION * (2 * random() - 1);
@@ -422,10 +462,12 @@ export const createRivalDriver = (
       plan.defended = -1;
       plan.blocked = false;
       driver.cap = Infinity;
+      driver.push = 1;
+      driver.giveWay = false;
       driver.boost = false;
     },
     drive(dt) {
-      pedals.drive = 1;
+      pedals.drive = driver.push;
       pedals.boost = false;
       if (clock.raceS < plan.reactionS) {
         // still on the grid: the reaction to lights out has not come yet
@@ -440,7 +482,7 @@ export const createRivalDriver = (
       steer(dt);
       speed();
       // the only rival with overtake mode: armed at a detection line, it spends its battery to the next braking zone
-      pedals.boost = driver.duel && car.overtakeMode;
+      pedals.boost = driver.duel && car.overtakeMode && plan.mode !== GIVE;
       // the battery goes on the pass itself once nothing holds the car back, where the extra speed counts
       driver.boost = plan.mode === PASS && !plan.blocked && tables.straightAt[Math.min(count - 1, Math.floor(car.s))] >= 0;
       return pedals;

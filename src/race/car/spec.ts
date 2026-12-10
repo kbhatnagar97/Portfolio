@@ -35,25 +35,30 @@ export const CORNERS = [
   { axle: REAR_AXLE, side: 1 },
 ] as const;
 
-/** Livery values of gdd 13.4 and the v4 car study, sRGB. */
+/** Livery values, sRGB: the RB22 by eye from the reference photos (replica spec a.2), the rest from gdd 13.4. */
 export const COLOURS = {
-  blue: 0x0c2678, // the body: a deep royal blue under a satin coat
-  ink: 0x070a12, // the black lower body, the jacquard's flecks and the rear wing
-  gold: 0xf5ad1c, // the nose tip and the airbox
-  scarlet: 0xe2261c, // the engine cover flash, the endplate bands and the numbers
+  blue: 0x1b2a6e, // the body: deep royal blue under a gloss coat
+  fleck: 0x10173f, // the jacquard's dark speckle
+  ink: 0x070a12, // the black lower body and the rear wing
+  gold: 0xffc906, // the nose cone and the airbox
+  scarlet: 0xdb0a40, // the bull, the wordmark, the numbers' edges and the endplate bands
   maroon: 0x9e1219, // the rear endplates below their blue band
-  navy: 0x15214a, // the driver's suit and helmet shell
+  lip: 0x1e3fc8, // the wheel covers' lip ring
+  navy: 0x141c3a, // the driver's suit
   red: 0xe0233a,
   yellow: 0xffc21a,
   carbon: 0x141518,
   text: 0xeef2fa,
-  tcam: 0xe2f200,
+  tcam: 0xc8f000, // the fluorescent wheel nuts
   interior: 0x1b1c21,
   amber: 0xffa200,
   lamp: 0xff1a1a,
 } as const;
 
-export const CAR_NUMBER = 3; // owner's call (vegas notes, contract changes 18:30): numbers on every car, 3 on this one
+/** Pirelli compound colours (replica spec b), sRGB. */
+export const COMPOUNDS = { soft: 0xe10600, medium: 0xffd12e, hard: 0xf2f2f2 } as const;
+
+export const CAR_NUMBER = 33; // the owner's choice; the real RB22 raced as 3 (replica spec a.1)
 
 export const ANCHOR_TCAM = [0, 1.02, 0.15] as const;
 export const ANCHOR_COCKPIT = [0, 0.75, -0.06] as const;

@@ -1,13 +1,13 @@
-// The game builder's lab (?lab=game): createTrack and createGame racing the field of 12 with real keys, drawn from
-// above, with the hud and the game's ui fields printed beside it and the cost of every fixed step measured. In the
-// console, __gameLab.bench(seconds) runs an Autodrive race at once and returns the step cost in this browser.
+// The game builder's lab (?lab=game, add &venue=monaco for the other game): the page's venue and createGame racing
+// with real keys, drawn from above, with the hud and the game's ui fields printed beside it and the cost of every fixed
+// step measured. In the console, __gameLab.bench(seconds) runs an Autodrive race at once and returns the step cost.
 import { Vector3 } from 'three';
 import type { IGameStats, TDriveKey } from '../contracts';
-import { STEP_S } from '../sim/lap';
 import { hud, ui } from '../store';
-import { createTrack } from '../track';
+import { getVenue } from '../venues';
 import { createGame } from '.';
 
+const STEP_S = 1 / 120;
 const PANEL_W = 380;
 const MAX_STEPS = 12;
 const PUBLISH_EVERY = 12; // steps: 10 Hz
@@ -16,7 +16,7 @@ const DRAW_EVERY_M = 4;
 const KEYS: Readonly<Record<string, TDriveKey>> = {
   ArrowUp: 'throttle',
   KeyW: 'throttle',
-  Space: 'throttle',
+  Space: 'steady',
   ArrowDown: 'brake',
   KeyS: 'brake',
   ArrowLeft: 'left',
@@ -34,8 +34,9 @@ const quantile = (values: Float64Array, count: number, q: number) => {
 };
 
 export default async function gameLab(stage: HTMLElement) {
-  const track = createTrack();
-  const game = createGame({ track, root: stage, stage, hud, ui, reducedMotion: false, fontsReady: Promise.resolve() });
+  const venue = await getVenue(new URLSearchParams(location.search).get('venue') === 'monaco' ? 'monaco' : 'vegas');
+  const track = venue.track();
+  const game = createGame({ venue: venue.id, mode: venue.mode, rivals: venue.rivals, track, root: stage, stage, hud, ui, reducedMotion: false, fontsReady: Promise.resolve() });
   for (const job of game.jobs()) await job.run();
   const canvas = document.createElement('canvas');
   const panel = document.createElement('pre');
@@ -96,6 +97,7 @@ export default async function gameLab(stage: HTMLElement) {
     if (e.code === 'KeyT') game.setAutodrive(!game.state.autodrive);
     if (e.code === 'KeyF') game.setField(!game.field.enabled);
     if (e.code === 'KeyQ' && game.state.phase === 'finish') game.endCelebration();
+    if (e.code === 'Backspace') game.rewind();
   };
   addEventListener('keydown', (e) => key(e, true));
   addEventListener('keyup', (e) => key(e, false));
@@ -130,7 +132,7 @@ export default async function gameLab(stage: HTMLElement) {
 
   const stats = {} as IGameStats;
   const print = () => {
-    const { message, chapter, hint, launch, announce, phase, debrief } = ui.get();
+    const { message, hint, launch, announce, phase, result, shot } = ui.get();
     const median = quantile(costs, Math.min(lab.costs, COST_RING), 0.5);
     const p95 = quantile(costs, Math.min(lab.costs, COST_RING), 0.95);
     panel.textContent = [
@@ -139,10 +141,10 @@ export default async function gameLab(stage: HTMLElement) {
       '',
       JSON.stringify(game.stats(stats), (_, value) => (typeof value === 'number' ? Math.round(value * 100) / 100 : value), 1),
       '',
-      JSON.stringify({ hud: hud.get(), message, chapter: chapter?.title ?? null, hint, launch, announce }, null, 1),
-      debrief ? `\ndebrief ${debrief.title} ${debrief.raceTime} ${debrief.points} pts\n${debrief.classification.map((row) => `${row.position} ${row.short} ${row.gap}`).join('\n')}` : '',
+      JSON.stringify({ hud: hud.get(), message, hint, launch, announce, shot }, null, 1),
+      result ? `\nfinish ${result.title} ${result.raceTime} ${result.points} pts\n${result.share}` : '',
       '',
-      'Enter start, arrows or WASD drive, Shift boost, Esc pause, R restart, 1 Assisted, 2 Pro, T Autodrive, F field, Q debrief',
+      'Enter start, arrows or WASD drive, Space steady, Shift boost, Backspace rewind, Esc pause, R restart, 1 Assisted, 2 Pro, T Autodrive, F field, Q finish',
     ].join('\n');
   };
 

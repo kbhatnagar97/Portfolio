@@ -1,9 +1,12 @@
-Las Vegas night race: credits
+Las Vegas and Monaco race games: credits
 
-The track outline on this page is adapted from open circuit data by Tomislav Bacinger,
+The track outlines on these pages are adapted from open circuit data by Tomislav Bacinger,
 published under the MIT License below. Corner positions, sector lines and speeds follow
 public timing data and published circuit facts. Heights, buildings, lights and scenery
-are approximations made for this page.
+are approximations made for these pages.
+
+The logos on the cars, the walls and the boards are listed with their sources and licences
+in /race/brands/credits.txt.
 
 MIT License
 

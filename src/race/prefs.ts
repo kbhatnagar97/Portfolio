@@ -1,4 +1,5 @@
-import type { ISavedRace, ISaveV2, TCameraMode, TTierName } from './contracts';
+import type { ISavedRace, ISaveV3, TCameraMode, TTierName } from './contracts';
+import { pageVenue } from './venues';
 
 // The page's own saved choices. Storage throws in private mode or when full, so every key falls back to memory.
 const memory = new Map<string, string | null>();
@@ -34,8 +35,8 @@ const readJson = <T>(key: string): Partial<T> | null => {
 const TIER_NAMES: readonly string[] = ['high', 'medium', 'low'];
 const CAMERAS: readonly string[] = ['chase', 'tcam', 'cockpit'];
 const crashes = () => Number(read('race-booting')) || 0;
-// the game owns race:v2 and writes it at the finish and on pagehide; the page only reads it
-const saved = () => readJson<ISaveV2>('race:v2');
+// the game owns race:v3:<venue> and writes it at the finish and on pagehide; the page only reads it
+const saved = () => readJson<ISaveV3>(`race:v3:${pageVenue()}`);
 
 const isSavedRace = (race: unknown): race is ISavedRace => {
   const { ms, position, points, day } = (race ?? {}) as Partial<ISavedRace>;
@@ -58,7 +59,7 @@ export const prefs = {
   markBooting: () => write('race-booting', String(crashes() + 1)),
   clearBooting: () => write('race-booting', null),
 
-  // true after the visitor left a slow race for the chapters, false after Load 3D anyway
+  // false after Load 3D anyway, so the software notice stays away; true only from an earlier build's still page choice
   poster: (): boolean | null => {
     const value = read('race-poster');
     return value === null ? null : value === '1';

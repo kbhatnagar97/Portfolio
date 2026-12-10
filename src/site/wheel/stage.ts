@@ -31,6 +31,7 @@ export interface IWheelStage {
 }
 
 const OMEGA = 8; // tilt spring stiffness, critically damped
+const TILT = (12 * Math.PI) / 180; // the most the pointer turns the wheel off its rest pose, so a grip never reaches the name
 const PRESS_MS = 160;
 const DIVE_MS = 1100;
 const FACE_END = 0.3; // share of the dive spent turning to face the visitor
@@ -170,8 +171,8 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
     if (dive || e.pointerType === 'touch') return;
     const [x, y] = local(e);
     if (!o.calm) {
-      target.y = REST_POSE.y + MathUtils.clamp((x - view.cx) / (view.w * 0.5), -1, 1) * 0.34;
-      target.x = REST_POSE.x - MathUtils.clamp((view.cy - y) / (view.h * 0.5), -1, 1) * 0.22;
+      target.y = REST_POSE.y + MathUtils.clamp((x - view.cx) / (view.w * 0.5), -1, 1) * TILT;
+      target.x = REST_POSE.x - MathUtils.clamp((view.cy - y) / (view.h * 0.5), -1, 1) * TILT;
       target.z = REST_POSE.z - MathUtils.clamp((x - view.cx) / (view.w * 0.5), -1, 1) * 0.1;
       if (lastPointer) wheel.rev(Math.min(1, (Math.hypot(x - lastPointer.x, y - lastPointer.y) / Math.max(1, e.timeStamp - lastPointer.t)) * 0.35));
       lastPointer = { x, y, t: e.timeStamp };

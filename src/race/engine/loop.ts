@@ -1,6 +1,7 @@
 import { Vector3, type WebGLRenderer } from 'three';
 import type { ICameraRig, ICarRigProps, ICarView, IGame, IGovernor, ILightProbe, IRivalViews, ITier, IWorld } from '../contracts';
 import type { IRaceAudio, ISoundFrame } from '../audio';
+import { advanceTime } from '../game/time';
 import type { IPost, IPostFrame } from './post';
 
 export interface ILoopParts {
@@ -71,6 +72,7 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
   let nextHud = 0;
   let nextAudio = 0;
   let drawnS = 0;
+  let gameS = 0; // game time: slow motion stretches it against the wall clock
   let introTarget = 0;
   let introShown = 0;
 
@@ -133,7 +135,7 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     rig.update(view, car, dt);
     rivals.update(game.field, props, rig.camera, dt);
     game.frame(rig.camera, dt);
-    world.update(rig.camera, pose, now / 1000);
+    world.update(rig.camera, pose, gameS);
     if (now >= nextAudio) {
       nextAudio = now + 33;
       game.audioFrame(sound);
@@ -144,15 +146,18 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     frame.speedKmh = car.speed * 3.6;
     view.anchors.exhaust.getWorldPosition(frame.exhaust);
     frame.dt = dt;
-    frame.timeS = now / 1000;
+    frame.timeS = gameS;
     frame.calm = loop.calm;
     post.render(frame, warm);
   };
 
   const tick = (now: number) => {
     const start = performance.now();
-    const dt = last < 0 ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
+    const realDt = last < 0 ? 0 : Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
+    // one clock for the fixed steps, the views, the cameras and the world: a slow motion moment slows them together
+    const dt = advanceTime(realDt);
+    gameS += dt;
     acc += dt;
     let steps = 0;
     while (acc >= STEP && steps < MAX_STEPS) {
@@ -167,12 +172,12 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     }
     if (idle) return;
     present(now, dt, false);
-    if (dt === 0) return;
-    governor.frame(now, dt * 1000);
-    frameMs[samples % RING] = dt * 1000;
+    if (realDt === 0) return;
+    governor.frame(now, realDt * 1000);
+    frameMs[samples % RING] = realDt * 1000;
     cpuMs[samples % RING] = performance.now() - start;
     samples++;
-    if (drawnS < STEADY_S && (drawnS += dt) >= STEADY_S) parts.onSteady();
+    if (drawnS < STEADY_S && (drawnS += realDt) >= STEADY_S) parts.onSteady();
   };
 
   return loop;

@@ -71,6 +71,7 @@ const straightTrack = (): ITrack => {
     corners: [corner],
     sections: [],
     straights: [{ id: 'lab', from: 0, to: LENGTH, overtake: false, name: 'the straight' }],
+    landmarks: [],
     grid: Array.from({ length: 12 }, (_, i) => POLE_S - GRID_STEP * i),
     gridD: Array.from({ length: 12 }, (_, i) => (i % 2 === 0 ? GRID_D : -GRID_D)),
     wrap,

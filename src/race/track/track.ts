@@ -1,27 +1,28 @@
-// sample, toWorld and project never allocate: they run every fixed step.
-import type { ICorner, ISector, IStraight, ITrack, ITrackSample, ITrackSection, TCreateTrack } from '../contracts';
+// Builds a venue's ITrack from its lap design. sample, toWorld and project never allocate: they run every fixed step.
+import type { ICorner, ISector, ITrack, ITrackSample, TSectorIndex } from '../contracts';
 import { buildCorners } from './corners';
-import { GRID, SECTIONS, SECTORS, STRAIGHTS } from './data';
-import { buildTables, LAP_LENGTH } from './tables';
+import type { ILapDesign } from './design';
+import { buildTables } from './tables';
 
 const PROJECT_WINDOW_M = 25;
 const PROJECT_REFINE_STEPS = 24; // bisection inside a 2 m bracket: about 0.1 mm
 
-export const createTrack: TCreateTrack = () => {
-  const length = LAP_LENGTH;
-  const corners = buildCorners();
-  const { tables } = buildTables(corners);
+export const buildTrack = (design: ILapDesign): ITrack => {
+  const { length } = design;
+  const [sector2, sector3] = [design.sectors[1], design.sectors[2]];
+  const sectorOf = (s: number): TSectorIndex => (s < sector2 ? 0 : s < sector3 ? 1 : 2);
+  const built = buildCorners(design.corners, sectorOf);
+  const { tables, apexKmh, straights } = buildTables(design, built);
+  const corners: readonly ICorner[] = built.map((c, i) => (c.apexKmh === null ? { ...c, apexKmh: apexKmh[i] } : c));
   const { count, x, y, z, heading, curvature, grade, edgeLeft, edgeRight, wallLeft, wallRight, line, grip } = tables;
   const last = count - 1;
   const lastCell = length - last; // the final cell runs from s = count - 1 to the line, shorter than 1 m
 
   const sectors: readonly [ISector, ISector, ISector] = [
-    { index: 0, name: SECTORS[0].name, from: SECTORS[0].from, to: SECTORS[1].from },
-    { index: 1, name: SECTORS[1].name, from: SECTORS[1].from, to: SECTORS[2].from },
-    { index: 2, name: SECTORS[2].name, from: SECTORS[2].from, to: length },
+    { index: 0, name: 'Sector 1', from: 0, to: sector2 },
+    { index: 1, name: 'Sector 2', from: sector2, to: sector3 },
+    { index: 2, name: 'Sector 3', from: sector3, to: length },
   ];
-  const sections: readonly ITrackSection[] = SECTIONS.map(({ id, from, to }) => ({ id, from, to }));
-  const straights: readonly IStraight[] = STRAIGHTS.map(({ id, name, from, to, overtake }) => ({ id, name, from, to, overtake }));
 
   const wrap = (s: number) => {
     const w = ((s % length) + length) % length;
@@ -31,8 +32,9 @@ export const createTrack: TCreateTrack = () => {
     const d = wrap(to - from);
     return d > length / 2 ? d - length : d;
   };
-  const grid = Array.from({ length: GRID.slots }, (_, i) => wrap(GRID.poleS - i * GRID.spacing));
-  const gridD = Array.from({ length: GRID.slots }, (_, i) => (i % 2 === 0 ? GRID.columnD : -GRID.columnD));
+  const { grid: g } = design;
+  const grid = Array.from({ length: g.slots }, (_, i) => wrap(g.poleS - i * g.spacing));
+  const gridD = Array.from({ length: g.slots }, (_, i) => (i % 2 === 0 ? g.columnD : -g.columnD));
 
   // typed arrays, because V8 boxes a double held in a closure variable on every write
   const cell = new Int32Array(2);
@@ -64,12 +66,12 @@ export const createTrack: TCreateTrack = () => {
     if (dh > Math.PI) dh -= 2 * Math.PI;
     else if (dh < -Math.PI) dh += 2 * Math.PI;
     const h = heading[i] + dh * f;
-    const g = grade[i] + (grade[j] - grade[i]) * f;
+    const gr = grade[i] + (grade[j] - grade[i]) * f;
     const sin = Math.sin(h);
     const cos = Math.cos(h);
-    const norm = 1 / Math.sqrt(1 + g * g);
+    const norm = 1 / Math.sqrt(1 + gr * gr);
     const tx = -sin * norm;
-    const ty = g * norm;
+    const ty = gr * norm;
     const tz = -cos * norm;
     out.s = w;
     out.position.x = x[i] + (x[j] - x[i]) * f;
@@ -87,14 +89,14 @@ export const createTrack: TCreateTrack = () => {
     out.up.z = ty * cos;
     out.heading = h;
     out.curvature = curvature[i] + (curvature[j] - curvature[i]) * f;
-    out.grade = g;
+    out.grade = gr;
     out.edgeLeft = edgeLeft[i] + (edgeLeft[j] - edgeLeft[i]) * f;
     out.edgeRight = edgeRight[i] + (edgeRight[j] - edgeRight[i]) * f;
     out.wallLeft = wallLeft[i] + (wallLeft[j] - wallLeft[i]) * f;
     out.wallRight = wallRight[i] + (wallRight[j] - wallRight[i]) * f;
     out.line = line[i] + (line[j] - line[i]) * f;
     out.grip = grip[i] + (grip[j] - grip[i]) * f;
-    out.sector = w < SECTORS[1].from ? 0 : w < SECTORS[2].from ? 1 : 2;
+    out.sector = w < sector2 ? 0 : w < sector3 ? 1 : 2;
     return out;
   };
 
@@ -157,5 +159,8 @@ export const createTrack: TCreateTrack = () => {
     return best;
   };
 
-  return { length, tables, sectors, corners, sections, straights, grid, gridD, wrap, delta, sample, toWorld, project, cornerAt, nextCorner };
+  return {
+    length, tables, sectors, corners, sections: design.sections, straights, landmarks: design.landmarks, grid, gridD,
+    wrap, delta, sample, toWorld, project, cornerAt, nextCorner,
+  };
 };

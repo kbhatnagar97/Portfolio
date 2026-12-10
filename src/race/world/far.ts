@@ -10,6 +10,7 @@ import {
   PlaneGeometry,
   ShaderMaterial,
   type BufferGeometry,
+  type Object3D,
   type PerspectiveCamera,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
@@ -25,7 +26,7 @@ export interface IFarBand {
   /** Vertex patch: after project_vertex, gl_Position comes from the far projection. Run it after other patches of
    * project_vertex so later statements (such as collapsing hidden instances) still win. */
   patch(shader: WebGLProgramParametersWithUniforms): void;
-  add(mesh: Mesh): void; // draws the mesh in the band, before the reset
+  add(object: Object3D): void; // draws a mesh or points in the band, before the reset
   /** Band ground drawn again into depth alone, in the camera's own projection, right after the reset; three culls it
    * against the camera's frustum, so tiles of it cost nothing out of view or reach. */
   depthTwin(geometry: BufferGeometry): Mesh;
@@ -58,9 +59,9 @@ export const createFarBand = (): IFarBand => {
         .replace('#include <common>', '#include <common>\nuniform mat4 farProjection;')
         .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = farProjection * mvPosition;');
     },
-    add(mesh) {
-      mesh.renderOrder = BAND_ORDER;
-      mesh.frustumCulled = false;
+    add(object) {
+      object.renderOrder = BAND_ORDER;
+      object.frustumCulled = false;
     },
     depthTwin(geometry) {
       const twin = new Mesh(geometry, depthOnly);

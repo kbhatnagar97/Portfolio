@@ -222,12 +222,15 @@ export const createSynth = (ctx: AudioContext): ISynth => {
         burst(s, n, t, 0.08, 0.2 + 0.4 * impact, 'highpass', 1800);
       }),
     scrape: () => play((t, s, n) => burst(s, n, t, 0.4, 0.25, 'bandpass', 1500, 1500, 3)),
-    // strength 1 purple (bright), 0.5 green (warm), 0 yellow (flat)
-    sector: (state) =>
+    // a token: one bright blip
+    collect: () => play((t, s, n) => tone(s, n, t, 1568, 0.08, 0.1, 'triangle')),
+    // the combo climbs: a quick rising arpeggio
+    combo: () => chord([784, 987.77, 1318.5], 0.045, 0.25, 0.09),
+    // the tape runs back: a falling sweep
+    rewind: () =>
       play((t, s, n) => {
-        const [low, high] = state >= 1 ? [1568, 2093] : state >= 0.5 ? [784, 988] : [659.25, 659.25];
-        tone(s, n, t, low, 0.15, 0.16);
-        tone(s, n, t + 0.1, high, 0.25, 0.16);
+        burst(s, n, t, 0.5, 0.18, 'bandpass', 2400, 300, 2);
+        tone(s, n, t, 440, 0.4, 0.06, 'sawtooth');
       }),
     best: () => chord([523.25, 659.25, 784, 1046.5], 0.03, 0.6, 0.1),
     finish: () => chord([523.25, 784], 0.04, 0.5, 0.1),

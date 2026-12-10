@@ -325,7 +325,8 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       const brake = pedals.brake;
       car.throttle = throttle;
       car.brake = brake;
-      const boosting = pedals.boost && car.energy01 > BOOST_MIN && throttle > BOOST_THROTTLE;
+      // one rule everywhere: boost works on the straights the track finds from its curvature
+      const boosting = pedals.boost && straight[road.cell] === 1 && car.energy01 > BOOST_MIN && throttle > BOOST_THROTTLE;
       const boost = boosting ? 1 : 0;
       const overtake = car.overtakeMode ? 1 : 0;
       car.boosting = boosting;

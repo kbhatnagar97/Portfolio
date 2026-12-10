@@ -5,9 +5,10 @@ import { prefs } from './prefs';
 import { guessTier, probeWebgl2 } from './probe';
 // static: the engine reads restStats from here too, so a dynamic import would cost every 3D visit a request (gdd 18)
 import { installTestHooks } from './testing';
+import { getVenue, pageVenue } from './venues';
 
-// Boot for /race/: probe the device, then keep the poster with a notice or load the 3D race behind the hero.
-// It imports no content: every string it shows comes from a <template id="race-tpl-*"> prerendered into the page.
+// Boot for a game page: probe the device, then keep the poster with a notice or load the 3D race behind the start
+// screen. It imports no content: every string it shows comes from a <template id="race-tpl-*"> prerendered into the page.
 // In development, ?lab=<folder> mounts that folder's lab.ts alone on the stage.
 type TLab = { default: (stage: HTMLElement) => void | Promise<void> };
 
@@ -30,8 +31,11 @@ const boot = async () => {
   }
   const root = document.getElementById('race');
   const app = document.getElementById('race-app');
-  const slot = document.querySelector<HTMLElement>('[data-start-slot]');
-  if (!root || !app || !slot) return;
+  const venue = pageVenue();
+  // the page's own game card holds the Start slot; the other card links to the other game
+  const card = document.querySelector<HTMLElement>(`[data-venue-card="${venue}"]`);
+  const slot = card?.querySelector<HTMLElement>('[data-start-slot]');
+  if (!root || !app || !card || !slot) return;
 
   const test = params.has('test');
   const hooks: TRaceTestHooks | null = test ? installTestHooks('loading') : null;
@@ -47,22 +51,22 @@ const boot = async () => {
   let actions: IRaceActions | null = null;
   let ready = false;
   let percent = 0;
-  let calmChosen = false;
   let loadFailed = false;
 
   const show = (...ids: string[]) => slot.replaceChildren(...ids.map((id) => template(id)?.cloneNode(true) ?? ''));
-  // the page's layout follows: the poster path drops the dive and the debrief
   const toPoster = (id: string) => {
     root.dataset.mode = 'poster';
     show(id);
     if (hooks) hooks.mode = 'poster';
   };
-  const showStart = () => {
-    show(...(note ? [note] : []), 'start');
+  /** The Start button's label and fill: the share loaded, then Start once the race can run. */
+  const paintStart = () => {
     const button = slot.querySelector<HTMLButtonElement>('[data-act="start"]');
-    if (!button) return;
+    const label = button?.querySelector('[data-label]');
+    if (!button || !label) return;
     button.disabled = !ready;
-    button.textContent = ready ? text('start') : text('loading').replace('{percent}', String(percent));
+    button.style.setProperty('--load', `${ready ? 100 : percent}%`);
+    label.textContent = ready ? text('start-label') : text('loading').replace('{percent}', String(percent));
   };
 
   const onLoadError = async () => {
@@ -80,15 +84,17 @@ const boot = async () => {
   const load3d = async () => {
     root.dataset.mode = '3d';
     if (hooks) hooks.mode = 'loading';
-    // reduced motion asks before the race moves, while it loads behind the notice; a page without the notice starts as usual
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches && prefs.calm() === null && !calmChosen && template('reduced')) show('reduced');
-    else showStart();
-    const module = await import('./app/mount').catch(() => null);
-    if (!module) return onLoadError();
+    show(...(note ? [note] : []), 'start');
+    paintStart();
+    // the overlay and the venue's track and world load side by side
+    const loaded = await Promise.all([import('./app/mount'), getVenue(venue)]).catch(() => null);
+    if (!loaded) return onLoadError();
+    const [module, parts] = loaded;
     const deps: IBoot = {
       root,
       stage,
       app,
+      venue: parts,
       tier,
       floatBuffers: probe.floatBuffers,
       calibrate: !lightest && savedTier === null,
@@ -96,31 +102,27 @@ const boot = async () => {
         const next = Math.round(share * 100);
         if (next === percent || ready) return;
         percent = next;
-        if (slot.querySelector('[data-act="start"]')) showStart();
+        paintStart();
       },
       ready() {
         ready = true;
-        if (slot.querySelector('[data-act="start"]')) showStart();
+        paintStart();
       },
       failed: () => toPoster('lost'),
     };
     try {
       actions = module.mount(deps);
     } catch {
-      return toPoster('lost');
+      toPoster('lost');
     }
-    if (calmChosen) actions.setCalm(true);
   };
 
-  slot.addEventListener('click', (event) => {
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-act]') : null;
-    const act = button?.dataset.act;
-    if (act === 'start') actions?.start();
-    else if (act === 'calm') {
-      calmChosen = true;
-      actions?.setCalm(true);
-      showStart();
-    } else if (act === 'load') {
+  // a tap anywhere on the page's own card starts the race once it can run; its buttons and links keep their own job
+  card.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const act = target?.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'start' || (!act && ready && !target?.closest('a'))) actions?.start();
+    else if (act === 'load') {
       // remembered, so the software notice stays away on later visits
       prefs.setPoster(false);
       params.delete('poster');
@@ -128,25 +130,6 @@ const boot = async () => {
       history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
       void load3d();
     } else if (act === 'reload') location.reload();
-  });
-
-  // the chapters' and the footer's own buttons: Save as PDF, and Copy email with mailto as the fallback
-  document.addEventListener('click', (event) => {
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-print], button[data-copy-email]') : null;
-    if (!button) return;
-    if (button.dataset.print !== undefined) {
-      window.print();
-      return;
-    }
-    const email = button.dataset.copyEmail ?? '';
-    navigator.clipboard.writeText(email).then(
-      () => {
-        button.dataset.label ??= button.textContent ?? '';
-        button.textContent = text('copied');
-        setTimeout(() => (button.textContent = button.dataset.label ?? ''), 2000);
-      },
-      () => (location.href = `mailto:${email}`),
-    );
   });
 
   if (!probe.ok && probe.reason === 'no-webgl2') return toPoster('no-webgl2');

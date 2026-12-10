@@ -1,5 +1,8 @@
 // Where things sit on the faceplate, in millimetres from its centre, y up. The buttons live in ../buttons.ts.
 
+/** One millimetre in scene units: the scene unit is 100 mm. */
+export const MM = 0.01;
+
 /** The visible screen, about a 4.8 inch diagonal. */
 export const DISPLAY = { x: 0, y: 16, w: 106, h: 61 } as const;
 

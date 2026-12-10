@@ -1,6 +1,6 @@
+import { COPY } from '../../content';
 import type { TAssistMode, TCameraMode, TQuality } from '../../contracts';
 import type { IChoiceOption } from './Choice';
-import { COPY } from './copy';
 
 export const ASSISTS: readonly IChoiceOption<TAssistMode>[] = (['assisted', 'pro'] as const).map((value) => ({
   value,

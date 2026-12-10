@@ -3,7 +3,7 @@
 // closest centreline point) and an occupancy raster, so layout can ask how far a spot is from the barriers and
 // whether something already stands there.
 import { Vector3 } from 'three';
-import type { IBuildJob, ICorner, ITrack } from '../contracts';
+import type { IBuildJob, ICorner, ITrack, ITrackLandmark } from '../contracts';
 import { trackData } from '../track';
 import { slicedJobs } from './jobs';
 
@@ -31,6 +31,12 @@ export interface IPit {
   readonly far: number;
 }
 
+/** A grandstand zone of the venue's map. */
+export interface IStand {
+  readonly span: ISpan;
+  readonly side: TSide;
+}
+
 const MARGIN = 1400; // metres of city beyond the circuit's extent
 const FIELD_CELL = 6;
 const OCCUPANCY_CELL = 4;
@@ -42,10 +48,13 @@ export interface IPlace {
   readonly bounds: { readonly minX: number; readonly minZ: number; readonly maxX: number; readonly maxZ: number };
   readonly pit: IPit | null;
   readonly gantryS: number | null; // where the start gantry spans the road
+  readonly stands: readonly IStand[]; // the venue's grandstands
   /** The nearest point field, in jobs; every query below except the span helpers waits for them. */
   jobs(): IBuildJob[];
   section(id: string): ISpan | null;
   corner(label: string): ICorner | null;
+  /** A real landmark the venue's track projects onto its lap, 'sphere' or 'bellagio-fountains'; null when it has none. */
+  landmark(id: string): ITrackLandmark | null;
   /** The span between two corners' markers, from the first's marker less lead to the second's apex plus tail. */
   between(first: string, second: string, lead?: number, tail?: number): ISpan | null;
   length(span: ISpan): number;
@@ -73,6 +82,15 @@ const readPit = (track: ITrack): IPit | null => {
   if (from !== null && to !== null && near !== null && far !== null) return { span: { from, to }, side, near: Math.abs(near), far: Math.abs(far) };
   const straight = track.sections.find((one) => one.id === 'pit-straight');
   return straight ? { span: { from: track.wrap(straight.from + 40), to: track.wrap(straight.to - 40) }, side: 1, near: 21, far: 27 } : null;
+};
+
+const readStands = (): IStand[] => {
+  const zones = member(trackData, 'GRANDSTANDS');
+  if (!Array.isArray(zones)) return [];
+  return zones.flatMap((zone: unknown) => {
+    const [from, to] = [finite(member(zone, 'from')), finite(member(zone, 'to'))];
+    return from === null || to === null ? [] : [{ span: { from, to }, side: member(zone, 'side') === 'right' ? -1 : 1 } as const];
+  });
 };
 
 export const createPlace = (track: ITrack): IPlace => {
@@ -189,6 +207,7 @@ export const createPlace = (track: ITrack): IPlace => {
     bounds,
     pit: readPit(track),
     gantryS: finite(member(trackData, 'START_GANTRY_S')),
+    stands: readStands(),
     jobs: () => [
       { label: 'place', weight: 1, run: plant },
       ...slicedJobs('place', FIELD_SLICES, rows, (from, to) => sweep(from, to, 1)),
@@ -196,6 +215,8 @@ export const createPlace = (track: ITrack): IPlace => {
     ],
     section,
     corner,
+    // a venue still on an older track carries no landmarks: every caller has a fallback
+    landmark: (id) => (track.landmarks ?? []).find((one) => one.id === id) ?? null,
     between(first, second, lead = 0, tail = 0) {
       const a = corner(first);
       const b = corner(second);

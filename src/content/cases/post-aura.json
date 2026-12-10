@@ -243,6 +243,7 @@
     "The date of the tagger kickoff is not recorded.",
     "A website before this build is not recorded."
   ],
+  "glance": ["/case-studies/post-aura/media/v1-hero-1120.webp", "/case-studies/post-aura/media/v5-hero-1120.webp"],
   "blocks": {
     "index": [
       {"href": "#the-brief", "label": "The brief"},

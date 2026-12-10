@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { gsap, lockScroll, reducedMotion } from '../smooth';
+import { gsap } from 'gsap';
+import { lockScroll, reducedMotion } from '../scroll';
 import { audio, debugEvent } from '../audio/engine';
 import { sfx } from '../audio/sfx';
 import { music, type IClock } from '../audio/music';
@@ -1241,7 +1242,7 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
 
   const renderInspector = () =>
     node && (
-      <aside ref={sheet} className='lab__inspector' aria-label={`${node.label} details`} data-lenis-prevent>
+      <aside ref={sheet} className='lab__inspector' aria-label={`${node.label} details`}>
         <header>
           <p className='lab__mono'>
             Stage {flow.nodes.indexOf(node) + 1} of {flow.nodes.length} · {KIND_LABEL[node.kind]}
@@ -1283,7 +1284,7 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
     );
 
   const renderMissions = () => (
-    <div className='lab__missions' id='lab-missions' hidden={!missionsOpen} data-lenis-prevent>
+    <div className='lab__missions' id='lab-missions' hidden={!missionsOpen}>
       <p className='lab__mono'>
         Clearance · {rank} · {xp} / {MAX_XP} XP
       </p>
@@ -1373,7 +1374,7 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
           </div>
         </div>
       )}
-      <div ref={consoleRef} id='lab-log' className={`lab__console ${logOpen ? 'is-open' : ''}`} role='log' aria-live='polite' aria-label='Run log' data-lenis-prevent>
+      <div ref={consoleRef} id='lab-log' className={`lab__console ${logOpen ? 'is-open' : ''}`} role='log' aria-live='polite' aria-label='Run log'>
         {logs.length === 0 && <p className='lab__console-idle'>{isLive(flow) ? 'Standing by. Hit run and watch the data move.' : 'Standing by. Hit run for a sample of how a run will go; dashed stages are planned.'}</p>}
         {logs.map((l) => (
           <p key={l.id} className={l.tone ? `is-${l.tone}` : ''}>
@@ -1481,7 +1482,8 @@ const Lab = ({ flow, onClose }: { flow: IAutomation; onClose: () => void }) => {
   // #endregion
 };
 
-const FLOWS = flowsData as IAutomation[];
+// a JSON import widens the board's [x, y] pairs to number[], so the cast goes through unknown
+const FLOWS = flowsData as unknown as IAutomation[];
 // Site keeps only the card summary, so the lab looks its board up here, inside its own chunk
 const WorkflowLab = ({ id, onClose }: { id: string; onClose: () => void }) => {
   const flow = FLOWS.find((f) => f.id === id);

@@ -10,19 +10,11 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="canonical" href="https://kshitijbhatnagar.com/race/" />
-    <meta name="theme-color" content="#0A1230" />
+    <meta name="theme-color" content="#070A14" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500;600&display=swap" />
-    <!-- the rupee sign in the dossier alone would pull Geist's latin-ext file, an eleventh request (gdd 18) -->
-    <style>
-      @font-face {
-        font-family: Geist;
-        font-weight: 300 700;
-        src: local('Helvetica Neue'), local('Arial'), local('Roboto');
-        unicode-range: U+20B9;
-      }
-    </style>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@500;600&display=swap" />
+    <link rel="preload" href="/fonts/saira-black-italic-caps.woff2" as="font" type="font/woff2" crossorigin />
 
     <title>{{RACE_TITLE}}</title>
     <meta name="description" content="{{RACE_DESCRIPTION}}" />
@@ -48,26 +40,16 @@
     <!--race-jsonld-->
   </head>
   <body class="race">
-    <a class="skip-link" href="#dossier" data-skip>Skip to the chapters</a>
-    <!-- poster until main.ts chooses the 3D race: without JavaScript the page is the hero and the chapters -->
+    <!-- poster until main.ts chooses the 3D race; the start screen and the footer are plain HTML, so they work without it -->
     <div id="race" class="race-root" tabindex="-1" data-mode="poster">
-      <div class="race-pin">
-        <div id="race-stage" class="race-stage" aria-hidden="true"></div>
-        <img class="race-poster" src="./poster.jpg" width="1600" height="900" alt="" fetchpriority="high" decoding="async" />
-        <div id="race-app" class="race-app"></div>
-      </div>
-      <header class="race-intro">
+      <div id="race-stage" class="race-stage" aria-hidden="true"></div>
+      <img class="race-poster" src="./poster.jpg" width="1600" height="900" alt="" fetchpriority="high" decoding="async" />
+      <div id="race-app" class="race-app"></div>
+      <main class="race-start">
         <!--race-intro-->
-        <div class="race-start" data-start-slot></div>
-      </header>
-      <div class="race-lap" aria-hidden="true"></div>
-      <!--race-debrief-->
+      </main>
+      <footer class="race-footer"><!--race-footer--></footer>
     </div>
-    <main id="dossier" class="dossier" tabindex="-1" aria-labelledby="dossier-title">
-      <!--race-dossier-->
-    </main>
-    <footer class="race-footer"><!--race-footer--></footer>
-    <noscript><p class="race-notice">The race needs JavaScript. Every chapter is below.</p></noscript>
     <!--race-templates-->
     <script type="module" src="/src/race/main.ts"></script>
   </body>

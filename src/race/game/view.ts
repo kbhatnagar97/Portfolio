@@ -1,29 +1,37 @@
-// The game's own 3D bits (contracts IGame.view): chequered confetti showering over the player's car at the flag. One
-// pool of points moves on frame time in preallocated arrays; calm motion or a zero particle share draws none.
+// The game's own 3D bits (contracts IGame.view): confetti in the flag's and the team's colours showering across the
+// frame over the player's car at the flag. One pool of points moves on frame time in preallocated arrays; calm motion or
+// a zero particle share draws none.
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Points, ShaderMaterial, Vector3 } from 'three';
 import type { ICarState, IDisposable } from '../contracts';
 
-const POOL = 480;
-const RATE = 320; // pieces a second while the shower lasts, before the tier's share
-const SHOWER_S = 1.4;
-const LIFE_S = 3.2;
+const POOL = 900;
+const RATE = 340; // pieces a second while the shower lasts, before the tier's share
+const SHOWER_S = 2.4;
+const LIFE_S = 3.6;
 const FADE_S = 0.6;
-const LEAD_S = 0.7; // the shower falls where the car will be this much later
+const LEAD_S = 0.9; // the shower falls where the car will be this much later
 const HEIGHT_M = 5;
-const HEIGHT_SPAN_M = 4;
-const SPREAD_M = 7;
+const HEIGHT_SPAN_M = 6;
+const SPREAD_M = 13; // wider than the road, so the chase camera sees it fall across the whole frame
 const GRAVITY = 3.2;
 const DRAG = 1.6; // per second, so pieces drift rather than drop
-const SIZE_PX = 100; // point size at 1 m: a piece about 0.2 m across
-const SHADES = Float32Array.of(0.95, 0.06); // white and black, the flag's squares
+const SIZE_PX = 130; // point size at 1 m: a piece about 0.25 m across
+// white, gold, Red Bull red and blue, magenta: bright enough to read against the night
+const TINTS = [
+  [1, 1, 1],
+  [1, 0.78, 0.15],
+  [0.95, 0.1, 0.16],
+  [0.2, 0.45, 1],
+  [1, 0.25, 0.75],
+] as const;
 
 const VERTEX = /* glsl */ `
-attribute float shade;
+attribute vec3 tint;
 attribute float alpha;
 attribute float angle;
 attribute float flip;
 uniform float uSize;
-varying float vShade;
+varying vec3 vTint;
 varying float vAlpha;
 varying vec2 vTurn;
 varying float vFlip;
@@ -31,14 +39,14 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = alpha > 0.0 ? uSize / max(0.1, -mv.z) : 0.0;
   gl_Position = projectionMatrix * mv;
-  vShade = shade;
+  vTint = tint;
   vAlpha = alpha;
   vTurn = vec2(cos(angle), sin(angle));
   vFlip = max(0.15, abs(flip));
 }`;
 
 const FRAGMENT = /* glsl */ `
-varying float vShade;
+varying vec3 vTint;
 varying float vAlpha;
 varying vec2 vTurn;
 varying float vFlip;
@@ -46,13 +54,14 @@ void main() {
   vec2 p = gl_PointCoord - 0.5;
   vec2 q = vec2(vTurn.x * p.x - vTurn.y * p.y, vTurn.y * p.x + vTurn.x * p.y);
   if (abs(q.x) > 0.34 || abs(q.y) > 0.34 * vFlip) discard;
-  gl_FragColor = vec4(vec3(vShade), vAlpha);
+  // a piece catches the light as it flips
+  gl_FragColor = vec4(vTint * (0.55 + 0.45 * vFlip), vAlpha);
   #include <colorspace_fragment>
 }`;
 
 export interface IConfetti extends IDisposable {
   readonly root: Group;
-  /** The flag: a shower ahead of the car for 1.4 s. */
+  /** The flag: a shower ahead of the car for 2.4 s. */
   fire(): void;
   /** Every piece gone at once: a new race. */
   clear(): void;
@@ -66,7 +75,7 @@ export const createConfetti = (car: Readonly<ICarState>): IConfetti => {
   root.name = 'game';
   const position = new Float32Array(POOL * 3);
   const velocity = new Float32Array(POOL * 3);
-  const shade = Float32Array.from({ length: POOL }, (_, i) => SHADES[i % 2]);
+  const tint = Float32Array.from({ length: POOL * 3 }, (_, k) => TINTS[Math.floor(k / 3) % TINTS.length][k % 3]);
   const alpha = new Float32Array(POOL);
   const angle = new Float32Array(POOL);
   const flip = new Float32Array(POOL);
@@ -81,7 +90,7 @@ export const createConfetti = (car: Readonly<ICarState>): IConfetti => {
   geometry.setAttribute('alpha', attributes[1]);
   geometry.setAttribute('angle', attributes[2]);
   geometry.setAttribute('flip', attributes[3]);
-  geometry.setAttribute('shade', new BufferAttribute(shade, 1));
+  geometry.setAttribute('tint', new BufferAttribute(tint, 3));
   const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { uSize: { value: SIZE_PX } }, transparent: true, depthWrite: false });
   const points = new Points(geometry, material);
   points.name = 'confetti';

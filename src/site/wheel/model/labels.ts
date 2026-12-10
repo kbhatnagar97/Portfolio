@@ -25,8 +25,9 @@ export const inkTexture = () => {
     x.fillText(str, 0, 0);
     x.restore();
   };
-  // each name sits under its button; above the lower row it would hide under the display bezel
-  for (const b of WHEEL_BUTTONS) text(b.code, b.x, b.y - (b.r + 6.4), 3.6);
+  // each name sits under its button, big enough to read at rest on a desk; above the lower row it would hide under
+  // the display bezel
+  for (const b of WHEEL_BUTTONS) text(b.code, b.x, b.y - (b.r + 7), 4.8);
   for (const r of ROTARIES) {
     for (let i = 0; i < 12; i++) {
       const a = rotaryAngle(i);

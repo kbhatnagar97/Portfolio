@@ -1,19 +1,18 @@
 // What the fixed step tells the presenter: a ring of small integer notes, written without allocating and drained at
 // 10 Hz, where the strings are built.
 export const NOTE = {
-  overtake: 1, // a: rival, b: points times 16 plus the position taken
-  lead: 12, // as overtake: the pass took the lead
-  retake: 2, // a: rival, b: position
-  lost: 3, // a: rival, b: position
-  contact: 4, // a: rival, b: points lost
-  spin: 5, // a: rival, b: points lost
-  wall: 6, // b: points lost
-  purple: 7, // a: sector
-  ready: 8, // overtake mode armed
-  tow: 9,
-  light: 10, // a: lamps lit
-  go: 11,
-  duelWon: 13, // the player took the flag ahead of the duel car
+  overtake: 1, // a: rival, b: points
+  lead: 2, // as overtake: the pass took the lead
+  retake: 3, // a: rival, b: position
+  lost: 4, // a: rival, b: position
+  collect: 5, // a: token, b: points
+  combo: 6, // a: the multiplier
+  nearMiss: 7, // a: rival, b: points
+  slipstream: 8, // b: points
+  rewind: 9, // a: rewinds left
+  crash: 10,
+  light: 11, // a: lamps lit
+  go: 12,
 } as const;
 
 const SIZE = 64;

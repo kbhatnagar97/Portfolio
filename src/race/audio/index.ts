@@ -1,4 +1,5 @@
 import type { IAudio, IAudioFrame, TCue } from '../contracts';
+import { onMoment, type TMomentKind } from '../game/moments';
 import { createSynth, type ISynth } from './synth';
 import { guarded } from './util';
 
@@ -20,6 +21,8 @@ const session = (type: 'playback' | 'auto') => {
 };
 
 const FADE_OUT_MS = 250;
+// moments the sound marks by itself; the integration cues the game's events
+const MOMENT_CUES: Partial<Record<TMomentKind, TCue>> = { collect: 'collect', combo: 'combo', rewind: 'rewind' };
 
 /**
  * Sound for the race, off until the visitor turns it on (brief 13). The AudioContext is created or resumed only inside
@@ -29,6 +32,16 @@ export const createAudio = (): IRaceAudio => {
   let ctx: AudioContext | null = null;
   let synth: ISynth | null = null;
   let enabled = false;
+  // a moment is emitted inside the fixed step: a failing sound must never stop the race
+  const unlisten = onMoment(({ kind }) => {
+    const cue = MOMENT_CUES[kind];
+    if (!cue || !enabled || !synth) return;
+    try {
+      synth.cue(cue, 1);
+    } catch {
+      enabled = false;
+    }
+  });
 
   const safe = guarded({
     enable() {
@@ -64,6 +77,7 @@ export const createAudio = (): IRaceAudio => {
       if (enabled) void ctx?.resume();
     },
     dispose() {
+      unlisten();
       enabled = false;
       session('auto');
       void ctx?.close();

@@ -1,41 +1,68 @@
-// The presenter (v3 section 7): at 10 Hz it turns the notes the fixed step left and the game's status into the hud
-// snapshot and the game's fields of ui: the tower rows, the one message slot, the one chapter card, the hint, the
-// launch line and the polite announcements. Every string is built here from the copy, never inside a step.
+// The presenter: at 10 Hz it turns the notes the fixed step left and the game's status into the hud snapshot and the
+// game's fields of ui: the cars ahead and behind, the combo, the boost, the next corner's advice, the one message slot,
+// the hint, the launch line and the polite announcements. Every string is built here, never inside a step.
 import type {
-  IChapterCard,
+  ICarInfo,
+  ICornerAdvice,
   IHudSnapshot,
   IInput,
   IMessage,
   IRivalInfo,
   IStore,
   ITowerRow,
+  ITrack,
   IUiSnapshot,
   TAssistMode,
   TPauseReason,
   TPhase,
-  TSectorIndex,
-  TSectorState,
+  TVenueId,
+  TVenueMode,
 } from '../contracts';
-import { COPY, fill } from '../content';
-import { DUEL_RIVAL, PLAYER, type IField } from '../sim/field';
-import { seconds3, signedPoints, towerGap } from './format';
+import { PLAYER, type IField } from '../sim/field';
+import { brakeCapability } from '../sim/limits';
+import { GAME_COPY as C } from './copy';
+import { towerGap } from './format';
 import { NOTE, type INotes } from './notes';
 import type { IRules, TGameStateWritable } from './rules';
+import { CHAIN_S } from './score';
+import type { ITokens } from './tokens';
 
-const G = COPY.game;
 const ANNOUNCE_GAP_MS = 2000;
 const HINT_CONTROLS_MS = 4000;
 const HINT_BOOST_MS = 4000;
-const HINT_BOOST_AFTER_MS = 6000;
+const HINT_REWIND_MS = 3500;
 const STOPPED_HINT_S = 3;
-const MESSAGE_MS = { overtake: 2200, lost: 1800, contact: 1800, boost: 1500, tow: 1500, sector: 1800, info: 1500 } as const;
-const PRIORITY = { overtake: 3, lost: 3, contact: 3, sector: 2, boost: 1, tow: 1, info: 1 } as const;
-const CARD_ITEMS = 3;
+const MESSAGE_MS: Readonly<Record<IMessage['kind'], number>> = {
+  overtake: 2000,
+  lost: 1600,
+  contact: 1400,
+  collect: 1200,
+  combo: 1400,
+  nearMiss: 1400,
+  slipstream: 1600,
+  boost: 1400,
+  rewind: 1600,
+  info: 1400,
+};
+const PRIORITY: Readonly<Record<IMessage['kind'], number>> = {
+  overtake: 3,
+  lost: 3,
+  rewind: 3,
+  combo: 2,
+  nearMiss: 2,
+  slipstream: 2,
+  contact: 2,
+  collect: 1,
+  boost: 1,
+  info: 1,
+};
 const GAP_FLOOR = 10; // m/s: a car crawling off the grid would read an endless gap
 const TOW_SHOWN = 0.3;
-const OVERTAKE_ENERGY = 0.1;
-const AERO_SHOWN = 0.5;
-const ENERGY_STEPS = 50;
+const BOOST_MIN = 0.02;
+const BOOST_STEPS = 50;
+const COMBO_STEPS = 20;
+const ADVICE_M = 400; // the next corner shows from this far out
+const ADVICE_BRAKE_SHARE = 0.8; // too fast: slowing to the corner's speed needs more than this share of the brakes
 
 /** What the game decided; the presenter only reads it. */
 export interface IStatus {
@@ -50,24 +77,27 @@ export interface IStatus {
   goMs: number; // game time at lights out
   steered: boolean; // a steer input since lights out
   boosted: boolean; // boost used this race
+  setback: boolean; // a crash or a lost place this race: the rewind hint is due
   launch: 'perfect' | 'reaction' | null;
   launchUntilMs: number;
   reactionMs: number;
   ready: boolean; // the 0.8 s beat after Resume
   stoppedS: number; // stopped under auto hold
-  bestMs: number | null; // fastest race on this device
 }
 
 export interface IPresenterDeps {
+  readonly venue: TVenueId;
+  readonly mode: TVenueMode;
+  readonly track: ITrack;
   readonly hud: IStore<IHudSnapshot>;
   readonly ui: IStore<IUiSnapshot>;
   readonly field: IField;
   readonly info: readonly IRivalInfo[];
   readonly state: Readonly<TGameStateWritable>;
   readonly rules: IRules;
+  readonly tokens: ITokens;
   readonly notes: INotes;
   readonly input: IInput;
-  readonly sectorMarks: readonly [number, number, number];
   readonly status: IStatus;
 }
 
@@ -78,30 +108,31 @@ export interface IPresenter {
   phase(): void;
   /** A polite announcement, at most one every 2 s; a newer one of the same kind replaces a waiting one. */
   announce(kind: string, text: string): void;
-  /** A new race or the grid: the message, the card and waiting announcements are cleared. */
+  /** A new race or the grid: the message and waiting announcements are cleared. */
   reset(): void;
 }
 
-const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
-
 export const createPresenter = (deps: IPresenterDeps): IPresenter => {
-  const { hud, ui, field, info, state, rules, notes, input, sectorMarks, status } = deps;
+  const { venue, mode, track, hud, ui, field, info, state, rules, tokens, notes, input, status } = deps;
   const car = field.cars[PLAYER];
-  const length = sectorMarks[2];
+  const { curvature, straight, count } = track.tables;
+  const fieldSize = () => (field.state.enabled ? field.cars.length : 1);
   const announcements: { kind: string; text: string }[] = [];
+  const shown = { boostFromMs: -1, rewindFromMs: -1, collectPoints: 0 };
+  // each token's row takes the name of the corner it leads into, 'Casino row +150'
+  const rowNames = tokens.tokens.map(({ s }) => {
+    let best = track.corners[0];
+    for (const corner of track.corners) if (track.wrap(corner.zoneTo - s) < track.wrap(best.zoneTo - s)) best = corner;
+    return best?.name ?? '';
+  });
   let lastAnnounceMs = -Infinity;
   let message: IMessage | null = null;
   let messageUntil = 0;
   let messageId = 1;
-  let card: IChapterCard | null = null;
-  let cardUntil = 0;
-  let cardId = 1;
-  let boostHintFrom = -1; // game time the boost hint first showed this race
-  let duelAnswered = false; // the duel car has passed the player back once this race
-  // rows and tuples are rebuilt only when a value changes, so the store's shallow compare sees no change
+  // rows and advice are rebuilt only when a value changes, so the store's shallow compare sees no change
   let ahead: ITowerRow | null = null;
   let behind: ITowerRow | null = null;
-  let sectorStates: readonly [TSectorState, TSectorState, TSectorState] = ['none', 'none', 'none'];
+  let corner: ICornerAdvice | null = null;
 
   const say = (kind: IMessage['kind'], text: string) => {
     const now = status.clockMs;
@@ -110,25 +141,17 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     messageUntil = now + message.ms;
   };
 
-  const showCard = (rival: number, position: number) => {
-    const { chapter, number, code, livery } = info[rival];
-    const items = chapter.items.slice(0, CARD_ITEMS).map((item) => item.title);
-    const seconds = Math.min(6, Math.max(3.5, words([chapter.title, chapter.line, ...items].join(' ')) / 3 + 1.5));
-    card = {
-      id: cardId++,
-      position: `P${position}`,
-      number,
-      code,
-      colour: livery.base,
-      title: chapter.title,
-      years: chapter.years,
-      line: chapter.line,
-      items,
-      anchor: chapter.anchor,
-      fresh: rules.fresh[rival] === 1,
-      ms: seconds * 1000,
-    };
-    cardUntil = status.clockMs + card.ms;
+  /** A row of tokens is one pop: while it shows, each token taken raises its sum in place under the same id. */
+  const collected = (token: number, points: number) => {
+    const now = status.clockMs;
+    if (message !== null && message.kind === 'collect' && now < messageUntil) {
+      shown.collectPoints += points;
+      message = { ...message, text: C.collect(shown.collectPoints, rowNames[token]) };
+      messageUntil = now + message.ms;
+      return;
+    }
+    shown.collectPoints = points;
+    say('collect', C.collect(points, rowNames[token]));
   };
 
   const drain = () => {
@@ -138,55 +161,48 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       const b = notes.b[at];
       switch (notes.kind[at]) {
         case NOTE.overtake:
-        case NOTE.lead: {
-          const position = b & 15;
-          const points = b >> 4;
-          say('overtake', fill(notes.kind[at] === NOTE.lead ? G.lead : G.overtake, { code: info[a].code, points }));
-          showCard(a, position);
-          presenter.announce('pass', fill(G.announcePass, { code: info[a].code, short: info[a].chapter.short, position }));
+        case NOTE.lead:
+          say('overtake', notes.kind[at] === NOTE.lead ? C.lead(b) : C.overtake(b));
+          presenter.announce('pass', C.announcePass(info[a].driver, state.position));
           break;
-        }
         case NOTE.retake:
-          say('overtake', fill(G.retake, { position: b }));
-          presenter.announce('pass', fill(G.announcePass, { code: info[a].code, short: info[a].chapter.short, position: b }));
+          say('overtake', C.retake(b));
+          presenter.announce('pass', C.announcePass(info[a].driver, b));
           break;
-        case NOTE.lost: {
-          const fightsBack = a === DUEL_RIVAL && !duelAnswered;
-          if (fightsBack) duelAnswered = true;
-          say('lost', fill(fightsBack ? G.duelLost : G.lost, { code: info[a].code }));
-          presenter.announce('pass', fill(G.announceLost, { code: info[a].code, short: info[a].chapter.short, position: b }));
+        case NOTE.lost:
+          status.setback = true;
+          say('lost', C.lost(info[a].code));
+          presenter.announce('pass', C.announceLost(info[a].driver, b));
           break;
-        }
-        case NOTE.duelWon:
-          say('overtake', G.duelWon);
+        case NOTE.collect:
+          collected(a, b);
           break;
-        case NOTE.contact:
-          say('contact', fill(G.contact, { points: signedPoints(b) }));
+        case NOTE.combo:
+          say('combo', C.combo(a));
           break;
-        case NOTE.spin:
-          say('contact', fill(G.spin, { points: signedPoints(b) }));
+        case NOTE.nearMiss:
+          say('nearMiss', C.nearMiss(b));
           break;
-        case NOTE.wall:
-          say('contact', fill(G.wall, { points: signedPoints(b) }));
+        case NOTE.slipstream:
+          say('slipstream', C.slipstream(b));
           break;
-        case NOTE.purple:
-          say('sector', G.purple);
+        case NOTE.rewind:
+          say('rewind', C.rewind(a));
           break;
-        case NOTE.ready:
-          say('boost', G.overtakeReady);
-          break;
-        case NOTE.tow:
-          say('tow', G.tow);
+        case NOTE.crash:
+          status.setback = true;
           break;
         case NOTE.light:
-          presenter.announce('lights', fill(G.announceLights, { n: a }));
+          presenter.announce('lights', C.announceLights(a));
           break;
         case NOTE.go:
-          presenter.announce('lights', G.announceGo);
+          presenter.announce('lights', C.announceGo);
           break;
       }
     }
   };
+
+  const cell = (s: number) => Math.min(count - 1, Math.floor(track.wrap(s)));
 
   /** One line; a later row replaces an earlier one. */
   const hint = () => {
@@ -197,31 +213,32 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     if (phase === 'running' && !status.autodrive) {
       if (!status.steered && since < HINT_CONTROLS_MS) {
         const source = input.lastSource;
-        text = source === 'keys' ? G.hintKeys : source === 'touch' ? G.hintTouch : G.hintDesktop;
-        if (status.assist === 'pro') text = G.hintBrake;
+        text = status.assist === 'pro' ? C.hintBrake : source === 'keys' ? C.hintKeys : source === 'touch' ? C.hintTouch : C.hintDesktop;
       }
-      if (!status.boosted && boostHintFrom < 0 && since >= HINT_BOOST_AFTER_MS && car.aero01 > AERO_SHOWN) boostHintFrom = clockMs;
-      if (!status.boosted && boostHintFrom >= 0 && clockMs - boostHintFrom < HINT_BOOST_MS) text = touch ? G.hintBoostTouch : G.hintBoostDesktop;
-      if (status.stoppedS >= STOPPED_HINT_S) text = G.stopped;
+      if (!status.boosted && shown.boostFromMs < 0 && since >= HINT_CONTROLS_MS && straight[cell(car.s)] === 1) shown.boostFromMs = clockMs;
+      if (!status.boosted && shown.boostFromMs >= 0 && clockMs - shown.boostFromMs < HINT_BOOST_MS) text = touch ? C.hintBoostTouch : C.hintBoostDesktop;
+      if (status.setback && shown.rewindFromMs < 0 && state.rewinds > 0) shown.rewindFromMs = clockMs;
+      if (shown.rewindFromMs >= 0 && clockMs - shown.rewindFromMs < HINT_REWIND_MS) text = touch ? C.hintRewindTouch : C.hintRewindDesktop;
+      if (status.stoppedS >= STOPPED_HINT_S) text = C.stopped;
     }
-    if (phase === 'paused' && status.ready) text = COPY.hud.ready;
+    if (phase === 'paused' && status.ready) text = C.ready;
     return text;
   };
 
   const launchLine = (now: number) => {
     if (status.launch === null || now >= status.launchUntilMs) return null;
-    return status.launch === 'perfect' ? G.perfectLaunch : fill(G.reaction, { time: seconds3(status.reactionMs) });
+    return status.launch === 'perfect' ? C.perfectLaunch : C.reaction((Math.max(0, status.reactionMs) / 1000).toFixed(3));
   };
 
-  /** The tower row of car id at a gap in seconds; the same object while nothing on it changed. */
+  /** The row of car id at a gap in seconds; the same object while nothing on it changed. */
   const row = (cached: ITowerRow | null, id: number, seconds: number): ITowerRow => {
     const gap = towerGap(seconds);
     if (cached !== null && cached.car === id && cached.gap === gap) return cached;
-    const { number, code, chapter, livery } = info[id - 1];
-    return { car: id, number, code, short: chapter.short, colour: livery.base, gap };
+    const { number, code, team, livery }: ICarInfo = info[id - 1];
+    return { car: id, number, code, team, colour: livery.base, gap };
   };
 
-  const tower = () => {
+  const neighbours = () => {
     const { order, enabled } = field.state;
     const p = state.position - 1;
     const mine = field.progress[PLAYER];
@@ -237,32 +254,48 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     }
   };
 
+  /** The next corner within 400 m: where to brake, the speed to take it at, and whether the car is too fast for it now. */
+  const advice = (): ICornerAdvice | null => {
+    if (status.phase !== 'running') return null;
+    const next = track.nextCorner(car.s);
+    const toMarker = track.delta(car.s, next.markerS);
+    if (toMarker <= 0 || toMarker > ADVICE_M) return null;
+    const apex = next.apexS ?? next.markerS;
+    const kmh = Math.round((next.apexKmh ?? 0) / 5) * 5;
+    const inM = Math.max(0, Math.round(track.delta(car.s, next.brakeS ?? next.markerS) / 10) * 10);
+    const target = kmh / 3.6;
+    const toApex = Math.max(1, track.delta(car.s, apex));
+    const tooFast = car.speed > target && (car.speed * car.speed - target * target) / (2 * toApex) > ADVICE_BRAKE_SHARE * brakeCapability(car.speed);
+    if (corner !== null && corner.label === next.label && corner.inM === inM && corner.kmh === kmh && corner.tooFast === tooFast) return corner;
+    return { label: next.label, name: next.name, turn: curvature[cell(apex)] >= 0 ? 'left' : 'right', brake: next.brakeS !== null, inM, kmh, tooFast };
+  };
+
   const publishHud = () => {
     const finished = status.phase === 'finish' || status.phase === 'summary';
-    const progress = field.progress[PLAYER];
-    const sector: TSectorIndex = finished || progress >= sectorMarks[1] ? 2 : progress >= sectorMarks[0] ? 1 : 0;
-    const live = (i: number): TSectorState => (rules.sectorStates[i] !== 'none' ? rules.sectorStates[i] : status.phase === 'running' && i === sector ? 'live' : 'none');
-    const [a, b, c] = [live(0), live(1), live(2)];
-    if (sectorStates[0] !== a || sectorStates[1] !== b || sectorStates[2] !== c) sectorStates = [a, b, c];
-    tower();
+    neighbours();
+    corner = advice();
     hud.set({
+      venue,
+      mode,
       speedKmh: Math.round(car.speed * 3.6),
       gear: car.gear,
       raceMs: finished ? Math.round(state.raceMs) : Math.floor(state.raceMs / 100) * 100,
-      bestMs: status.bestMs,
       position: state.position,
-      fieldSize: field.state.enabled ? field.cars.length : 1,
+      fieldSize: fieldSize(),
       ahead,
       behind,
-      energy01: Math.round(car.energy01 * ENERGY_STEPS) / ENERGY_STEPS,
-      boosting: car.boosting,
-      overtakeReady: car.overtakeMode && car.energy01 > OVERTAKE_ENERGY,
-      towing: car.tow01 > TOW_SHOWN,
-      aeroOpen: car.aero01 > AERO_SHOWN,
-      sector,
-      sectorStates,
-      progress: Math.round(Math.min(1, Math.max(0, progress / length)) * 1000) / 1000,
       points: state.points,
+      combo: state.combo,
+      comboLeft01: Math.round((rules.chain.left / CHAIN_S) * COMBO_STEPS) / COMBO_STEPS,
+      boost01: Math.round(car.energy01 * BOOST_STEPS) / BOOST_STEPS,
+      boosting: car.boosting,
+      boostReady: straight[cell(car.s)] === 1 && car.energy01 > BOOST_MIN,
+      towing: car.tow01 > TOW_SHOWN,
+      rewinds: state.rewinds,
+      collected: state.collected,
+      tokens: tokens.tokens.length,
+      progress: Math.round(Math.min(1, Math.max(0, field.progress[PLAYER] / track.length)) * 1000) / 1000,
+      corner,
     });
   };
 
@@ -271,22 +304,13 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       drain();
       const now = status.clockMs;
       if (message !== null && now >= messageUntil) message = null;
-      if (card !== null && now >= cardUntil) card = null;
       let announce = ui.get().announce;
       // wall time, not game time: a screen reader keeps talking through a pause
       if (announcements.length > 0 && performance.now() - lastAnnounceMs >= ANNOUNCE_GAP_MS) {
         lastAnnounceMs = performance.now();
         announce = (announcements.shift() as { text: string }).text;
       }
-      ui.set({
-        announce,
-        device: input.device,
-        lastSource: input.lastSource,
-        hint: hint(),
-        launch: launchLine(now),
-        message,
-        chapter: card,
-      });
+      ui.set({ announce, device: input.device, lastSource: input.lastSource, hint: hint(), launch: launchLine(now), message });
       publishHud();
     },
     phase() {
@@ -307,12 +331,13 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     },
     reset() {
       message = null;
-      card = null;
       ahead = null;
       behind = null;
+      corner = null;
       announcements.length = 0;
-      boostHintFrom = -1;
-      duelAnswered = false;
+      shown.boostFromMs = -1;
+      shown.rewindFromMs = -1;
+      shown.collectPoints = 0;
     },
   };
   return presenter;

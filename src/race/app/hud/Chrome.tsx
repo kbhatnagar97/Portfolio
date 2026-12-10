@@ -1,6 +1,6 @@
+import { COPY } from '../../content';
 import type { IRaceActions } from '../../contracts';
 import { Button } from './Button';
-import { COPY } from './copy';
 
 const ICON = { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 2, 'aria-hidden': true } as const;
 

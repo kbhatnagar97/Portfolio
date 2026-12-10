@@ -11,6 +11,7 @@ export interface ICanvasTextureOptions {
   readonly anisotropy: number;
   readonly draw: TDraw; // seeded, so a redraw after a context loss paints the same pixels
   readonly parts?: number; // 1 unless the picture paints in independent parts, a load job each
+  readonly opaque?: boolean; // no alpha: the upload then skips unpremultiplying every pixel on the CPU
   readonly label?: string; // the load jobs' label
 }
 
@@ -35,7 +36,7 @@ export const createCanvasTexture = (options: ICanvasTextureOptions): ICanvasText
     if (!ctx) {
       canvas.width = options.width;
       canvas.height = options.height;
-      ctx = canvas.getContext('2d');
+      ctx = canvas.getContext('2d', { alpha: !options.opaque });
       if (!ctx) throw new Error('2d canvas unavailable');
     }
     options.draw(ctx, options.width, options.height, part);

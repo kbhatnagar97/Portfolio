@@ -1,41 +1,29 @@
 // What stands right beside the circuit, in the track world under the floodlights: the grandstands with their crowds
-// and lit roof edges, and the pit building with its garages, hospitality floors and lit roof terrace. One lit mesh,
+// (a wave running along them, phones flashing, a row of fans standing at the fence) and lit roof edges, and the pit
+// building with its garages, hospitality floors and lit roof terrace. One lit mesh,
 // swept along the track from cross sections, its pool visibility baked per vertex from the floodlights and its far
 // end dissolving at the tier's reach.
 import { BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, type BufferAttribute } from 'three';
-import type { IBuildJob, TSectionId } from '../contracts';
+import type { IBuildJob } from '../contracts';
 import { PATTERN_GLSL } from './facade';
 import { createBuilder, type IPaint } from './geometry';
 import { slicedJobs } from './jobs';
 import type { INear, IPlace, ISpan, TSide } from './place';
 import { withSunVisibility } from './sun';
 
-const SURFACE = { plain: 0, crowd: 1, glow: 2, garage: 3, terrace: 4 } as const;
+const SURFACE = { plain: 0, crowd: 1, glow: 2, garage: 3, terrace: 4, fans: 5 } as const;
 const EXTRAS = [
   { name: 'sunVisibility', size: 1 },
   { name: 'aSurface', size: 2 }, // kind, and its number: glow for lit strips, height for the pit building's front
 ] as const;
 const STEP = 4; // metres along the track between cross sections
 const SLICES = 6;
-const STAND = { gap: 4, deck: 11.2, rise: 6.3, front: 1.5, roof: 12.5, slab: 0.3, overhang: 0.5 };
+const STAND = { gap: 4, deck: 11.2, rise: 6.3, front: 1.5, roof: 12.5, slab: 0.3, overhang: 0.5, fans: 1.5, standing: 1.9 };
 // four storeys, 40 m deep, running a little past its garages at both ends
 const PIT = { depth: 40, height: 16, before: 30, after: 25 };
 
-/** A spectator zone of the circuit map: metres from the start of a section, and the driver's side. */
-interface IStandZone {
-  readonly section: TSectionId;
-  readonly from: number;
-  readonly to: number;
-  readonly side: TSide;
-}
-const STANDS: readonly IStandZone[] = [
-  { section: 'pit-straight', from: 40, to: 321, side: -1 }, // the main stand, facing the pit building
-  { section: 'back-straight', from: -20, to: 320, side: 1 },
-  { section: 'back-straight', from: 550, to: 650, side: 1 },
-  { section: 'long-left', from: 250, to: 400, side: -1 },
-  { section: 'final-straight', from: 560, to: 640, side: 1 },
-];
 const ROOF_GLOW = 2.6;
+const FAN_ZONE = { before: 320, after: 80 }; // fans along the fence on the Sphere's side, under the T-Mobile truss
 
 const CONCRETE = new Color(0.16, 0.16, 0.17);
 const STEEL = new Color(0.08, 0.085, 0.09);
@@ -57,6 +45,7 @@ const paint = (colour: Color, kind: number, value = 0): IPaint => ({ colour, ext
 const slope = Math.atan2(STAND.rise, STAND.deck);
 const top = STAND.front + STAND.rise;
 const STAND_FACES: readonly IFace[] = [
+  { from: [-STAND.fans, 0], to: [-STAND.fans, STAND.standing], normal: [-1, 0], look: paint(CONCRETE, SURFACE.fans) },
   { from: [0, 0], to: [0, STAND.front], normal: [-1, 0], look: paint(CONCRETE, SURFACE.plain) },
   { from: [0, STAND.front], to: [STAND.deck, top], normal: [-Math.sin(slope), Math.cos(slope)], look: paint(CONCRETE, SURFACE.crowd) },
   { from: [STAND.deck, top], to: [STAND.deck, STAND.roof], normal: [-1, 0], look: paint(STEEL, SURFACE.plain) },
@@ -67,6 +56,7 @@ const STAND_FACES: readonly IFace[] = [
 ];
 // the solid under the deck, closing each end
 const STAND_END: readonly (readonly [number, number])[] = [[0, 0], [0, STAND.front], [STAND.deck, top], [STAND.deck, 0]];
+const FAN_FACES = STAND_FACES.slice(0, 1);
 
 const PIT_FACES: readonly IFace[] = [
   { from: [0, 0], to: [0, PIT.height], normal: [-1, 0], look: paint(PIT_WALL, SURFACE.garage, PIT.height) },
@@ -77,22 +67,61 @@ const PIT_END: readonly (readonly [number, number])[] = [[0, 0], [0, PIT.height]
 
 const FRAGMENT_PARS = /* glsl */ `
 const float STAND_LIGHT = 0.45;
+const float FLASH = 6.0; // a phone's flash, bright enough to bloom
+uniform float uTime;
 varying vec2 vSurface;
 varying vec2 vMetres;
 ${PATTERN_GLSL}
-// spectators as specks of colour on the deck: a seat along the row, a row up the deck
+vec3 shirtOf( float pick ) {
+  return pick < 0.2 ? vec3( 0.55, 0.06, 0.05 ) : pick < 0.4 ? vec3( 0.62, 0.62, 0.6 ) : pick < 0.55 ? vec3( 0.05, 0.1, 0.4 )
+    : pick < 0.7 ? vec3( 0.04 ) : pick < 0.82 ? vec3( 0.65, 0.3, 0.04 ) : pick < 0.9 ? vec3( 0.06, 0.3, 0.12 ) : vec3( 0.45, 0.3, 0.2 );
+}
+// a wave running along the stands every few seconds: 1 where the fans are on their feet
+float wave( float along ) {
+  return smoothstep( 0.8, 1.0, sin( along * 0.05 - uTime * 1.7 ) );
+}
+// now and then a fan's phone flashes, for a moment
+float flash( vec2 cell ) {
+  return FLASH * step( fract( uTime / 90.0 + cityHash( cell + 41.0 ) ), 0.0008 );
+}
+// spectators seated row on row up the deck: a shirt with a head above it, a seat back behind, a phone lit here and there
 vec3 crowd( vec2 m ) {
   vec2 q = m / vec2( 0.55, 0.85 );
   vec2 cell = floor( q );
-  vec2 f = fract( q ) - 0.5;
+  vec2 f = fract( q ) - vec2( 0.5, 0.0 );
   float h = cityHash( cell );
-  float pick = cityHash( cell + 17.0 );
-  vec3 shirt = pick < 0.2 ? vec3( 0.55, 0.06, 0.05 ) : pick < 0.4 ? vec3( 0.62, 0.62, 0.6 ) : pick < 0.55 ? vec3( 0.05, 0.1, 0.4 )
-    : pick < 0.7 ? vec3( 0.04 ) : pick < 0.82 ? vec3( 0.65, 0.3, 0.04 ) : pick < 0.9 ? vec3( 0.06, 0.3, 0.12 ) : vec3( 0.45, 0.3, 0.2 );
-  float person = step( 0.12, h ) * ( 1.0 - smoothstep( 0.22, 0.36, length( f * vec2( 1.0, 0.75 ) ) ) );
-  vec3 seat = vec3( 0.035 );
+  float up = wave( m.x );
+  float lift = 0.12 * up;
+  vec3 shirt = shirtOf( cityHash( cell + 17.0 ) ) * ( 0.85 + 0.15 * sin( uTime * ( 2.0 + 3.0 * h ) + h * 20.0 ) );
   vec2 fw = fwidth( q );
-  return mix( mix( seat, shirt, person ), vec3( 0.16, 0.13, 0.11 ), smoothstep( 0.3, 0.7, max( fw.x, fw.y ) ) );
+  float soft = max( fw.x, fw.y );
+  // shoulders round off at the top of the shirt; the head is round in metres, so its y shrinks by the cell's shape
+  float torso = ( 1.0 - smoothstep( 0.27, 0.27 + soft, abs( f.x ) ) ) * smoothstep( 0.04 + lift, 0.06 + lift, f.y )
+    * ( 1.0 - smoothstep( 0.5 + lift, 0.52 + lift + soft, f.y + 0.6 * f.x * f.x ) );
+  float head = 1.0 - smoothstep( 0.13, 0.13 + soft, length( vec2( f.x, ( f.y - 0.64 - lift ) * 1.55 ) ) );
+  float here = step( 0.1, h );
+  vec3 skin = mix( vec3( 0.22, 0.13, 0.08 ), vec3( 0.05, 0.035, 0.03 ), step( 0.55, cityHash( cell + 5.0 ) ) );
+  vec3 seat = mix( vec3( 0.02, 0.025, 0.05 ), vec3( 0.05, 0.012, 0.014 ), step( 0.5, fract( cell.y * 0.5 ) ) );
+  vec3 near = mix( mix( seat, shirt * ( 1.0 + 0.5 * up ), here * torso ), skin, here * head );
+  // a phone held up, its screen a cool dot that comes and goes
+  float phone = step( 0.93, cityHash( cell + 29.0 ) ) * step( 0.5, sin( uTime * ( 0.7 + h ) + h * 40.0 ) );
+  near += vec3( 0.7, 0.85, 1.0 ) * 1.8 * phone * ( 1.0 - smoothstep( 0.05, 0.05 + soft, length( vec2( f.x - 0.12, ( f.y - 0.4 ) * 1.55 ) ) ) );
+  // far off, a dark crowd that shifts in colour block by block and sparkles with the phones' average
+  vec3 far = mix( vec3( 0.06, 0.05, 0.06 ), vec3( 0.18, 0.1, 0.09 ), cityHash( floor( q / 5.0 ) ) ) + vec3( 0.04, 0.05, 0.06 );
+  return mix( near, far, smoothstep( 0.3, 0.7, soft ) );
+}
+// the row standing at the fence, seen from the track: heads and shoulders, arms up as the wave goes by; 0 between them
+float fan( vec2 m, out vec3 colour ) {
+  float column = floor( m.x / 0.62 );
+  float h = cityHash( vec2( column, 3.0 ) );
+  float x = fract( m.x / 0.62 ) - 0.5;
+  float tall = 1.55 + 0.25 * h;
+  float up = wave( m.x );
+  float body = step( abs( x ), 0.28 - 0.06 * smoothstep( tall - 0.45, tall - 0.3, m.y ) ) * step( m.y, tall - 0.24 );
+  float head = step( length( vec2( x, ( m.y - tall + 0.12 ) * 1.1 ) ), 0.12 );
+  float arms = up * step( abs( abs( x ) - 0.26 ), 0.05 ) * step( tall - 0.3, m.y ) * step( m.y, tall + 0.35 );
+  colour = mix( shirtOf( cityHash( vec2( column, 7.0 ) ) ), vec3( 0.32, 0.22, 0.16 ), head );
+  return step( 0.08, h ) * max( max( body, head ), arms );
 }
 // the pit building's front: lit garages at the bottom, hospitality floors above, a light line along the roof edge
 vec3 garages( vec2 m, float height ) {
@@ -113,10 +142,20 @@ vec3 terrace( vec2 m, float depth ) {
 }
 `;
 
+/** Where a roof meets the front of a stand or the pit building, for what stands along it. */
+export interface IRoofLine {
+  readonly span: ISpan;
+  readonly side: TSide;
+  readonly front: (s: number) => number; // metres from the centreline
+  readonly height: number; // above the ground
+}
+
 export interface IStructures {
   readonly mesh: Mesh; // in the track world
   /** Lays out and reserves the ground the stands and the pit building take; run before the city fills its lots. */
   layoutJobs(): IBuildJob[];
+  /** The roofs' front edges of what the layout built; read after the layout jobs. */
+  roofs(): readonly IRoofLine[];
   /** Builds the mesh and bakes its pool visibility; run any time after the layout. */
   buildJobs(): IBuildJob[];
   dispose(): void;
@@ -126,6 +165,7 @@ export interface IStructureDeps {
   readonly place: IPlace;
   readonly groundY: number;
   readonly reach: { value: number };
+  readonly time: { value: number }; // game time, shared by the world's animated materials
   readonly sunAt: (s: number, d: number, height: number) => number;
 }
 
@@ -135,14 +175,16 @@ interface IRun {
   readonly front: (s: number) => number; // metres from the centreline to the section's front
   readonly faces: readonly IFace[];
   readonly end: readonly (readonly [number, number])[];
+  readonly roof: { readonly across: number; readonly height: number } | null; // its front edge in the section
 }
 
 export const createStructures = (deps: IStructureDeps): IStructures => {
-  const { place, groundY, reach, sunAt } = deps;
+  const { place, groundY, reach, time, sunAt } = deps;
   const { track } = place;
   const material = withSunVisibility(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }), 'structures', {
     reach,
     then: (shader) => {
+      shader.uniforms.uTime = time;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 aSurface;\nvarying vec2 vSurface;\nvarying vec2 vMetres;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = aSurface;\nvMetres = uv;');
@@ -152,16 +194,22 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
           '#include <color_fragment>',
           `#include <color_fragment>
   if ( vSurface.x > 0.5 && vSurface.x < 1.5 ) diffuseColor.rgb = crowd( vMetres );
-  if ( vSurface.x > 3.5 ) diffuseColor.rgb = vec3( 0.03 );`,
+  if ( vSurface.x > 3.5 && vSurface.x < 4.5 ) diffuseColor.rgb = vec3( 0.03 );
+  if ( vSurface.x > 4.5 ) {
+    vec3 shirt;
+    if ( fan( vMetres, shirt ) < 0.5 ) discard;
+    diffuseColor.rgb = shirt;
+  }`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
   if ( vSurface.x > 1.5 && vSurface.x < 2.5 ) totalEmissiveRadiance += vColor * vSurface.y;
   else if ( vSurface.x > 2.5 && vSurface.x < 3.5 ) totalEmissiveRadiance += garages( vMetres, vSurface.y );
-  else if ( vSurface.x > 3.5 ) totalEmissiveRadiance += terrace( vMetres, vSurface.y );
+  else if ( vSurface.x > 3.5 && vSurface.x < 4.5 ) totalEmissiveRadiance += terrace( vMetres, vSurface.y );
   // the stand's own lights under its roof keep the crowd in view between the pools
-  if ( vSurface.x > 0.5 && vSurface.x < 1.5 ) totalEmissiveRadiance += diffuseColor.rgb * STAND_LIGHT;`,
+  if ( vSurface.x > 0.5 && vSurface.x < 1.5 ) totalEmissiveRadiance += diffuseColor.rgb * STAND_LIGHT + flash( floor( vMetres / vec2( 0.55, 0.85 ) ) );
+  if ( vSurface.x > 4.5 ) totalEmissiveRadiance += diffuseColor.rgb * STAND_LIGHT + flash( vec2( floor( vMetres.x / 0.62 ), 9.0 ) ) * step( 1.2, vMetres.y );`,
         );
     },
   });
@@ -195,13 +243,16 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
     const pit = place.pit;
     if (!pit) return;
     const span = { from: track.wrap(pit.span.from - PIT.before), to: track.wrap(pit.span.to + PIT.after) };
-    claim({ span, side: pit.side, front: () => pit.near, faces: PIT_FACES, end: PIT_END });
+    claim({ span, side: pit.side, front: () => pit.near, faces: PIT_FACES, end: PIT_END, roof: { across: 0.5, height: PIT.height } });
   };
-  const claimStand = (zone: IStandZone) => {
-    const section = place.section(zone.section);
-    if (!section) return;
-    const span = { from: track.wrap(section.from + zone.from), to: track.wrap(section.from + zone.to) };
-    claim({ span, side: zone.side, front: (s) => place.wall(s, zone.side) + STAND.gap, faces: STAND_FACES, end: STAND_END });
+  const claimStands = () => {
+    const roof = { across: -STAND.overhang, height: STAND.roof + STAND.slab };
+    for (const { span, side } of place.stands) claim({ span, side, front: (s) => place.wall(s, side) + STAND.gap, faces: STAND_FACES, end: STAND_END, roof });
+    const sphere = place.landmark('sphere');
+    if (!sphere) return;
+    const side: TSide = sphere.side === 'left' ? 1 : -1;
+    const span = { from: track.wrap(sphere.s - FAN_ZONE.before), to: track.wrap(sphere.s + FAN_ZONE.after) };
+    claim({ span, side, front: (s) => place.wall(s, side) + STAND.gap, faces: FAN_FACES, end: [], roof: null });
   };
 
   const builder = createBuilder(EXTRAS);
@@ -246,8 +297,8 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
         }
       }
     }
-    // the two ends, each facing out along the track
-    for (const [k, out] of [[0, -1], [steps, 1]] as const) {
+    // the two ends, each facing out along the track; a row of fans has none
+    for (const [k, out] of run.end.length < 3 ? [] : ([[0, -1], [steps, 1]] as const)) {
       const s = at(k);
       const h = place.heading(s);
       const nx = -Math.sin(h) * out;
@@ -287,11 +338,13 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
     mesh,
     layoutJobs: () => [
       { label: 'structures', weight: 1, run: claimPit },
-      ...STANDS.map((zone) => ({ label: 'structures', weight: 1, run: () => claimStand(zone) })),
+      { label: 'structures', weight: 1, run: claimStands },
     ],
+    roofs: () =>
+      runs.flatMap(({ span, side, front, roof }) => (roof ? [{ span, side, front: (s: number) => front(s) + roof.across, height: roof.height }] : [])),
     buildJobs: () => [
-      // one job per stand or building, read when it runs, as the layout job fills runs
-      ...Array.from({ length: STANDS.length + 1 }, (_, k) => ({
+      // one job per stand or building, read when it runs, as the layout jobs fill runs
+      ...Array.from({ length: place.stands.length + 2 }, (_, k) => ({
         label: 'structures',
         weight: 1,
         run: () => {

@@ -1,22 +1,21 @@
 // Seams between the /race/ modules. Types only: every import of this file is `import type`.
-// The orchestrator alone edits this file; a builder who needs a change asks for it instead of editing.
+// The play lane owns this file; a lane that needs a change asks for it in its notes instead of editing.
 // Units: metres, seconds, radians and m/s unless a name ends in Ms, Kmh, Deg or 01 (a 0..1 share).
 // Track coordinates: s is arc length from the control line in the race direction; d is lateral, positive to the driver's left.
 // World frame: three.js, y up, control line at the origin, car forward is -Z, car right is +X.
 //
-// Version 3, 2026-12-09: the Las Vegas night race (vegas/gdd-v3.md gives the reasons). Changes from version 2.1:
-// - A one lap race of 12 cars: the player starts last, 11 rivals ahead, each rival a chapter of the owner's career
-//   (IRivalInfo, IChapter). IGame gains field. The simulation adds energy, boost, overtake mode, slipstream, active aero
-//   and car to car contact (ICarState).
-// - Gone: chips, sparks, trails, boards, the set of 50, medals, corner grades, wall kisses, ghosts, the finale and the
-//   Cruise mode. TAssistMode is 'assisted' or 'pro'.
-// - HUD: a timing tower, one message slot, one chapter card, a speed and energy cluster (IHudSnapshot, IUiSnapshot).
-// - Debrief: IDebriefView replaces ISummaryView; the HUD renders it into #race-debrief, a page section below the race.
-// - Board: IBoardClient for the global leaderboard with Google sign in; status 'off' until the server is configured.
-// - Camera: ICameraRig.setIntro(t01) for the scroll driven dive from the hero framing to the chase camera.
-// - Rivals: IRivalViews draws the 11 rival cars and their tags; the tier names how close a rival must be for the near mesh.
+// Version 4, 2026-12-10: two games (v5 owner ask). Changes from version 3:
+// - Venues: Las Vegas (compete: start last of 12 and overtake) and Monaco (collect: one car, tokens and points). A page
+//   names its venue in <html data-venue>; src/race/venues gives the venue's track, world and rivals.
+// - Cars carry real identities (ICarInfo: number, code, driver, team id for src/race/brands). Career chapters are gone
+//   from the game: no IChapter, no chapter card, no dossier links, no debrief; IFinishView is the short finish.
+// - The HUD gets combo, boost charge, rewinds, tokens and the next corner's advice; sectors and the tower details go.
+// - Space steadies the car (hard brake plus stability assist), Backspace rewinds about 5 s (3 a race).
+// - ITrack gains landmarks; IUiSnapshot gains the camera request (shot) for the cinematic camera.
+// - Moments (src/race/game/moments.ts) and the time scale (src/race/game/time.ts) are module seams beside this file.
 
 import type { Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
+import type { TBrandId } from './brands';
 
 // Shared names
 
@@ -26,11 +25,10 @@ export type TCameraMode = 'chase' | 'tcam' | 'cockpit';
 export type TCameraShot = 'intro' | 'race' | 'finish';
 export type TAssistMode = 'assisted' | 'pro'; // assisted: the car brakes for corners; pro: the visitor brakes
 export type TPhase = 'intro' | 'grid' | 'lights' | 'running' | 'paused' | 'finish' | 'summary';
-export type TPauseReason = 'menu' | 'hidden' | 'dossier' | 'lost';
+export type TPauseReason = 'menu' | 'hidden' | 'lost';
 export type TRenderMode = 'loading' | '3d' | 'poster';
 export type TNotice = 'no-webgl2' | 'software' | 'crashed' | 'lost' | 'slow' | 'stale' | 'load-error';
 export type TSectorIndex = 0 | 1 | 2;
-export type TSectorState = 'none' | 'live' | 'purple' | 'green' | 'yellow';
 export type TInputSource = 'wheel' | 'press' | 'pointer' | 'touch' | 'keys' | 'pad' | 'auto'; // press: primary mouse button held on the stage
 export type TDevice = 'desktop' | 'touch';
 export type TSide = 'left' | 'right';
@@ -38,6 +36,10 @@ export type TPanelSignal = 'none' | 'green' | 'purple';
 export type TCelebration = 'none' | 'full' | 'short' | 'done';
 /** 0 is the player's car, i + 1 is rival i. */
 export type TCarId = number;
+/** The two games: src/race/venues re-exports these with the registry. */
+export type TVenueId = 'vegas' | 'monaco';
+/** compete: a field of 12 to pass; collect: the player's car alone, scoring on tokens and clean driving. */
+export type TVenueMode = 'compete' | 'collect';
 
 // Lifecycle
 
@@ -58,9 +60,9 @@ export interface IBuildJob {
   run(): void | Promise<void>;
 }
 
-// Track, owned by the track builder
+// Track, owned by the play lane (each venue builds its own ITrack)
 
-/** Ids of track/data.ts SECTIONS, for example 'boulevard'. */
+/** Ids of a venue's sections, for example 'strip'. */
 export type TSectionId = string;
 
 /** One visual section; from may exceed to when the section wraps past s 0. */
@@ -82,24 +84,35 @@ export interface ISector {
 export interface ICorner {
   readonly id: string; // 't1', never rendered
   readonly label: string; // on screen with its turn number, 'T14'
-  readonly name: string; // on screen short name, 'T14' or a generic common name
+  readonly name: string; // on screen short name
   readonly turns: readonly number[]; // official turn numbers, [14, 15, 16] for a chicane
   readonly markerS: number; // where the corner begins
   readonly apexS: number | null;
   readonly apexKmh: number | null; // reference apex speed
-  readonly brakeS: number | null; // braking point, null when lift only or flat
-  readonly zoneFrom: number; // braking zone start: brakeS, or markerS minus 60; a pass completed in [zoneFrom, zoneTo] is late
+  readonly brakeS: number | null; // braking point, null when lift only or flat: brake marker boards count down to it
+  readonly zoneFrom: number; // braking zone start: brakeS, or markerS minus 60
   readonly zoneTo: number; // apexS plus 40
   readonly sector: TSectorIndex;
 }
 
-/** A straight where active aero opens; overtake zones also arm overtake mode at their detection point. */
+/** A straight: active aero opens and boost works along it. */
 export interface IStraight {
   readonly id: string;
   readonly from: number; // the aero opens past this s
   readonly to: number; // and closes before this s (the braking point of the next corner)
   readonly overtake: boolean; // an overtake mode zone: detection at from
-  readonly name: string; // on screen: 'the boulevard'
+  readonly name: string; // on screen: 'the Strip'
+}
+
+/** A real landmark beside the lap: where it stands in the world and where that projects onto the lap. */
+export interface ITrackLandmark {
+  readonly id: string; // 'sphere', 'bellagio-fountains', never rendered
+  readonly name: string; // its real name, 'Sphere'
+  readonly s: number; // the lap point nearest to it
+  readonly side: TSide; // the side of the road it stands on
+  readonly x: number; // world position of its reference point (centre of its footprint), on the ground
+  readonly z: number;
+  readonly distance: number; // metres from the centreline at s to (x, z)
 }
 
 /** Per metre tables, index i covers s in [i, i + 1); read with linear interpolation. */
@@ -119,7 +132,7 @@ export interface ITrackTables {
   readonly kerbRight: Uint8Array; // 1 where a kerb lies inside the right edge line
   readonly line: Float32Array; // racing line lateral offset d
   readonly grip: Float32Array; // per corner grip scale, 1 on straights, 0.7 to 1.6 in corners
-  readonly straight: Uint8Array; // 1 inside an IStraight's [from, to): active aero may open
+  readonly straight: Uint8Array; // 1 inside an IStraight's [from, to): active aero opens and boost works
 }
 
 /** Interpolated frame at one s; caller owns the vectors. */
@@ -155,8 +168,9 @@ export interface ITrack {
   readonly corners: readonly ICorner[]; // lap order
   readonly sections: readonly ITrackSection[]; // lap order
   readonly straights: readonly IStraight[]; // lap order
-  readonly grid: readonly number[]; // s of the 12 grid slots, pole first; slot i is on the left when i is even
-  readonly gridD: readonly number[]; // d of the 12 grid slots
+  readonly landmarks: readonly ITrackLandmark[]; // lap order of s
+  readonly grid: readonly number[]; // s of the grid slots, pole first; slot i is on the left when i is even
+  readonly gridD: readonly number[]; // d of the grid slots
   wrap(s: number): number; // into [0, length)
   delta(from: number, to: number): number; // signed shortest distance along s, in (-length/2, length/2]
   sample(s: number, out: ITrackSample): ITrackSample; // never allocates
@@ -167,6 +181,21 @@ export interface ITrack {
 }
 
 export type TCreateTrack = () => ITrack;
+
+// Cars
+
+/** A car of the grid as the views and the HUD name it. Real names and marks, kept swappable in src/race/brands. */
+export interface ICarInfo {
+  readonly number: number; // on the nose and the engine cover
+  readonly code: string; // three capital letters: 'NOR'
+  readonly driver: string; // 'Lando Norris'
+  readonly team: TBrandId; // the team's mark in src/race/brands: 'mclaren'
+  readonly livery: { readonly base: number; readonly accent: number; readonly text: number }; // sRGB; text is the number's colour
+}
+
+export interface IRivalInfo extends ICarInfo {
+  readonly index: number; // 0..10, grid order from the front: rival 0 starts beside the player's pole slot
+}
 
 // Car state, written only by the simulation; the player's car and every rival share it
 
@@ -195,7 +224,7 @@ export interface ICarState extends ICarSnapshot {
   throttle: number; // applied after assists, 0..1
   brake: number; // applied after assists, 0..1
   charge: number; // throttle reservoir from input, 0..1 (rivals: their throttle)
-  slip: number; // grip excess, 0..1
+  slip: number; // grip excess, 0..1: the car slides wide and scrubs speed
   pushing: boolean;
   onKerb: boolean;
   kerbSide: number; // 1 left, -1 right, 0 none
@@ -203,7 +232,7 @@ export interface ICarState extends ICarSnapshot {
   wallGap: number; // metres between the car's side and the nearer barrier
   trauma: number; // camera shake 0..1, decays 1.2 per second
   distance: number; // metres of s driven since lights out
-  energy01: number; // battery for boost, 0..1
+  energy01: number; // the boost charge, 0..1
   boosting: boolean; // boost deploying this step
   overtakeMode: boolean; // armed at an overtake zone's detection point within 1 s of the car ahead: boost is stronger
   tow01: number; // slipstream from the car ahead, 0..1
@@ -214,11 +243,12 @@ export interface ICarState extends ICarSnapshot {
   spin01: number; // above 0 while the car spins after a heavy hit, decays to 0; the views add a yaw wobble
 }
 
-// Input, owned by the game builder
+// Input, owned by the play lane
 
 export interface IInputFrame {
   charge: number; // throttle reservoir 0..1: wheel, press hold, keys, touch hold, pad
   brake: number; // brake reservoir 0..1: wheel back, keys, pad, touch slide down in Pro only
+  steady: boolean; // Space or the touch Brake button held: brakes hard and steadies the car
   steerU: number; // absolute steering from the mouse band or the pad stick, -1 left to 1 right
   steerAxis: number; // keys, -1 left to 1 right, ramped over 0.12 s
   pointerLive: boolean; // steerU is valid: false before the first move after Start, after pointerleave of the stage, and once keys steer
@@ -236,7 +266,7 @@ export interface IInput extends IDisposable {
   readonly device: TDevice; // decides which control copy to show
   readonly lastSource: TInputSource;
   setEnabled(on: boolean): void; // on from Start through running: wheel on root (non passive), pointer and touch on stage; off removes them
-  key(key: TDriveKey, down: boolean): void; // from the key router and the touch Boost button; presses are ignored while disabled, releases never are
+  key(key: TDriveKey, down: boolean): void; // from the key router and the touch Boost and Brake buttons; presses are ignored while disabled, releases never are
   sample(out: IInputFrame, dt: number): IInputFrame; // once per fixed step; never allocates
   releaseAll(): void; // on blur, pause, visibility change and lostpointercapture
 }
@@ -244,11 +274,11 @@ export interface IInput extends IDisposable {
 // Keys: one keydown and keyup router on #race in app/mount.tsx. Nothing else in /race/ listens to keys, except React handlers
 // in the overlay that handle a key for their own control and call preventDefault (Escape closing a menu).
 
-/** Held drive keys; the router passes them to IInput.key. */
-export type TDriveKey = 'throttle' | 'brake' | 'left' | 'right' | 'boost';
+/** Held drive keys; the router passes them to IInput.key. steady: brakes hard and steadies the car. */
+export type TDriveKey = 'throttle' | 'brake' | 'steady' | 'left' | 'right' | 'boost';
 
 /** One shot keys; the router calls the matching IRaceActions method. */
-export type TKeyAction = 'go' | 'pause' | 'restart' | 'camera' | 'sound';
+export type TKeyAction = 'go' | 'pause' | 'restart' | 'camera' | 'sound' | 'rewind';
 
 /**
  * The whole key map by KeyboardEvent.code; mount.tsx declares `const KEYS: IKeyRoutes = { ... }`.
@@ -258,7 +288,7 @@ export type TKeyAction = 'go' | 'pause' | 'restart' | 'camera' | 'sound';
 export interface IKeyRoutes {
   readonly ArrowUp: 'throttle';
   readonly KeyW: 'throttle';
-  readonly Space: 'throttle'; // like any forward input, it also starts the lights on the grid
+  readonly Space: 'steady'; // brakes hard and steadies the car; on the grid it starts the lights like any forward input
   readonly ArrowDown: 'brake';
   readonly KeyS: 'brake';
   readonly ArrowLeft: 'left';
@@ -268,6 +298,7 @@ export interface IKeyRoutes {
   readonly ShiftLeft: 'boost';
   readonly ShiftRight: 'boost';
   readonly KeyE: 'boost';
+  readonly Backspace: 'rewind'; // preventDefault while racing: some browsers still go back a page
   readonly Enter: 'go';
   readonly Escape: 'pause';
   readonly KeyP: 'pause';
@@ -279,13 +310,13 @@ export interface IKeyRoutes {
 /** Look up with `Object.hasOwn(KEYS, e.code) ? KEYS[e.code as TKeyCode] : undefined`; a plain `in` would match 'toString'. */
 export type TKeyCode = keyof IKeyRoutes;
 
-// Car views and camera, owned by the car builder
+// Car views and camera, owned by the car lane
 
 /** Per frame presentation inputs the simulation does not know. */
 export interface ICarRigProps {
   sunVisibility: number; // 0..1 key light: the floodlight pool the car sits in (the name stays from the day race)
   skyVisibility: number; // 0..1 ambient light from the sky glow and the city
-  tunnel: number; // 0 at this circuit; kept so a covered section could dim the exposure
+  tunnel: number; // 0..1 inside a tunnel (Monaco); dims the exposure
   camera: TCameraMode; // tcam and cockpit show the steering wheel, chase hides it
   calm: boolean; // halves body motion, steady lights
   effects: boolean; // floor sparks, brake glow and contact sparks; false on the Low tier
@@ -303,11 +334,11 @@ export interface ICarView extends IGpuResident {
   readonly pose: Readonly<ICarSnapshot>; // this frame's blend, written by sync; the rig, world.update and lightAt read only this
   jobs(): IBuildJob[]; // geometry, textures, livery; before the first render; canvas text waits for ICarDeps.fontsReady
   sync(prev: Readonly<ICarSnapshot>, curr: Readonly<ICarSnapshot>, alpha: number): void; // s through track.delta, quaternion slerped, then root.updateMatrixWorld(); no allocation
-  update(state: Readonly<ICarState>, props: Readonly<ICarRigProps>, frameDt: number): void; // body motion, wheels, wing flaps, lights, sparks, wheel display
+  update(state: Readonly<ICarState>, props: Readonly<ICarRigProps>, frameDt: number): void; // body motion, wheels, wing flaps, lights, sparks, wheel display; frameDt is game time
   setTier(tier: ITier): void; // flake strength, live contact shadow, effect share; never compiles
 }
 
-/** The 11 rival cars: one shared near mesh and one far mesh, a livery per rival, a number and a chapter tag above each. */
+/** The rival cars: one shared near mesh and one far mesh, a livery per rival, a number and a tag above each. */
 export interface IRivalViews extends IGpuResident {
   readonly root: Object3D;
   jobs(): IBuildJob[]; // meshes, liveries, numbers and tag canvases; tag text waits for ICarDeps.fontsReady
@@ -329,9 +360,9 @@ export interface ICameraRig {
   mode: TCameraMode;
   shot: TCameraShot;
   readonly fovDeg: number; // current vertical field of view
-  update(view: ICarView, car: Readonly<ICarState>, frameDt: number): void; // position from view.pose and anchors, accelerations from car; springs on frame time
+  update(view: ICarView, car: Readonly<ICarState>, frameDt: number): void; // position from view.pose and anchors, accelerations from car; springs on game time
   setIntro(t01: number): void; // the hero dive while shot is 'intro': 0 the hero framing (high and wide over the grid at night), 1 the chase position behind the player's car
-  snap(): void; // after seek, restart or a cut: rest position, no lag
+  snap(): void; // after seek, restart, rewind or a cut: rest position, no lag
   resize(width: number, height: number): void; // aspect and portrait framing
   setCalm(on: boolean): void;
 }
@@ -339,28 +370,40 @@ export interface ICameraRig {
 export interface ICameraRigDeps {
   readonly track: ITrack;
   readonly reducedMotion: boolean;
+  /** The intro's opening shot: high over the grid (the default) or low behind the player's car. */
+  readonly hero?: 'grid' | 'car';
 }
 
 export type TCreateCar = (deps: ICarDeps) => ICarView;
 export type TCreateRivals = (deps: ICarDeps, info: readonly IRivalInfo[]) => IRivalViews;
 export type TCreateCameraRig = (deps: ICameraRigDeps) => ICameraRig;
 
-// World, owned by the world builder (the road under src/race/world/road is the track builder's)
+/** A cinematic shot the game asks for (ui.shot): the car lane's camera frames it, then returns to the chosen camera. */
+export interface ICameraRequest {
+  readonly id: number; // new for every request
+  readonly kind: 'crash' | 'overtake' | 'finish';
+  readonly car: TCarId; // the car to frame
+  readonly other: TCarId; // the other car involved, -1 when none (a wall)
+  readonly seconds: number; // game seconds the shot holds; slow motion stretches it in real time
+}
+
+// World, owned by the world lane (each venue builds its own IWorld)
 
 export interface ILightProbe {
   sun: number; // 0..1 key light at the probe point: the floodlight pools along the circuit
   sky: number; // 0..1 ambient: sky glow and city light
-  tunnel: number; // 0 at this circuit
+  tunnel: number; // 0..1 inside a tunnel
 }
 
 export interface IWorld extends IGpuResident {
   readonly scene: Scene; // the only scene, rendered once a frame: backdrop group first with its own far projection, a depth reset quad, then the track world in FogExp2
   jobs(): IBuildJob[]; // nearest the grid first
-  update(camera: PerspectiveCamera, pose: Readonly<ICarSnapshot>, timeS: number): void; // visible runs, instance compaction, signs and screens, fountains
+  update(camera: PerspectiveCamera, pose: Readonly<ICarSnapshot>, timeS: number): void; // timeS is game time: slow motion slows the world's animations too
   setTier(tier: ITier): void; // density, far plane; never compiles
   lightAt(s: number, d: number, out: ILightProbe): ILightProbe;
   setStartLights(lit: number): void; // 0..5 red lamps on the gantry, -1 all dark after lights out
   signal(kind: TPanelSignal): void; // marshal light panels
+  showTokens(field: Readonly<ITokenField>): void; // the game's token gates, handed over once; the world reads taken each frame
 }
 
 export interface IWorldDeps {
@@ -372,38 +415,6 @@ export interface IWorldDeps {
 
 export type TCreateWorld = (deps: IWorldDeps) => IWorld;
 
-// Content, owned by the game builder (src/race/content)
-
-/** One portfolio item inside a chapter, taken word for word from the audited content (content/chips.json). */
-export interface IChapterItem {
-  readonly id: string; // the chip id it came from, never rendered
-  readonly title: string;
-  readonly tag: string;
-  readonly line: string; // 18 words or fewer
-  readonly label: string | null; // provenance: 'Role claim' or 'Measured'
-  readonly href: string; // site path, never gated
-}
-
-/** A chapter of the owner's career, carried by one rival car. */
-export interface IChapter {
-  readonly id: string; // stable key in saves and the dossier, never rendered
-  readonly title: string; // 'Software Engineer II'
-  readonly short: string; // tag above the car and tower name, 14 characters or fewer: 'SE II'
-  readonly years: string; // '2022 to now'
-  readonly line: string; // one sentence, 18 words or fewer
-  readonly items: readonly IChapterItem[]; // 1 to 12
-  readonly anchor: string; // id of its section in the dossier, for '#' links
-}
-
-export interface IRivalInfo {
-  readonly index: number; // 0..10, grid order from the front: rival 0 starts on pole
-  readonly number: number; // car number on the nose and the engine cover
-  readonly code: string; // three capital letters, shown beside the number: 'NOR'
-  readonly chapter: IChapter;
-  // sRGB; a colour family of the real grid, never a team's marks. text is the number's colour
-  readonly livery: { readonly base: number; readonly accent: number; readonly text: number };
-}
-
 export interface IRivalState extends ICarState {
   readonly index: number;
   place: number; // race position 1..12; position is the inherited world position
@@ -414,49 +425,51 @@ export interface IRivalState extends ICarState {
 }
 
 export interface IFieldState {
-  readonly info: readonly IRivalInfo[]; // 11, by index
-  readonly rivals: readonly IRivalState[]; // 11, by index, never reordered
+  readonly info: readonly IRivalInfo[]; // by index; empty in a collect venue
+  readonly rivals: readonly IRivalState[]; // by index, never reordered
   readonly prev: readonly ICarSnapshot[]; // the step before, per rival
-  readonly order: Uint8Array; // 12 car ids by race position, order[0] leads
+  readonly order: Uint8Array; // car ids by race position, order[0] leads
   playerProgress: number; // the player's race distance, same scale as IRivalState.progress
   enabled: boolean; // false while tests or the reference race drive alone: rivals are hidden and skip their steps
 }
 
-/** localStorage key race:v2, written at the finish and on pagehide. Sound, tier and the crash breadcrumb keep their own keys. */
+/** A collectible token on the lap: a gate of light to drive through. */
+export interface IToken {
+  readonly s: number;
+  readonly d: number;
+  readonly value: number; // points before the combo
+}
+
+/** The tokens of this race for the world's views; taken[i] is 1 once token i was collected (a rewind can clear it). */
+export interface ITokenField {
+  readonly tokens: readonly IToken[]; // lap order
+  readonly taken: Uint8Array;
+}
+
+/** localStorage key race:v3:<venue>, written at the finish and on pagehide. Sound, tier and the crash breadcrumb keep their own keys. */
 export interface ISavedRace {
   readonly ms: number; // race time from lights out to the line
   readonly position: number;
   readonly points: number;
   readonly overtakes: number;
-  readonly clean: number;
-  readonly contacts: number;
+  readonly collected: number; // tokens
+  readonly bestCombo: number;
   readonly topKmh: number;
-  readonly assist: TAssistMode;
   readonly day: string; // local date, YYYY-MM-DD
 }
 
-export interface ISaveV2 {
-  readonly v: 2;
+export interface ISaveV3 {
+  readonly v: 3;
+  readonly venue: TVenueId;
   readonly races: number; // races finished
   readonly best: ISavedRace | null; // most points, then the faster time; never an Autodrive race
-  readonly fastest: ISavedRace | null; // fastest race time; never an Autodrive race
   readonly history: readonly ISavedRace[]; // the last 10, newest first
-  readonly chapters: readonly string[]; // chapter ids reached on any race
-  readonly bestReactionMs: number | null;
   readonly assist: TAssistMode;
   readonly camera: TCameraMode;
   readonly calm: boolean | null; // null follows prefers-reduced-motion
 }
 
-// Game, owned by the game builder
-
-/** The player's car on Pro autopilot, alone, from grid slot 12 to the line after one lap. */
-export interface IReferenceRace {
-  readonly raceMs: number; // T_R
-  readonly sectorsMs: readonly [number, number, number];
-  readonly ownerMs: number | null; // Kshitij's race from content/owner-lap.ts, null until recorded
-  readonly targetLabel: string; // "Kshitij's race" when ownerMs is set, else 'the reference'
-}
+// Game, owned by the play lane
 
 export interface IGameState {
   phase: TPhase;
@@ -465,14 +478,15 @@ export interface IGameState {
   races: number; // races started this session
   raceMs: number; // game time since lights out: stops while paused
   lightsLit: number; // 0..5, -1 after lights out
-  readonly sectorMs: Float64Array; // 3 splits this race, NaN until crossed
   points: number;
-  position: number; // 1..12
-  readonly startPosition: number; // 12
-  overtakes: number; // first passes completed this race
-  clean: number; // of those, clean
+  position: number; // 1..fieldSize
+  readonly startPosition: number; // fieldSize in compete, 1 in collect
+  overtakes: number; // passes completed this race
+  collected: number; // tokens collected this race
+  combo: number; // the multiplier now, 1 when no chain
+  bestCombo: number;
+  rewinds: number; // left this race
   contacts: number; // car to car contacts the player caused this race
-  bestMs: number; // NaN when none
   reactionMs: number; // NaN when not measured
 }
 
@@ -481,14 +495,13 @@ export type TGameEvent =
   | { readonly type: 'light'; lit: number } // lamps lit, 1..5
   | { readonly type: 'go'; reactionMs: number } // NaN when the start was revved or the reaction was under 100 ms
   | { readonly type: 'launch'; perfect: boolean }
-  | { readonly type: 'overtake'; rival: number; position: number; clean: boolean; late: boolean; tow: boolean; points: number; fresh: boolean } // fresh: the chapter is new to this visitor
+  | { readonly type: 'overtake'; rival: number; position: number; points: number } // a completed pass, points 0 when the place was retaken
   | { readonly type: 'lost'; rival: number; position: number } // a rival completed a pass on the player
-  | { readonly type: 'bump'; rival: number; impact: number; fault: boolean } // car to car, closing speed m/s
-  | { readonly type: 'boost'; on: boolean; overtake: boolean }
+  | { readonly type: 'bump'; rival: number; impact: number } // car to car, closing speed m/s
+  | { readonly type: 'boost'; on: boolean }
   | { readonly type: 'tow'; on: boolean }
   | { readonly type: 'contact'; impact: number } // barrier, normal impact speed
   | { readonly type: 'scrape' } // a barrier scrape started
-  | { readonly type: 'sector'; index: TSectorIndex; timeMs: number; state: TSectorState }
   | { readonly type: 'finish'; timeMs: number; position: number; points: number; best: boolean; autodrive: boolean }
   | { readonly type: 'shift'; gear: number }
   | { readonly type: 'kerb' }; // kerb entry above 80 km/h
@@ -513,6 +526,9 @@ export interface IGameStats {
   position: number;
   points: number;
   overtakes: number;
+  collected: number;
+  combo: number;
+  rewinds: number;
   contacts: number;
   energy01: number;
   tow01: number;
@@ -520,6 +536,9 @@ export interface IGameStats {
 }
 
 export interface IGameDeps {
+  readonly venue: TVenueId;
+  readonly mode: TVenueMode;
+  readonly rivals: readonly IRivalInfo[]; // empty in collect
   readonly track: ITrack;
   readonly root: HTMLElement; // #race: the wheel listener and keyboard focus
   readonly stage: HTMLElement; // #race-stage: pointer, press and touch listeners, touch-action none while racing
@@ -534,13 +553,13 @@ export interface IGame extends IDisposable {
   readonly car: Readonly<ICarState>;
   readonly prev: Readonly<ICarSnapshot>; // the step before car
   readonly field: Readonly<IFieldState>;
-  readonly reference: Readonly<IReferenceRace>;
+  readonly tokens: Readonly<ITokenField>;
   readonly input: IInput; // the key router feeds drive keys here
   readonly view: Object3D; // the game's own 3D bits (chequered flag confetti at the finish); mount adds it to world.scene
-  jobs(): IBuildJob[]; // reference race, rival pace calibration
-  step(dt: number): void; // one fixed step: input, assists, every car's handling, contacts, rules
+  jobs(): IBuildJob[]; // pace tables and tokens
+  step(dt: number): void; // one fixed step of game time: input, assists, every car's handling, contacts, rules
   frame(camera: PerspectiveCamera, frameDt: number): void;
-  publishHud(): void; // 10 Hz, rounded values into the hud store; expires messages and cards on game time
+  publishHud(): void; // 10 Hz, rounded values into the hud store; expires messages on game time
   audioFrame(out: IAudioFrame): IAudioFrame; // fills everything except enclosed
   on<K extends TGameEventType>(type: K, listener: (event: Readonly<TGameEventOf<K>>) => void): () => void;
   enter(): void; // Start pressed: grid phase, start card, input armed
@@ -548,22 +567,22 @@ export interface IGame extends IDisposable {
   pause(reason: TPauseReason): void;
   resume(): void; // 0.8 s ready beat, then running
   restart(): void; // the grid again with quick lights
-  endCelebration(): void; // mount's finish timeline reached its end state: phase summary, ui.debrief filled
+  rewind(): boolean; // about 5 s back while running, 3 a race; false when none is left or there is nothing to go back to
+  endCelebration(): void; // mount's finish timeline reached its end state: phase summary, ui.result filled
   setCalibrating(on: boolean): void; // the governor is measuring on the grid: lights out waits for it, by at most 1.0 s
   setAssist(mode: TAssistMode): void; // honoured on the grid, in pause and in the summary
-  setAutodrive(on: boolean): void; // the rivals' driver steers the player's car, overtakes included; earns no board entry
+  setAutodrive(on: boolean): void; // the rivals' driver steers the player's car, overtakes included; never saved as a best
   setCalm(on: boolean): void;
   setEffects(share: number): void; // particle share from the tier, 0..1
   setField(on: boolean): void; // tests: race with or without the rivals
   clearProgress(): void;
   seek(s: number, speedKmh: number): void; // tests: the player's car on the racing line at s, rivals placed ahead in grid order
-  result(): IRaceResult | null; // the last finished race as the board client submits it, null before a finish
   stats(out: IGameStats): IGameStats;
 }
 
 export type TCreateGame = (deps: IGameDeps) => IGame;
 
-// Stores and view models, rendered by the HUD builder. The HUD writes to no store: menus and focus are React state.
+// Stores and view models, rendered by the HUD. The HUD writes to no store: menus and focus are React state.
 
 export interface IStore<T> {
   get(): T; // the same object until something changes
@@ -571,202 +590,85 @@ export interface IStore<T> {
   set(patch: Partial<T>): void; // shallow compare; a new snapshot only when a value changed
 }
 
-/** A row of the timing tower: the car ahead or behind the player. */
+/** The car ahead of or behind the player. */
 export interface ITowerRow {
   readonly car: TCarId;
   readonly number: number;
   readonly code: string;
-  readonly short: string; // the chapter's short name
+  readonly team: TBrandId; // for the team's mark
   readonly colour: number; // livery base, sRGB
   readonly gap: string; // '+0.8' ahead, '−1.2' behind (true minus sign), one decimal
 }
 
+/** The next corner while the player approaches it, for the HUD's corner call. */
+export interface ICornerAdvice {
+  readonly label: string; // 'T14'
+  readonly name: string; // its short name
+  readonly turn: TSide; // the way it turns
+  readonly brake: boolean; // a braking corner: the boards count down to brakeS
+  readonly inM: number; // metres to the braking point (or the corner), steps of 10
+  readonly kmh: number; // the speed to take it at, steps of 5
+  readonly tooFast: boolean; // the car is faster than it can brake down to kmh from here
+}
+
 /** Written only by the game, at 10 Hz with rounded values, so most publishes change nothing. */
 export interface IHudSnapshot {
+  readonly venue: TVenueId;
+  readonly mode: TVenueMode;
   readonly speedKmh: number; // whole km/h
   readonly gear: number; // 0 shows N
   readonly raceMs: number; // floored to 100 ms while running, exact at the finish
-  readonly bestMs: number | null;
-  readonly position: number; // 1..12
-  readonly fieldSize: number; // 12, or 1 without the field
-  readonly ahead: ITowerRow | null; // null when leading
-  readonly behind: ITowerRow | null; // null when last
-  readonly energy01: number; // steps of 0.02
-  readonly boosting: boolean;
-  readonly overtakeReady: boolean; // overtake mode armed and the battery above 0.1
-  readonly towing: boolean; // slipstream above 0.3
-  readonly aeroOpen: boolean; // straight line mode open
-  readonly sector: TSectorIndex;
-  readonly sectorStates: readonly [TSectorState, TSectorState, TSectorState];
-  readonly progress: number; // player s / length in steps of 0.001
+  readonly position: number; // 1..fieldSize
+  readonly fieldSize: number; // 12 in Las Vegas, 1 in Monaco or without the field
+  readonly ahead: ITowerRow | null; // null when leading or alone
+  readonly behind: ITowerRow | null; // null when last or alone
   readonly points: number;
+  readonly combo: number; // the multiplier, 1 when no chain
+  readonly comboLeft01: number; // share of the 4 s chain window left, steps of 0.05; 0 when no chain runs
+  readonly boost01: number; // the boost charge, steps of 0.02
+  readonly boosting: boolean;
+  readonly boostReady: boolean; // on a straight with charge: boost works now
+  readonly towing: boolean; // in a slipstream
+  readonly rewinds: number; // left this race
+  readonly collected: number; // tokens collected this race
+  readonly tokens: number; // tokens on the lap
+  readonly progress: number; // player s / length in steps of 0.001
+  readonly corner: ICornerAdvice | null; // the next corner within 400 m, null on the way out of one
 }
 
-/** The one message slot: a pass, a lost place, contact, boost or slipstream. 4 words or fewer. */
+/** The one message slot: a pass, a token run, a combo, a near miss. 4 words or fewer. */
 export interface IMessage {
   readonly id: number;
-  readonly text: string; // 'Overtake · +150'
-  readonly kind: 'overtake' | 'lost' | 'contact' | 'boost' | 'tow' | 'sector' | 'info';
+  readonly text: string; // 'Overtake +150'
+  readonly kind: 'overtake' | 'lost' | 'contact' | 'collect' | 'combo' | 'nearMiss' | 'slipstream' | 'boost' | 'rewind' | 'info';
   readonly ms: number; // display time, at least 1,000
 }
 
-/** Shown once per chapter per race when the player passes its car; one at a time, newer replaces older. */
-export interface IChapterCard {
+/** The short, celebratory finish: a handful of numbers, no lists. */
+export interface IFinishView {
   readonly id: number;
-  readonly position: string; // the place just taken, 'P7'
-  readonly number: number;
-  readonly code: string;
-  readonly colour: number;
-  readonly title: string;
-  readonly years: string;
-  readonly line: string;
-  readonly items: readonly string[]; // up to 3 item titles
-  readonly anchor: string; // dossier section id
-  readonly fresh: boolean; // first time this visitor reached it: the card says 'New chapter'
-  readonly ms: number; // clamp(words / 3 + 1.5, 3.5, 6) seconds
-}
-
-export interface ISectorTile {
-  readonly name: string;
-  readonly split: string;
-  readonly state: TSectorState;
-  readonly letter: 'P' | 'G' | 'Y' | '';
-}
-
-export interface IDebriefOvertake {
-  readonly rival: string; // chapter short name
-  readonly number: number;
-  readonly code: string;
-  readonly colour: number;
-  readonly where: string; // corner label or straight name: 'T14', 'the boulevard'
-  readonly at: string; // race time, '1:02.4'
-  readonly clean: boolean;
-  readonly late: boolean;
-  readonly tow: boolean;
-  readonly points: number;
-}
-
-export interface IDebriefLine {
-  readonly label: string; // 'Finished P4', '6 overtakes', '5 clean'
-  readonly points: number;
-}
-
-export interface IDebriefChapter {
-  readonly title: string;
-  readonly years: string;
-  readonly reached: boolean; // passed on this race
-  readonly anchor: string;
-}
-
-/** One row of the final classification, all 12 cars by finishing position. */
-export interface IDebriefRow {
-  readonly position: number;
-  readonly car: TCarId;
-  readonly number: number; // the player's row shows the player's car number
-  readonly code: string; // '' for the player
-  readonly short: string; // chapter short name, 'You' for the player
-  readonly colour: number; // livery base, sRGB
-  readonly gap: string; // to the winner: '+3.412', '' for the winner
-  readonly passed: boolean; // the player passed this rival on this race
-  readonly anchor: string | null; // dossier section, null for the player
-  readonly you: boolean;
-}
-
-/** Built once after load; north up, fitted into a unit box with 4 percent margins. */
-export interface IMinimapData {
-  readonly points: Float32Array; // x, y pairs, one per 20 m of s
-  readonly sectorStarts: readonly [number, number, number]; // point indices
-  readonly marks: readonly { readonly x: number; readonly y: number; readonly kind: 'overtake' | 'lost' | 'bump' }[]; // this race
-}
-
-export interface IDebriefView {
-  readonly id: number;
-  readonly title: string; // 'P4 of 12'
+  readonly venue: TVenueId;
+  readonly mode: TVenueMode;
+  readonly title: string; // 'P1', 'You won', or '2,450 points' in collect
   readonly position: number;
   readonly fieldSize: number;
   readonly gained: number; // places gained from the start
-  readonly raceTime: string; // '1:52.318'
-  readonly gap: string | null; // to the winner, '+3.412', null when the player won
-  readonly isBest: boolean;
-  readonly bestTime: string | null;
+  readonly raceTime: string; // '0:58.318'
   readonly points: number;
-  readonly pointsLines: readonly IDebriefLine[];
-  readonly overtakes: readonly IDebriefOvertake[];
-  readonly positions: readonly number[]; // the player's position every 100 m of race distance, for the chart
-  readonly sectors: readonly [ISectorTile, ISectorTile, ISectorTile];
-  readonly topKmh: number;
-  readonly avgKmh: number;
-  readonly reaction: string | null; // '0.214 s'
-  readonly contacts: number;
-  readonly towS: number; // seconds in slipstream
-  readonly boostS: number; // seconds of boost
-  readonly chapters: readonly IDebriefChapter[]; // all 11, from the back of the grid to the front
-  readonly classification: readonly IDebriefRow[]; // all 12 by finishing position, rivals' times extrapolated
-  readonly map: IMinimapData;
-  readonly nextGoal: string | null; // exactly one honest goal
-  readonly realRace: readonly string[]; // 'The 2026 race': the facts of the real one, and the player's margin after a win
-  readonly share: string; // plain text for Copy result
-  readonly autodrive: boolean;
-  readonly devOwnerRace: string | null; // JSON of this race; development builds with ?record only
-}
-
-// The global board, owned by the api builder (src/race/net and /api/race). The HUD renders IBoardView only.
-
-export type TBoardScope = 'week' | 'all';
-export type TBoardStatus = 'off' | 'signed-out' | 'loading' | 'ready' | 'error';
-
-export interface IBoardRow {
-  readonly rank: number;
-  readonly name: string;
-  readonly points: number;
-  readonly time: string; // race time, '1:52.318'
-  readonly position: number;
-  readonly you: boolean;
-}
-
-export interface IBoardView {
-  readonly status: TBoardStatus; // off: the server is not configured, only this device's races show
-  readonly scope: TBoardScope;
-  readonly rows: readonly IBoardRow[]; // top 20
-  readonly me: IBoardRow | null; // your best row when outside the top 20
-  readonly account: string | null; // display name when signed in
-  readonly local: readonly IBoardRow[]; // this device's races, best first; always filled after a finish
-  readonly note: string | null; // 'Saved to the board', 'Sign in to post this race'
-}
-
-/** What the board receives for one finished race. */
-export interface IRaceResult {
-  readonly v: 1;
-  readonly raceMs: number;
-  readonly position: number;
-  readonly points: number;
+  readonly best: boolean; // the most points on this device for this venue
+  readonly bestPoints: number | null; // this device's best before this race, null when none
   readonly overtakes: number;
-  readonly clean: number;
-  readonly contacts: number;
+  readonly collected: number;
+  readonly tokens: number;
+  readonly bestCombo: number;
   readonly topKmh: number;
-  readonly reactionMs: number | null;
-  readonly assist: TAssistMode;
-  readonly autodrive: boolean; // never posted; the client drops it
-  readonly trace: string; // base64 of Uint16 race distance in metres at every whole second, for the server's plausibility check
-  readonly build: string; // the game build id, so the server can refuse stale clients
+  readonly autodrive: boolean;
+  readonly share: string; // plain text for Copy result
 }
 
-export interface IBoardClient extends IDisposable {
-  readonly enabled: boolean; // the server said sign in and storage are configured
-  ready(): Promise<boolean>; // resolves enabled once the config request settles; false on any failure
-  account(): { readonly name: string } | null;
-  mountSignIn(container: HTMLElement | null): void; // renders the Google button into the HUD's slot; null removes it
-  signOut(): void;
-  rename(name: string): Promise<boolean>;
-  submit(result: Readonly<IRaceResult>): Promise<{ readonly rank: number; readonly best: boolean } | null>;
-  top(scope: TBoardScope): Promise<{ readonly rows: readonly IBoardRow[]; readonly me: IBoardRow | null }>;
-  onChange(listener: () => void): () => void; // sign in, sign out, rename
-}
-
-export type TCreateBoardClient = () => IBoardClient;
-
-/** Each field has one writer, named after it. Timed items (message, chapter card, hint, launch) expire on game time. */
+/** Each field has one writer, named after it. Timed items (message, hint, launch) expire on game time. */
 export interface IUiSnapshot {
+  readonly venue: TVenueId; // integration, from <html data-venue>
   readonly mode: TRenderMode; // integration
   readonly notice: TNotice | null; // integration
   readonly loading01: number; // integration
@@ -786,12 +688,11 @@ export interface IUiSnapshot {
   readonly quality: TQuality; // integration
   readonly tier: TTierName; // integration
   readonly celebration: TCelebration; // integration: the finish timeline; 'done' shows every part at once
-  readonly hint: string | null; // game: one hint slot (controls, boost, stopped)
+  readonly hint: string | null; // game: one hint slot (controls, boost, rewind, stopped)
   readonly launch: string | null; // game: 'Perfect launch' or the reaction line, for 2 s after lights out
   readonly message: IMessage | null; // game
-  readonly chapter: IChapterCard | null; // game
-  readonly debrief: IDebriefView | null; // game
-  readonly board: IBoardView; // integration, from IBoardClient and the save
+  readonly shot: ICameraRequest | null; // game: the cinematic camera's request, set at once (not at 10 Hz); the newest wins
+  readonly result: IFinishView | null; // game: filled when the finish timeline ends
   readonly announce: string; // game: latest polite announcement (passes, lights, the result)
 }
 
@@ -803,9 +704,7 @@ export interface IRaceActions {
   resume(): void;
   togglePause(): void; // Escape and P when no overlay control handled them
   restart(): void; // R, Race again
-  openDossier(): void; // pauses, releases scroll, scrolls to the dossier
-  openChapter(anchor: string): void; // a chapter card or debrief link: pauses while racing, then scrolls to that dossier section
-  backToLap(): void;
+  rewind(): void; // Backspace and the touch Rewind button: about 5 s back, 3 a race
   setAssist(mode: TAssistMode): void;
   setAutodrive(on: boolean): void;
   setCamera(mode: TCameraMode): void;
@@ -816,13 +715,9 @@ export interface IRaceActions {
   setQuality(choice: TQuality): void;
   clearProgress(): void;
   boost(down: boolean): void; // the touch Boost button
+  steady(down: boolean): void; // the touch Brake button: brakes hard and steadies the car, as Space
   skipCelebration(): void; // honoured only for a press that began 400 ms or more after the finish
-  setBoardScope(scope: TBoardScope): void;
-  mountSignIn(container: HTMLElement | null): void; // the HUD hands its sign in slot to the board client
-  signOut(): void;
-  rename(name: string): void;
-  copyEmail(): void;
-  copyResult(): void; // IDebriefView.share to the clipboard
+  copyResult(): void; // IFinishView.share to the clipboard
   loadAnyway(): void;
   reload(): void;
   keepDriving(): void; // dismiss the slow notice
@@ -834,7 +729,7 @@ export interface IOverlayProps {
   readonly actions: IRaceActions;
 }
 
-// Audio, owned by the integration builder
+// Audio, owned by the play lane
 
 export type TCue =
   | 'light'
@@ -847,7 +742,9 @@ export type TCue =
   | 'tow'
   | 'contact'
   | 'scrape'
-  | 'sector'
+  | 'collect'
+  | 'combo'
+  | 'rewind'
   | 'best'
   | 'finish'
   | 'win'
@@ -860,7 +757,7 @@ export interface IAudioFrame {
   speed01: number; // speed / 95
   slip01: number;
   kerb: boolean;
-  enclosed: boolean; // set by the loop from ILightProbe.tunnel; false at this circuit
+  enclosed: boolean; // set by the loop from ILightProbe.tunnel
   boost01: number; // 1 while boosting, eases off over 0.3 s
   near01: number; // the closest rival within 30 m: 1 alongside, 0 at 30 m or beyond
 }
@@ -875,7 +772,7 @@ export interface IAudio extends IDisposable {
   resume(): void;
 }
 
-// Quality, owned by the integration builder
+// Quality, owned by the play lane
 
 /** Runtime knobs; switching tiers never compiles a shader. */
 export interface ITier {
@@ -951,6 +848,16 @@ export interface IFieldStat {
   readonly progress: number;
 }
 
+/** A scripted driver for tests: the drive keys held for the next steps, as a visitor would press them. */
+export interface IScriptedKeys {
+  throttle?: boolean;
+  brake?: boolean;
+  steady?: boolean;
+  left?: boolean;
+  right?: boolean;
+  boost?: boolean;
+}
+
 export type TRaceTestHooks = {
   ready: boolean; // true after compile and warm up
   mode: TRenderMode; // 'poster' within a few hundred ms on the poster path
@@ -962,7 +869,9 @@ export type TRaceTestHooks = {
   setField(on: boolean): void;
   setIntro(t01: number): void; // the hero dive at a fixed point, for screenshots
   autopilot(on: boolean): void; // Autodrive
-  field(): readonly IFieldStat[]; // all 12 cars, player first
+  keys(held: IScriptedKeys): void; // the drive keys held from now on, until the next call
+  rewind(): boolean;
+  field(): readonly IFieldStat[]; // all cars, player first
   loseContext(): void;
   restoreContext(): void;
   stats(): IRaceStats;

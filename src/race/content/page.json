@@ -1,0 +1,37 @@
+{
+  "home": "Kshitij Bhatnagar",
+  "title": "Pick your race",
+  "modes": {
+    "compete": "Compete",
+    "collect": "Collect"
+  },
+  "play": "Play {venue}",
+  "start": "Start",
+  "loading": "Loading {percent}%",
+  "controls": "Controls",
+  "keys": [
+    { "caps": ["↑"], "label": "drive" },
+    { "caps": ["←", "→"], "label": "steer" },
+    { "caps": ["Space"], "label": "brake" },
+    { "caps": ["Shift"], "label": "boost" },
+    { "caps": ["⌫"], "label": "rewind", "spoken": "Backspace" }
+  ],
+  "touch": "Hold to drive, slide to steer. Brake, Boost and Rewind sit on screen.",
+  "noscript": "The race needs JavaScript.",
+  "footer": {
+    "privacy": "Privacy",
+    "credits": "Credits"
+  },
+  "notices": {
+    "crashedOnce": "Last time the race stopped early here, so it starts on the lightest setting.",
+    "noWebgl": "This browser cannot draw the 3D race.",
+    "software": "This device draws 3D without a graphics chip, so the race would be slow.",
+    "loadAnyway": "Load 3D anyway",
+    "crashed": "The race stopped early twice on this device, so it stays parked.",
+    "loadError": "The race did not load.",
+    "retry": "Try again",
+    "stale": "A newer version of this page is live.",
+    "reload": "Reload",
+    "tryAgain": "Try 3D again"
+  }
+}

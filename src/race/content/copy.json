@@ -1,76 +1,44 @@
 {
-  "intro": {
-    "title": "Eleven cars, eleven chapters",
-    "lede": "Start last in a Las Vegas night race and pass Kshitij Bhatnagar's career, one chapter at a time.",
-    "start": "Start the race",
-    "loading": "Loading the race · {percent}%",
-    "skip": "Skip to the chapters",
-    "cue": "Scroll to the grid",
-    "read": "Read the chapters",
-    "noWebgl": "This browser cannot draw the 3D race. Every chapter is below.",
-    "software": "This device draws 3D without a graphics chip, so the race would be slow.",
-    "loadAnyway": "Load 3D anyway",
-    "crashedOnce": "Last time the race stopped early on this device, so it now starts on the lightest setting.",
-    "crashedTwice": "The race stopped early twice on this device, so it stays parked. Every chapter is below.",
-    "reducedTitle": "Your device asks for less motion",
-    "reducedBody": "So the car stays parked until you choose. Every chapter is below.",
-    "reducedButton": "Race anyway, with calmer motion",
-    "loadError": "The race did not load. Every chapter is below.",
-    "retry": "Try again",
-    "stale": "A newer version of this page is live. Reload to race.",
-    "reload": "Reload",
-    "tryAgain": "Try 3D again",
-    "copied": "Email copied"
-  },
-  "start": {
-    "title": "On the grid",
-    "car": "You drive Kshitij's car, last of 12.",
-    "desktop": "Scroll or hold W to drive · A and D to pass · Shift to boost",
-    "touch": "Hold to drive · Slide to pass · Boost is bottom right",
-    "driving": "Driving",
-    "go": "Start"
-  },
-  "assist": {
-    "assisted": {
-      "name": "Assisted",
-      "note": "The car brakes for every corner."
-    },
-    "pro": {
-      "name": "Pro",
-      "note": "You brake too: S, the down arrow or scroll back."
-    },
-    "autodrive": "Autodrive",
-    "autodriveNote": "The car drives and passes on its own. No board entry."
-  },
   "hud": {
-    "points": "{points} pts",
+    "place": "Position {n} of {field}",
+    "tokens": "Tokens {n} of {total}",
+    "points": "pts",
+    "combo": "x{n}",
     "kmh": "km/h",
-    "neutral": "N",
-    "gear": "Gear",
-    "energy": "Energy",
-    "aero": "Aero",
-    "overtake": "Overtake ready",
-    "tow": "Tow",
     "boost": "Boost",
-    "autodrive": "Autodrive",
+    "brake": "Brake",
+    "rewind": "Rewind",
+    "rewindsLeft": "{n} rewinds left",
     "pause": "Pause",
     "sound": "Sound",
-    "ready": "Ready",
+    "map": "Track map",
     "lights": "Lights {n} of 5",
-    "progress": "Race progress",
-    "finish": "P{position} of {field} · {time}",
-    "leading": "Leading"
+    "ready": "Ready",
+    "brakeNow": "Brake"
   },
-  "card": {
-    "fresh": "New chapter",
-    "passed": "Passed",
-    "read": "Read the chapter"
+  "finish": {
+    "again": "Race again",
+    "play": "Play {venue}",
+    "share": "Share",
+    "copied": "Copied",
+    "time": "Time",
+    "points": "Points",
+    "overtakes": "Overtakes",
+    "collected": "Tokens",
+    "combo": "Best combo",
+    "top": "Top speed",
+    "best": "Personal best",
+    "gained": "{n} places gained",
+    "gainedOne": "1 place gained",
+    "medals": { "gold": "Gold medal", "silver": "Silver medal", "bronze": "Bronze medal" }
   },
   "pause": {
     "title": "Paused",
     "resume": "Resume",
     "again": "Race again",
-    "chapters": "Read the chapters",
+    "play": "Play {venue}",
+    "home": "Portfolio home",
+    "driving": "Driving",
     "camera": "Camera",
     "cameras": {
       "chase": "Chase",
@@ -84,248 +52,28 @@
       "medium": "Medium",
       "low": "Low"
     },
+    "sound": "Sound",
     "calm": "Calm motion",
-    "keys": "Esc pauses · R races again · C camera · M sound",
-    "home": "Portfolio home",
+    "keys": "Esc pauses, R races again, C camera, M sound",
     "clear": "Clear my progress",
-    "clearConfirm": "Forget the races and chapters saved on this device?",
+    "clearConfirm": "Forget the races saved on this device?",
     "clearYes": "Clear",
     "clearNo": "Keep them"
+  },
+  "assist": {
+    "assisted": {
+      "name": "Assisted",
+      "note": "The car brakes for every corner."
+    },
+    "pro": {
+      "name": "Pro",
+      "note": "You brake too: Space, S or the down arrow."
+    }
   },
   "notice": {
     "lost": "The 3D view stopped. Your race is paused.",
     "resume": "Resume the race",
-    "slow": "The race runs slowly here. Read the chapters, or keep driving on the lightest setting.",
+    "slow": "The race runs slowly here, so it moved to the lightest setting.",
     "keepDriving": "Keep driving"
-  },
-  "debrief": {
-    "heading": "Debrief",
-    "raceTime": "Race time",
-    "gap": "Gap to the winner",
-    "won": "You won",
-    "gained": "Places gained",
-    "points": "Points",
-    "best": "Personal best",
-    "bestTime": "Best {time}",
-    "autodrive": "Autodrive race: it earns no board entry.",
-    "classification": "Classification",
-    "place": "Place",
-    "car": "Car",
-    "gapShort": "Gap",
-    "chapter": "Chapter",
-    "you": "You",
-    "read": "Read",
-    "passed": "Passed",
-    "chart": "Position through the race",
-    "chartLabel": "From P{from} to P{to}. Overtakes: {n}.",
-    "start": "Start",
-    "finish": "Finish",
-    "overtakes": "Overtakes",
-    "none": "No passes this race.",
-    "clean": "Clean",
-    "late": "Late",
-    "tow": "Tow",
-    "total": "Total",
-    "sectors": "Sectors",
-    "numbers": "Numbers",
-    "top": "Top speed",
-    "avg": "Average speed",
-    "reaction": "Reaction",
-    "contacts": "Contacts",
-    "towS": "In the tow",
-    "boostS": "Boost used",
-    "seconds": "{n} s",
-    "kmh": "{n} km/h",
-    "map": "The race on the map",
-    "legendOvertake": "Overtake",
-    "legendLost": "Place lost",
-    "legendBump": "Contact",
-    "chapters": "Chapters reached",
-    "count": "{n} of {total}",
-    "goal": "Next goal",
-    "realRace": "The 2026 race",
-    "realRaceNote": "352 passes, a record, and 35 changes of the lead. Verstappen and Russell swapped the lead all night; Verstappen won by 0.639 s.",
-    "realRaceMargin": "Your margin {margin} s. The real one 0.639 s.",
-    "again": "Race again",
-    "copy": "Copy result",
-    "copied": "Copied",
-    "devCopy": "Copy this race as Kshitij's race"
-  },
-  "board": {
-    "title": "Board",
-    "week": "This week",
-    "all": "All time",
-    "rank": "Rank",
-    "name": "Driver",
-    "day": "Day",
-    "points": "Points",
-    "time": "Time",
-    "finish": "Finish",
-    "you": "You",
-    "latest": "This race",
-    "signIn": "Sign in to put your best race on the board.",
-    "local": "Your races on this device",
-    "empty": "No races on this device yet.",
-    "off": "The public board is not open yet.",
-    "loading": "Loading the board",
-    "error": "The board did not load. Your races stay saved on this device.",
-    "signedIn": "Signed in as {name}",
-    "rename": "Display name",
-    "renameHint": "3 to 20 letters, digits and spaces",
-    "save": "Save",
-    "signOut": "Sign out"
-  },
-  "game": {
-    "overtake": "Passed {code} · +{points}",
-    "lead": "Lead · +{points}",
-    "retake": "P{position} back",
-    "lost": "{code} is past you",
-    "duelLost": "{code} fights back",
-    "duelWon": "Duel won",
-    "contact": "Contact · {points}",
-    "spin": "Spin · {points}",
-    "wall": "Barrier · {points}",
-    "purple": "Purple sector",
-    "boost": "Boost",
-    "overtakeReady": "Overtake ready",
-    "tow": "In the tow",
-    "perfectLaunch": "Perfect launch",
-    "reaction": "Reaction {time} s",
-    "hintDesktop": "Scroll or W to drive · A and D to pass",
-    "hintTouch": "Hold to drive · Slide to pass",
-    "hintKeys": "W to drive · A and D to pass",
-    "hintBoostDesktop": "Hold Shift on the straights to boost",
-    "hintBoostTouch": "Hold Boost on the straights",
-    "hintBrake": "Pro: S or scroll back to brake",
-    "stopped": "Scroll, hold the click or press W to drive",
-    "announceLights": "Lights {n} of 5",
-    "announceGo": "Lights out",
-    "announcePass": "Passed {code}, {short}. Now P{position}.",
-    "announceLost": "{code}, {short}, passed you. Now P{position}.",
-    "announceFinish": "Finished P{position} of {field} in {time}.",
-    "lines": {
-      "finish": "Finished P{position}",
-      "overtakes": "{n} overtakes",
-      "overtake": "1 overtake",
-      "clean": "{n} clean",
-      "late": "{n} late braking",
-      "tow": "{n} from the tow",
-      "lead": "Took the lead",
-      "cleanRace": "Clean race",
-      "purple": "{n} purple sectors",
-      "purpleOne": "1 purple sector",
-      "contacts": "{n} contacts at fault",
-      "contactsOne": "1 contact at fault",
-      "spins": "{n} spins caused",
-      "spinsOne": "1 spin caused",
-      "walls": "{n} barrier hits",
-      "wallsOne": "1 barrier hit"
-    },
-    "goals": {
-      "pass": "Pass {code} before {where}",
-      "win": "Win it: pass {code}",
-      "clean": "Finish without contact",
-      "faster": "Beat {time}"
-    },
-    "reference": "the reference",
-    "owner": "Kshitij's race",
-    "share": "P{position} of {field} in the Las Vegas night race, {time}, {points} points · kshitijbhatnagar.com/race/"
-  },
-  "dossier": {
-    "kicker": "Chapters",
-    "title": "The whole career, no driving needed",
-    "lede": "All 11 chapters of the race as plain text, every item with a link to its full story.",
-    "labels": "Role claim marks a figure stated for the role, with no public source. Measured marks a number from the case study.",
-    "chapter": "Chapter {n} of {total} · Car {number} {code}",
-    "openAbout": "More on the about page",
-    "openProject": "Read the story",
-    "openCase": "Read the case study",
-    "openHome": "See it on the home page",
-    "back": "Back to the race",
-    "savePdf": "Save as PDF"
-  },
-  "spec": {
-    "kicker": "The car",
-    "title": "Your car, to the 2026 rules",
-    "lede": "Its shape follows the published 2026 single seater rules. Speeds and handling are tuned for this race.",
-    "numbers": "The numbers",
-    "systems": "What each system does",
-    "rows": [
-      {
-        "label": "Wheelbase",
-        "value": "3.4 m",
-        "line": "The most allowed between the axles, shorter than the cars before 2026."
-      },
-      {
-        "label": "Width",
-        "value": "1.9 m",
-        "line": "No part may sit more than 950 mm from the centre line."
-      },
-      {
-        "label": "Minimum mass",
-        "value": "724 kg",
-        "line": "Plus the tyres, with the driver on board."
-      },
-      {
-        "label": "Wheels",
-        "value": "18 inch",
-        "line": "Magnesium rims, with narrower tyres than before."
-      },
-      {
-        "label": "Electric power",
-        "value": "350 kW",
-        "line": "The most the electric motor may deliver to the wheels."
-      },
-      {
-        "label": "Battery",
-        "value": "4 MJ",
-        "line": "The most its charge may swing while the car is on track."
-      },
-      {
-        "label": "Recovery",
-        "value": "8.5 MJ",
-        "line": "The most it may recharge in one lap."
-      }
-    ],
-    "parts": [
-      {
-        "name": "Active aero",
-        "line": "Flaps on both wings switch between corner mode for grip and straight mode for speed. Here they open on the straights above 150 km/h."
-      },
-      {
-        "name": "Boost",
-        "line": "Hold Shift, E or the Boost button to spend the battery on extra power."
-      },
-      {
-        "name": "Recovery",
-        "line": "Braking and lifting refill the battery, and the rear light blinks while it does."
-      },
-      {
-        "name": "Overtake mode",
-        "line": "Cross a detection point within one second of the car ahead and your boost hits harder until the end of that straight."
-      },
-      {
-        "name": "Slipstream",
-        "line": "Close behind another car the air is thinner, so you gain speed on the straights."
-      },
-      {
-        "name": "Contact",
-        "line": "Cars can touch. A hit from behind or a squeeze costs points, and a hard one spins a car."
-      }
-    ]
-  },
-  "footer": {
-    "contactTitle": "Have an idea worth building?",
-    "email": "Email Kshitij",
-    "copyEmail": "Copy email",
-    "fanMade": "Fan made and unofficial. Not associated with any racing series, team, driver, circuit owner or event organiser. Driver codes and car numbers follow the starting grid of the 2026 race in Las Vegas. The cars, the liveries and every result here are fiction.",
-    "employer": "Personal site, not sponsored or endorsed by HashedIn by Deloitte.",
-    "trackCredit": "Track outline adapted from open circuit data by {author}, MIT licence. Speeds and scenery are approximations made for this page.",
-    "credits": "Credits",
-    "about": "About Kshitij",
-    "crew": "Ten cursors build a page",
-    "privacy": "Privacy",
-    "home": "Portfolio home",
-    "built": "Built with React, three.js and Claude."
   }
 }

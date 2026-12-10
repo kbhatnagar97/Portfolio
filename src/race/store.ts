@@ -1,5 +1,6 @@
-import type { IBoardView, IHudSnapshot, IStore, IUiSnapshot } from './contracts';
+import type { IHudSnapshot, IStore, IUiSnapshot, TVenueId } from './contracts';
 import { prefs } from './prefs';
+import { pageVenue, VENUES } from './venues';
 
 // useSyncExternalStore needs the same snapshot object until something changes, so a patch that changes nothing keeps it.
 export const createStore = <T extends object>(initial: T): IStore<T> => {
@@ -24,33 +25,40 @@ export const createStore = <T extends object>(initial: T): IStore<T> => {
   };
 };
 
-/** The values before the game's first publish: the player on grid slot 12 with the battery at its start charge. */
-export const HUD_START: IHudSnapshot = {
-  speedKmh: 0,
-  gear: 0,
-  raceMs: 0,
-  bestMs: null,
-  position: 12,
-  fieldSize: 12,
-  ahead: null,
-  behind: null,
-  energy01: 0.8,
-  boosting: false,
-  overtakeReady: false,
-  towing: false,
-  aeroOpen: false,
-  sector: 0,
-  sectorStates: ['none', 'none', 'none'],
-  progress: 0,
-  points: 0,
+/** The values before the game's first publish: the player on the grid with the boost at its start charge. */
+export const hudStart = (venue: TVenueId): IHudSnapshot => {
+  const { mode } = VENUES[venue];
+  const fieldSize = mode === 'compete' ? 12 : 1;
+  return {
+    venue,
+    mode,
+    speedKmh: 0,
+    gear: 0,
+    raceMs: 0,
+    position: fieldSize,
+    fieldSize,
+    ahead: null,
+    behind: null,
+    points: 0,
+    combo: 1,
+    comboLeft01: 0,
+    boost01: 0.8,
+    boosting: false,
+    boostReady: false,
+    towing: false,
+    rewinds: 3,
+    collected: 0,
+    tokens: 0,
+    progress: 0,
+    corner: null,
+  };
 };
 
-export const BOARD_START: IBoardView = { status: 'off', scope: 'week', rows: [], me: null, account: null, local: [], note: null };
-
-/** The first ui snapshot: the saved choices, the device and the reduced motion setting. */
-export const uiStart = (): IUiSnapshot => {
+/** The first ui snapshot: the page's venue, the saved choices, the device and the reduced motion setting. */
+export const uiStart = (venue: TVenueId): IUiSnapshot => {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return {
+    venue,
     mode: 'loading',
     notice: null,
     loading01: 0,
@@ -73,12 +81,11 @@ export const uiStart = (): IUiSnapshot => {
     hint: null,
     launch: null,
     message: null,
-    chapter: null,
-    debrief: null,
-    board: BOARD_START,
+    shot: null,
+    result: null,
     announce: '',
   };
 };
 
-export const hud = createStore<IHudSnapshot>(HUD_START);
-export const ui = createStore<IUiSnapshot>(uiStart());
+export const hud = createStore<IHudSnapshot>(hudStart(pageVenue()));
+export const ui = createStore<IUiSnapshot>(uiStart(pageVenue()));

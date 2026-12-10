@@ -1,6 +1,6 @@
-// Rival marks: one canvas atlas, drawn once the fonts are ready, holds each rival's chapter tag (its number on a chip in
-// the livery colour, its code in bold and the chapter's short name) and the number painted on its nose and fin. The tags draw as one
-// instanced mesh of quads that keep the same size on screen, above the cars.
+// Rival marks: one canvas atlas, drawn once the fonts are ready, holds each rival's tag (its number on a chip in the
+// livery colour, its code in bold and the driver's surname) and the number painted on its nose and fin. The tags draw as
+// one instanced mesh of quads that keep the same size on screen, above the cars.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -49,7 +49,7 @@ const draw = (ctx: CanvasRenderingContext2D, info: readonly IRivalInfo[], widths
     ctx.font = CODE_FONT;
     const codeWidth = ctx.measureText(rival.code).width;
     ctx.font = NAME_FONT;
-    const name = rival.chapter.short;
+    const name = rival.driver.slice(rival.driver.lastIndexOf(' ') + 1);
     // a long name is squeezed into what the cell has left after the chip and the code
     const nameWidth = Math.min(ctx.measureText(name).width, TAG.width - 2 * TAG.margin - chip - 64 - codeWidth - CODE_GAP);
     const w = 12 + chip + 20 + codeWidth + CODE_GAP + nameWidth + 28;

@@ -1,20 +1,20 @@
 // The car lab (?lab=car): the player's car on grid slot 12 and the 11 rivals on a stand in night road (lab-stage.ts),
 // through the real post pipeline. window.__carLab.seek(n) shows preset n: the hero dive, the chase camera on the grid,
-// studio angles and close ups with the flaps shut and open, traffic with tags, the onboard cameras, contact and the
-// finish orbit. Cars stand still while their wheels, lights and flaps live as if moving. stats() counts draw calls and
+// studio angles and close ups with the flaps shut and open, the tyres and the helmet, traffic with tags, the onboard
+// cameras, contact, the crash camera and the finish orbit. Cars stand still while their wheels, lights and flaps live as if moving. stats() counts draw calls and
 // triangles of the player's car, of the rivals and of the whole frame. ?tier=medium or low builds at that load tier.
 import { InstancedMesh, LineSegments, Mesh, Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import type { ICarRigProps, ICarState, IFieldState, IRivalState, ITier, TCameraMode, TCameraShot, TTierName } from '../contracts';
-import { RIVALS } from '../content';
 import { fontsReady } from '../engine/fonts';
 import { createPost } from '../engine/post';
 import type { IPostFrame } from '../engine/post';
 import { LOADS, TIERS } from '../engine/quality';
 import { createSurface } from '../engine/renderer';
+import { VEGAS_RIVALS as RIVALS } from '../venues/vegas/rivals';
 import { createCameraRig, createCar, createRivals } from '.';
 import { createLabStage, POLE_S } from './lab-stage';
-import { DEG, FRONT_AXLE, REAR_AXLE } from './spec';
+import { DEG, FRONT_AXLE, HELMET_CENTRE, REAR_AXLE } from './spec';
 
 type TVec = readonly [number, number, number];
 const TAU = Math.PI * 2;
@@ -60,6 +60,7 @@ interface IPreset {
   readonly impact?: number;
   readonly impactSide?: number;
   readonly harvesting?: boolean;
+  readonly crash?: number; // the other car's id: the game's crash request for the cinematic camera
 }
 
 const studio = (car: number, eye: TVec, aim: TVec, fov: number) => ({ car, eye, aim, fov });
@@ -97,6 +98,12 @@ const PRESETS: readonly IPreset[] = [
   { name: 'rival near mesh close', traffic: false, kmh: 0, camera: 'chase', studio: studio(10, [-3.0, 1.2, -3.8], [0, 0.42, -0.5], 30) },
   { name: 'pack from behind, close', traffic: true, kmh: 250, camera: 'chase', studio: studio(-1, [0.4, 2.2, 9.5], [0, 0.6, -20], 34) },
   { name: 'cockpit on the grid', traffic: false, kmh: 0, camera: 'cockpit' },
+  { name: 'helmet close', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-1.15, 1.2, 0.75], [...HELMET_CENTRE], 20) },
+  { name: 'front tyre, left', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [-2.4, 0.42, -1.7], [-0.78, 0.34, -1.7], 24) },
+  { name: 'rear tyre, right', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [2.5, 0.42, 1.7], [0.74, 0.34, 1.7], 24) },
+  { name: 'crash camera', traffic: true, kmh: 200, camera: 'chase', impact: 6, impactSide: 1, crash: 10 },
+  { name: 'crash camera from the cockpit', traffic: true, kmh: 200, camera: 'cockpit', impact: 6, impactSide: 1, crash: 10 },
+  { name: 'three quarter front, right', traffic: false, kmh: 0, camera: 'chase', studio: studio(-1, [3.4, 1.25, -4.6], [0, 0.42, -0.7], 30) },
 ];
 
 /** A state with every field the views read, at rest. */
@@ -192,7 +199,8 @@ export default async (stage: HTMLElement) => {
   const player = carState();
   const states: IRivalState[] = RIVALS.map((info) => ({ ...carState(), index: info.index, place: 0, progress: 0, finished: false, finishMs: NaN, passed: false }));
   const field: IFieldState = { info: RIVALS, rivals: states, prev: states, order: new Uint8Array(12), playerProgress: 0, enabled: true };
-  const props: ICarRigProps = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: 'chase', calm: false, effects: true };
+  // place: the race position the wheel's display shows, until ICarRigProps carries it
+  const props: ICarRigProps & { place: number } = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: 'chase', calm: false, effects: true, place: 0 };
   const postFrame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
   const point = new Vector3();
 
@@ -212,8 +220,11 @@ export default async (stage: HTMLElement) => {
     field.order.set(ids);
     ids.forEach((id, i) => {
       if (id > 0) states[id - 1].place = i + 1;
+      else props.place = i + 1;
     });
   };
+
+  let crashId = 0;
 
   let preset = PRESETS[0];
   const show = (next: IPreset) => {
@@ -245,6 +256,7 @@ export default async (stage: HTMLElement) => {
     rig.shot = next.shot ?? 'race';
     if (next.intro !== undefined) rig.setIntro(next.intro);
     rig.snap();
+    if (next.crash !== undefined) rig.cue({ id: ++crashId, kind: 'crash', car: 0, other: next.crash, seconds: 1.2 }, field);
   };
 
   const post = createPost(renderer, scene, camera, true);
@@ -259,7 +271,7 @@ export default async (stage: HTMLElement) => {
     }
     car.sync(player, player, 1);
     rivals.sync(field, 1);
-    props.camera = rig.mode;
+    props.camera = rig.framing;
     props.effects = tier.name !== 'low';
     car.update(player, props, dt);
     const target = preset.studio;

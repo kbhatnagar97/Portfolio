@@ -1,0 +1,564 @@
+// Every static page: the fonts, the night palette the home's wheel hero uses, the reset, the header, the footer and the
+// buttons. Page sheets (doc, about, automations) build on these tokens.
+
+// capitals, digits and a little punctuation of Saira black italic, width axis 75 to 125; lowercase text never uses it
+@font-face {
+  font-family: 'Saira';
+  src: url('/fonts/saira-black-italic-caps.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0020, U+0027, U+002C, U+002E, U+0030-0039, U+0041-005A;
+}
+
+// metric matched local faces hold the layout while the web fonts swap in, measured against Geist, Geist Mono and Instrument Serif
+@font-face {
+  font-family: 'Geist Fallback';
+  src: local('Arial'), local('ArialMT'), local('Helvetica');
+  size-adjust: 102.04%;
+  ascent-override: 98.98%;
+  descent-override: 28.42%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Geist Mono Fallback';
+  src: local('Menlo'), local('Menlo-Regular'), local('Courier New');
+  size-adjust: 99.66%;
+  ascent-override: 101.35%;
+  descent-override: 29.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Instrument Serif Fallback';
+  src: local('Times New Roman'), local('TimesNewRomanPSMT'), local('Times');
+  size-adjust: 82.23%;
+  ascent-override: 120.4%;
+  descent-override: 37.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Instrument Serif Fallback';
+  font-style: italic;
+  src: local('Times New Roman Italic'), local('TimesNewRomanPS-ItalicMT'), local('Times-Italic');
+  size-adjust: 86.76%;
+  ascent-override: 114.1%;
+  descent-override: 35.73%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --bg: #070a14;
+  --bg-raise: #0d1326;
+  --surface: rgb(160 182 235 / 0.04);
+  --surface-2: rgb(160 182 235 / 0.08);
+  --line: rgb(160 182 235 / 0.14);
+  --line-strong: rgb(160 182 235 / 0.28);
+  --text: #f3efe7;
+  --soft: #c3cadc;
+  --muted: #8f9ab6;
+  --faint: #7d88a6;
+  --sun: #ffc21a;
+  --red: #ff3048;
+  --red-deep: #d61f33;
+  --blue: #2f7dff;
+  --live: #3ddc84;
+  --live-soft: rgb(61 220 132 / 0.14);
+  --paper: #f4f1ea;
+  // the names the project and case pages were written against
+  --gold: var(--sun);
+  --gold-soft: rgb(255 194 26 / 0.14);
+  --play-holo: #7fe7ff;
+  --play-violet: #a9a4ff;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --gutter: clamp(20px, 4.5vw, 64px);
+  --max: 1312px;
+  --sans: 'Geist', 'Geist Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --serif: 'Instrument Serif', 'Instrument Serif Fallback', Georgia, serif;
+  --mono: 'Geist Mono', 'Geist Mono Fallback', ui-monospace, 'SF Mono', Menlo, monospace;
+  --display: 'Saira', 'Arial Black', 'Helvetica Neue', sans-serif;
+}
+
+// #region Reset
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+  scroll-padding-top: 80px;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 17px/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 400;
+}
+
+p {
+  margin: 0 0 16px;
+  max-width: 64ch;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--text);
+  text-decoration-line: underline;
+  text-decoration-color: var(--sun);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition:
+    color 0.2s,
+    border-color 0.2s,
+    background-color 0.2s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    color: var(--sun);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--sun);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+// #endregion
+
+// #region Type
+.eyebrow {
+  display: block;
+  margin: 0 0 16px;
+  font: 500 12px/1.4 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sun);
+}
+
+// the huge italic name style of the home hero; capitals only, the face has no lowercase
+.display {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 112.5%;
+  line-height: 0.86;
+  letter-spacing: -0.012em;
+  text-transform: uppercase;
+}
+// #endregion
+
+// #region Header
+// the same header as the home's (src/site/site.scss .nav): the KB badge, the name, five links, a menu on a phone
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+
+  // the frost lives on a layer: a backdrop-filter on the header would trap the fixed menu sheet inside it
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgb(7 10 20 / 0.82);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    backdrop-filter: blur(14px) saturate(1.2);
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.top__in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 72px;
+  padding-inline: var(--gutter);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font: 600 14px/1 var(--sans);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand__logo {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  padding: 0 12px;
+  background: linear-gradient(100deg, var(--red) 0 22%, var(--sun) 22% 30%, var(--text) 30%);
+  color: var(--bg);
+  font: italic 900 18px/1 var(--display);
+  transform: skewX(-12deg);
+}
+
+.top__links {
+  display: flex;
+  gap: 4px;
+
+  a {
+    position: relative;
+    padding: 10px 14px;
+    font: 500 15px/1.2 var(--sans);
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.2s;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 4px;
+      height: 3px;
+      background: var(--sun);
+      transform: skewX(-24deg) scaleX(0);
+      transform-origin: left;
+      transition: transform 0.3s ease;
+    }
+
+    &:hover,
+    &[aria-current] {
+      color: var(--text);
+    }
+
+    &[aria-current]::after {
+      transform: skewX(-24deg) scaleX(1);
+    }
+  }
+}
+
+.top__menu {
+  display: none;
+
+  summary {
+    position: relative;
+    display: block;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    span[aria-hidden] {
+      position: absolute;
+      left: 13px;
+      right: 13px;
+      height: 1.5px;
+      background: var(--text);
+      transition: transform 0.3s ease;
+
+      &:nth-of-type(2) {
+        top: 18px;
+      }
+
+      &:nth-of-type(3) {
+        top: 25px;
+      }
+    }
+  }
+
+  &[open] summary span[aria-hidden] {
+    &:nth-of-type(2) {
+      transform: translateY(3.5px) rotate(45deg);
+    }
+
+    &:nth-of-type(3) {
+      transform: translateY(-3.5px) rotate(-45deg);
+    }
+  }
+}
+
+.top__sheet {
+  position: fixed;
+  inset: 60px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px var(--gutter) calc(40px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  a {
+    // sized so the longest item, Automations, fits a phone's width
+    font: italic 900 clamp(34px, 11.5vw, 72px) / 1.05 var(--display);
+    text-transform: uppercase;
+    color: var(--text);
+    text-decoration: none;
+
+    &[aria-current] {
+      color: var(--sun);
+    }
+  }
+
+  .top__mail {
+    margin-top: auto;
+    font: 500 16px/1.4 var(--mono);
+    text-transform: none;
+    color: var(--sun);
+  }
+}
+
+@media (width < 860px) {
+  html {
+    scroll-padding-top: 72px;
+  }
+
+  .top__in {
+    height: 60px;
+  }
+
+  .top__links {
+    display: none;
+  }
+
+  .top__menu {
+    display: block;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  html {
+    scroll-padding-top: 0;
+  }
+
+  .top {
+    position: relative;
+  }
+}
+// #endregion
+
+// #region Buttons and pills
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: none;
+  font: 600 16px/1 var(--sans);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s,
+    transform 0.2s var(--ease);
+
+  &:hover {
+    border-color: var(--soft);
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+}
+
+.btn--red {
+  border-color: var(--red-deep);
+  background: var(--red-deep);
+  color: #fff;
+
+  // a shade that keeps white text above 4.5 to 1
+  &:hover {
+    border-color: #e21d33;
+    background: #e21d33;
+    color: #fff;
+    box-shadow: 0 8px 28px rgb(214 31 51 / 0.35);
+  }
+}
+
+.btn--out::after {
+  content: '\2197';
+  content: '\2197' / '';
+  font-weight: 500;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font: 500 12px/1 var(--mono);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.pill--out::after {
+  content: '\2197';
+  content: '\2197' / '';
+  flex: none;
+}
+
+.pill--solid {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+button.pill {
+  background: none;
+  cursor: pointer;
+}
+
+.pill[aria-pressed='true'] {
+  border-color: var(--sun);
+  color: var(--sun);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover {
+    color: var(--sun);
+    border-color: var(--sun);
+  }
+
+  .pill--solid:hover {
+    background: var(--sun);
+    border-color: var(--sun);
+    color: var(--bg);
+  }
+}
+// #endregion
+
+// #region Pages without the document layout: about and automations centre every block at the site width
+.pg > * {
+  width: min(var(--max), 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+// #endregion
+
+// #region Footer: every page ends in its contact block, the header's Contact link
+.foot {
+  margin-top: clamp(80px, 10vw, 140px);
+  padding: clamp(40px, 5vw, 64px) 0 32px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--bg-raise), var(--bg) 70%);
+  color: var(--muted);
+
+  p {
+    margin: 0;
+  }
+}
+
+.foot__in {
+  width: min(var(--max), 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+.foot__mail {
+  display: inline-block;
+  margin-top: 4px;
+  font: 600 clamp(24px, 3.4vw, 44px)/1.1 var(--sans);
+  letter-spacing: -0.03em;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    color: var(--sun);
+  }
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 0;
+}
+
+.updated {
+  margin: 40px 0 0;
+  font: 500 12.5px/1.5 var(--mono);
+  color: var(--faint);
+
+  a {
+    color: var(--muted);
+  }
+}
+// #endregion
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -4,6 +4,8 @@
     { "source": "/gaussian-visualizer/:path*", "destination": "https://gaussian-visualizer.vercel.app/:path*" }
   ],
   "redirects": [
+    { "source": "/crew", "destination": "/", "permanent": true },
+    { "source": "/crew/:path*", "destination": "/", "permanent": true },
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.kshitijbhatnagar.com" }], "destination": "https://kshitijbhatnagar.com/:path*", "permanent": true }
   ],
   "headers": [

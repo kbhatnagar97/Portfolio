@@ -9,8 +9,11 @@ if (!dist || !existsSync(join(dist, 'index.html'))) {
 }
 
 const SITE = 'https://kshitijbhatnagar.com'
-const profile = JSON.parse(readFileSync(new URL('../../src/content/profile.json', import.meta.url), 'utf8'))
-const about = JSON.parse(readFileSync(new URL('../../src/content/about.json', import.meta.url), 'utf8'))
+const CV = '/kshitij-bhatnagar-cv.pdf'
+const content = (name) => JSON.parse(readFileSync(new URL(`../../src/content/${name}.json`, import.meta.url), 'utf8'))
+const profile = content('profile')
+const credentials = content('credentials')
+const automations = content('automations')
 
 const walk = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]))
 const files = walk(dist)
@@ -44,22 +47,33 @@ const check = (ok, label, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${!ok && detail ? `\n      ${detail}` : ''}`)
 }
 
+const readIf = (...path) => (existsSync(join(dist, ...path)) ? read(join(dist, ...path)) : '')
 const home = read(join(dist, 'index.html'))
 const homeText = visible(home)
 const aboutFile = join(dist, 'about', 'index.html')
-const aboutHtml = existsSync(aboutFile) ? read(aboutFile) : ''
+const aboutHtml = readIf('about', 'index.html')
 const aboutText = visible(aboutHtml)
+const automationsFile = join(dist, 'automations', 'index.html')
+const automationsHtml = readIf('automations', 'index.html')
 
 check(/<div id="root">\s*<[^/]/.test(home), '#root is prerendered')
 
 const h1 = home.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1]
 check(h1 !== undefined && textOf(h1) === profile.name, `home h1 reads "${profile.name}"`, `got "${h1 && textOf(h1)}"`)
 
-check(homeText.includes(about.headline), 'home shows the headline')
+check(homeText.includes(profile.role), `home shows the role "${profile.role}"`)
 check(homeText.includes(profile.location), `home shows "${profile.location}"`)
 for (const l of profile.links) check(home.includes(`href="${l.href}"`), `home links ${l.label}`)
-check(home.includes('href="/about/"'), 'home links /about/')
+for (const p of ['/about/', '/automations/']) check(home.includes(`href="${p}"`), `home links ${p}`)
+check(home.includes(`href="${CV}"`) && existsSync(join(dist, CV)), `home links the CV and ${CV} is in dist`)
 check(!!aboutHtml, 'about/index.html exists')
+check(!!automationsHtml, 'automations/index.html exists')
+
+const llms = readIf('llms.txt')
+const llmsFull = readIf('llms-full.txt')
+check(!!llms && !!llmsFull, 'llms.txt and llms-full.txt exist')
+const llmsMissing = [`${SITE}${CV}`, `${SITE}/automations/`, `${SITE}/race/`, `${SITE}/race/monaco/`].filter((u) => !llms.includes(u))
+check(llmsMissing.length === 0, 'llms.txt links the CV, /automations/ and both games', llmsMissing.join(', '))
 
 const missing = new Set()
 for (const f of htmlFiles)
@@ -67,27 +81,35 @@ for (const f of htmlFiles)
     if (!existsSync(join(dist, p.endsWith('/') ? `${p}index.html` : p))) missing.add(`${p} (from ${relative(dist, f)})`)
 check(missing.size === 0, 'every /projects/ and /case-studies/ link resolves to a dist file', [...missing].join(', '))
 
-const badJson = []
-const faqPages = []
 const nodes = (data) => (Array.isArray(data) ? data : data['@graph'] ?? [data])
-let faq = []
-for (const f of htmlFiles)
-  for (const [, body] of read(f).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+const ldBlocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1])
+// every JSON-LD node of a page; a block that does not parse is reported once below
+const ldOf = (html) =>
+  ldBlocks(html).flatMap((body) => {
     try {
-      const found = nodes(JSON.parse(body)).find((n) => n['@type'] === 'FAQPage')
-      if (found) {
-        faqPages.push(relative(dist, f))
-        faq = found.mainEntity
-      }
+      return nodes(JSON.parse(body))
+    } catch {
+      return []
+    }
+  })
+const badJson = []
+for (const f of htmlFiles)
+  for (const body of ldBlocks(read(f)))
+    try {
+      JSON.parse(body)
     } catch (e) {
       badJson.push(`${relative(dist, f)}: ${e.message}`)
     }
-  }
 check(badJson.length === 0, 'every JSON-LD block parses', badJson.join('; '))
-check(faqPages.length === 1 && faqPages[0] === join('about', 'index.html'), 'FAQPage appears only on /about/', faqPages.join(', '))
+// the FAQ only restated the pages, so it went (content lane, v4)
+const faqPages = htmlFiles.filter((f) => ldOf(read(f)).some((n) => n['@type'] === 'FAQPage')).map((f) => relative(dist, f))
+check(faqPages.length === 0, 'no page carries FAQPage JSON-LD', faqPages.join(', '))
 
-const faqMissing = faq.flatMap((q) => [q.name, q.acceptedAnswer.text]).filter((s) => !aboutText.includes(s))
-check(faq.length === about.faq.length && faqMissing.length === 0, 'every FAQ question and answer is visible on /about/', faqMissing.join(' | '))
+const personOf = (html) => ldOf(html).find((n) => n['@type'] === 'Person' && n['@id'] === `${SITE}/#person`)
+const staleJob = Object.entries({ home, about: aboutHtml })
+  .filter(([, html]) => personOf(html)?.jobTitle !== profile.role || personOf(html)?.worksFor?.name !== profile.company)
+  .map(([name]) => name)
+check(staleJob.length === 0, `the Person JSON-LD on the home and /about/ says ${profile.role} at ${profile.company}`, staleJob.join(', '))
 
 const longTitles = htmlFiles
   .map((f) => [relative(dist, f), decode(read(f).match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '')])
@@ -117,33 +139,47 @@ const deadLocs = locs.filter((u) => {
 })
 check(locs.length > 0 && deadLocs.length === 0, `every sitemap URL exists in dist (${locs.length})`, deadLocs.join(', '))
 
-// /about/ says each fact once and keeps the identity answer where crawlers and AI assistants look first
+// /about/ says each fact once and names him, his role and his employer where crawlers and AI assistants look first
 const mainText = visible(aboutHtml.match(/<main[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? '')
-const firstSentence = about.identity.split(/(?<=[.!?])\s/)[0]
-check(mainText.split(' ').slice(0, 100).join(' ').includes(firstSentence), '/about/ answers who he is in the first 100 words of <main>')
-const timesIn = (hay, needle) => hay.split(needle).length - 1
-check(timesIn(aboutText, about.identity) === 1, `/about/ shows the identity paragraph once (${timesIn(aboutText, about.identity)})`)
+const opening = mainText.split(' ').slice(0, 100).join(' ')
+const unnamed = [profile.name, profile.role, profile.company].filter((s) => !opening.includes(s))
+check(unnamed.length === 0, '/about/ names him, his role and his employer in the first 100 words of <main>', unnamed.join(', '))
 const seen = new Map()
 for (const s of aboutText.split(/[.?!]\s/).map((x) => x.trim()).filter((x) => x.length >= 40)) seen.set(s, (seen.get(s) ?? 0) + 1)
 const repeated = [...seen].filter(([, n]) => n > 1).map(([s]) => s)
 check(repeated.length === 0, '/about/ repeats no sentence of 40 chars or more', repeated.join(' | '))
-const longAnswers = faq.map((q) => q.acceptedAnswer.text).filter((a) => a.length > 300 || a.split(/(?<=[.!?])\s+/).length > 3)
-check(faq.length > 0 && longAnswers.length === 0, 'every FAQ answer is 3 sentences and 300 chars or less', longAnswers.join(' | '))
-const qas = [...aboutHtml.matchAll(/<div class="qa">([\s\S]*?)<\/div>/g)].map((m) => m[1])
-const badMore = qas.filter((q) => {
-  const id = q.match(/<a class="qa__more" href="#([^"]+)"/)?.[1]
-  return !id || !aboutHtml.includes(`id="${id}"`)
-})
-check(qas.length === faq.length && badMore.length === 0, 'every FAQ item links to a section that exists', badMore.map((q) => textOf(q).slice(0, 60)).join(' | '))
 
-// the about and project pages carry the playground: decoration only, wired to data that exists
-const staticPages = [aboutFile, ...htmlFiles.filter((f) => relative(dist, f).startsWith(`projects`))].filter(existsSync)
+// the credentials wall: one card per credential, and every card opens its certificate
+const wall = aboutHtml.match(/<section[^>]*\sid="credentials"[\s\S]*?<\/section>/)?.[0] ?? ''
+const cards = (wall.match(/<li class="cred[\s"]/g) ?? []).length
+check(cards === credentials.length, `/about/ #credentials shows every credential (${cards} of ${credentials.length})`)
+const unopened = [...aboutHtml.matchAll(/\spopovertarget="([^"]+)"/g)].map((m) => m[1]).filter((id) => !new RegExp(`<[a-z]+\\b[^>]*\\sid="${id}"[^>]*\\spopover[\\s=>]`).test(aboutHtml))
+check(unopened.length === 0, 'every popover button on /about/ opens an element that exists', [...new Set(unopened)].join(', '))
+
+// /automations/: one flow card per automation whose graph runs five to seven nodes, a CollectionPage, and a lab link the home opens
+const flowIssues = automations.flatMap((a) => {
+  const card = automationsHtml.match(new RegExp(`<article class="flow" id="${a.id}"[\\s\\S]*?</article>`))?.[0]
+  if (!card) return [`${a.id}: no card`]
+  const nodes = (card.match(/<li class="graph__n /g) ?? []).length
+  return [...(nodes >= 5 && nodes <= 7 ? [] : [`${a.id}: ${nodes} nodes`]), ...(card.includes(`href="/?lab=${a.id}"`) ? [] : [`${a.id}: no lab link`])]
+})
+check(/<h1[^>]*>/.test(automationsHtml) && flowIssues.length === 0, `/automations/ has an h1 and a card with a five to seven node graph and a lab link per automation (${automations.length})`, flowIssues.join(', '))
+const automationsTypes = new Set(ldOf(automationsHtml).map((n) => n['@type']))
+check(['CollectionPage', 'BreadcrumbList'].every((t) => automationsTypes.has(t)) && !!personOf(automationsHtml), '/automations/ carries CollectionPage and BreadcrumbList JSON-LD with the Person id')
+
+// the project pages carry the playground: decoration only, wired to data that exists
+const projectPages = htmlFiles.filter((f) => relative(dist, f).startsWith('projects'))
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1]
-const hostIssues = []
 const imgIssues = []
+for (const f of [aboutFile, automationsFile, ...projectPages].filter(existsSync))
+  for (const [tag] of read(f).matchAll(/<img\b[^>]*>/g)) if (!attr(tag, 'width') || !attr(tag, 'height')) imgIssues.push(`${relative(dist, f)}: ${attr(tag, 'src')}`)
+check(imgIssues.length === 0, 'every image on the about, automations and project pages has width and height', imgIssues.join(', '))
+check(!/\/assets\/play-/.test(aboutHtml + automationsHtml), 'the about and automations pages load no playground')
+
+const hostIssues = []
 const playIssues = []
-for (const f of staticPages) {
+for (const f of projectPages) {
   const html = read(f)
   const name = relative(dist, f)
   for (const m of html.matchAll(/<[a-z]+\b[^>]*\sdata-play(?:-band)?(?=[\s=>])[^>]*>/g)) {
@@ -151,7 +187,6 @@ for (const f of staticPages) {
     if (!/^<\//.test(html.slice(m.index + m[0].length))) hostIssues.push(`${name}: host is not empty`)
   }
   for (const [tag] of html.matchAll(/<canvas\b[^>]*>/g)) if (!tag.includes('aria-hidden="true"')) hostIssues.push(`${name}: canvas without aria-hidden`)
-  for (const [tag] of html.matchAll(/<img\b[^>]*>/g)) if (!attr(tag, 'width') || !attr(tag, 'height')) imgIssues.push(`${name}: ${attr(tag, 'src')}`)
 
   const scripts = [...html.matchAll(/<script type="module" src="(\/assets\/play-[^"]+)"><\/script>/g)].map((m) => m[1])
   if (scripts.length !== 1 || !existsSync(join(dist, scripts[0]))) playIssues.push(`${name}: ${scripts.length} play scripts`)
@@ -186,9 +221,8 @@ for (const f of staticPages) {
     if (!VOID.has(t) && !tag.endsWith('/>')) stack.push({ tag: t, set })
   }
 }
-check(staticPages.length > 1 && hostIssues.length === 0, `playground hosts are empty and aria-hidden (${staticPages.length} pages)`, hostIssues.join(', '))
-check(imgIssues.length === 0, 'every image on the about and project pages has width and height', imgIssues.join(', '))
-check(playIssues.length === 0, 'about and project pages load one play script with matching play data', playIssues.slice(0, 8).join(', '))
+check(projectPages.length > 1 && hostIssues.length === 0, `playground hosts are empty and aria-hidden (${projectPages.length} pages)`, hostIssues.join(', '))
+check(playIssues.length === 0, 'project pages load one play script with matching play data', playIssues.slice(0, 8).join(', '))
 check(!home.includes('/assets/play-'), 'home does not load the playground')
 
 // case studies: static pages emitted from src/cases, one case script each, readable without the home or the playground
@@ -225,13 +259,7 @@ for (const f of casePages) {
   if (description.length > 160) caseIssues.push(`${name}: description is ${description.length} chars`)
   const og = html.match(/<meta property="og:image" content="([^"]*)"/)?.[1] ?? ''
   if (og.startsWith(SITE) && !existsSync(join(dist, decodeURIComponent(og.slice(SITE.length))))) caseIssues.push(`${name}: og:image ${og} is missing`)
-  const graph = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => {
-    try {
-      return nodes(JSON.parse(m[1]))
-    } catch {
-      return []
-    }
-  })
+  const graph = ldOf(html)
   const types = new Set(graph.map((n) => n['@type']))
   const needs = f === overviewFile ? ['CollectionPage', 'BreadcrumbList'] : ['Article', 'BreadcrumbList']
   const lacking = [...needs.filter((t) => !types.has(t)), ...(graph.some((n) => n['@id'] === `${SITE}/#person`) ? [] : ['the Person id'])]
@@ -253,38 +281,42 @@ const portraits = files.filter((f) => /images[/\\]kshitij-bhatnagar[^/\\]*\.jpg$
 const exif = portraits.filter((f) => readFileSync(f).includes('Exif')).map((f) => relative(dist, f))
 check(portraits.length > 0 && exif.length === 0, `portraits carry no Exif (${portraits.length} checked)`, exif.join(', '))
 
-// /race/ is its own build: it must exist, carry its own head, name the Person, stay out of the home and name no brand
-const raceFile = join(dist, 'race', 'index.html')
-const race = existsSync(raceFile) ? read(raceFile) : ''
-check(!!race, 'race/index.html exists (the race build ran after the site build)')
-check(home.includes('href="/race/"'), 'home links /race/')
-check(!/\/assets\/race-/.test(home), 'the home loads no race asset')
-const raceDesc = decode(race.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '')
-check(raceDesc.length > 0 && raceDesc.length <= 160, `race description is 160 chars or less (${raceDesc.length})`)
-const raceNodes = [...race.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(([, body]) => {
-  try {
-    return nodes(JSON.parse(body))
-  } catch {
-    return []
-  }
-})
-check(raceNodes.some((n) => n['@type'] === 'Person' && n['@id'] === `${SITE}/#person`), 'race JSON-LD names the site Person id')
-const raceOg = race.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? ''
-check(raceOg.startsWith(SITE) && existsSync(join(dist, raceOg.slice(SITE.length))), 'race og:image exists in dist')
-check((race.match(/<script type="module"/g) ?? []).length === 1, 'race loads one module script')
-check(/<h1[^>]*>/.test(race) && race.includes('id="race-debrief"') && race.includes('id="dossier"') && /href="\/about\/(#[^"]*)?"/.test(race), 'race has an h1, the debrief section, the dossier and an /about/ link')
-// gdd 19.3 for the page: its visible text, the templates main.ts shows, the attributes people read and the JSON-LD
+// the games are their own build: each page carries its own head and the Person, stays out of the home, shows the fan
+// line, links home and never the CV. Real brand names are allowed (owner, 2026-12-10); the blocklist keeps the rest.
+const FAN_LINE = 'Fan made. Not affiliated with Formula 1, the FIA, any team, driver or sponsor. Trademarks belong to their owners.'
 const blocklist = JSON.parse(readFileSync(new URL('./race-blocklist.json', import.meta.url), 'utf8'))
 const blocked = [...blocklist.caseSensitive.map((p) => new RegExp(p)), ...blocklist.caseInsensitive.map((p) => new RegExp(p, 'i'))]
-const raceShown = [
-  visible(race),
-  // visible() drops noscript, which is what a visitor without JavaScript reads
-  ...[...race.matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => visible(m[1])),
-  ...[...race.matchAll(/\s(?:alt|title|aria-label|content|placeholder)="([^"]*)"/g)].map((m) => decode(m[1])),
-  JSON.stringify(raceNodes),
-]
-const leaks = blocked.filter((p) => raceShown.some((s) => p.test(s))).map((p) => p.source)
-check(!!race && leaks.length === 0, 'race page names no series, team, hotel, casino or sponsor', leaks.join(', '))
+check(existsSync(join(dist, 'race', 'index.html')), 'race/index.html exists (the race build ran after the site build)')
+check(home.includes('href="/race/"'), 'home links /race/')
+check(!/\/assets\/race-/.test(home), 'the home loads no race asset')
+// /race/monaco/ is listed in the sitemap, so the sitemap check above fails while its page is missing
+const gamePages = [join('race', 'index.html'), join('race', 'monaco', 'index.html')].filter((p) => existsSync(join(dist, p)))
+for (const name of gamePages) {
+  const html = read(join(dist, name))
+  const graph = ldOf(html)
+  const issues = []
+  const description = decode(html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '')
+  if (!description || description.length > 160) issues.push(`description is ${description.length} chars`)
+  if (!graph.some((n) => n['@type'] === 'Person' && n['@id'] === `${SITE}/#person`)) issues.push('no Person id in the JSON-LD')
+  const og = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? ''
+  if (!og.startsWith(SITE) || !existsSync(join(dist, og.slice(SITE.length)))) issues.push(`og:image ${og || 'none'} is not in dist`)
+  if ((html.match(/<script type="module"/g) ?? []).length !== 1) issues.push('not one module script')
+  if (!/<h1[^>]*>/.test(html)) issues.push('no h1')
+  if (!visible(html).includes(FAN_LINE)) issues.push('no fan line in the HTML')
+  if (!/href="\/(about\/)?(#[^"]*)?"/.test(html)) issues.push('no link home')
+  if (html.includes(CV)) issues.push('links the CV')
+  check(issues.length === 0, `${name}: description, Person id, og:image, one module script, h1, fan line, a link home, no CV`, issues.join(', '))
+  // gdd 19.3 for the page: its visible text, the templates main.ts shows, the attributes people read and the JSON-LD
+  const shown = [
+    visible(html),
+    // visible() drops noscript, which is what a visitor without JavaScript reads
+    ...[...html.matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => visible(m[1])),
+    ...[...html.matchAll(/\s(?:alt|title|aria-label|content|placeholder)="([^"]*)"/g)].map((m) => decode(m[1])),
+    JSON.stringify(graph),
+  ]
+  const leaks = blocked.filter((p) => shown.some((s) => p.test(s))).map((p) => p.source)
+  check(leaks.length === 0, `${name} shows no blocked word`, leaks.join(', '))
+}
 
 // privacy and analytics: every page links the policy, and the tag is on every page or on none, with consent set before config
 const unlinked = htmlFiles.filter((f) => !/404\.html$/.test(f) && !read(f).includes('href="/privacy/"')).map((f) => relative(dist, f))

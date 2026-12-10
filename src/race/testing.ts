@@ -1,4 +1,6 @@
-import type { IFieldStat, IGame, IRaceStats, TRaceTestHooks, TRenderMode } from './contracts';
+import type { IFieldStat, IGame, IInput, IRaceStats, IScriptedKeys, TDriveKey, TRaceTestHooks, TRenderMode } from './contracts';
+
+const DRIVE_KEYS: readonly TDriveKey[] = ['throttle', 'brake', 'steady', 'left', 'right', 'boost'];
 
 /** What stats() reports before a live view exists, on the poster path and while the race loads. */
 export const restStats = (mode: TRenderMode, reducedMotion: boolean): IRaceStats => ({
@@ -17,6 +19,9 @@ export const restStats = (mode: TRenderMode, reducedMotion: boolean): IRaceStats
   position: 12,
   points: 0,
   overtakes: 0,
+  collected: 0,
+  combo: 1,
+  rewinds: 3,
   contacts: 0,
   energy01: 0,
   tow01: 0,
@@ -50,6 +55,11 @@ export const fieldStats = ({ state, car, field }: Pick<IGame, 'state' | 'car' | 
   ...field.rivals.map((rival) => ({ car: rival.index + 1, position: rival.place, s: rival.s, d: rival.d, speedKmh: rival.speed * 3.6, progress: rival.progress })),
 ];
 
+/** The keys() hook: every drive key held or released as a visitor would press it, until the next call. */
+export const holdKeys = (input: IInput, held: Readonly<IScriptedKeys>) => {
+  for (const key of DRIVE_KEYS) input.key(key, held[key] === true);
+};
+
 /** window.__race with ?test: main.ts installs it at boot, app/mount.tsx fills it in once the race is ready. */
 export const installTestHooks = (mode: TRenderMode): TRaceTestHooks => {
   const idle = () => {};
@@ -65,6 +75,8 @@ export const installTestHooks = (mode: TRenderMode): TRaceTestHooks => {
     setField: idle,
     setIntro: idle,
     autopilot: idle,
+    keys: idle,
+    rewind: () => false,
     field: () => [],
     loseContext: idle,
     restoreContext: idle,

@@ -1,56 +1,59 @@
-import type { IOverlayProps, TPhase } from '../contracts';
+import type { IOverlayProps as IStoreProps, TPhase } from '../contracts';
+import { VENUES } from '../venues';
 import './hud.scss';
-import { BoostButton } from './hud/BoostButton';
-import { ChapterCard } from './hud/ChapterCard';
 import { Chrome } from './hud/Chrome';
-import { Cluster } from './hud/Cluster';
-import { DebriefPortal } from './hud/Debrief';
+import { CornerCue } from './hud/CornerCue';
+import { Finish } from './hud/Finish';
 import { Lights } from './hud/Lights';
+import type { ITrackMap } from './hud/map';
 import { Notice } from './hud/Notice';
 import { PauseMenu } from './hud/PauseMenu';
-import { StartCard } from './hud/StartCard';
-import { FinishStrap, Strap } from './hud/Strap';
-import { Tower } from './hud/Tower';
+import { Popup } from './hud/Popup';
+import { Speed } from './hud/Speed';
+import { Standing } from './hud/Standing';
+import { TouchPad } from './hud/TouchPad';
+import { TrackMap } from './hud/TrackMap';
 import { useStore } from './hud/useStore';
 
-const ON_TRACK: ReadonlySet<TPhase> = new Set(['grid', 'lights', 'running', 'paused', 'finish']);
+export interface IOverlayProps extends IStoreProps {
+  readonly map: ITrackMap;
+}
+
+const ON_TRACK: ReadonlySet<TPhase> = new Set(['grid', 'lights', 'running', 'paused']);
 const DRIVING: ReadonlySet<TPhase> = new Set(['grid', 'lights', 'running']);
 
 /**
- * The overlay over the race, mounted into #race-app, and the debrief it portals into the page below. It reads the two
- * stores and writes none. Racing it shows three steady boxes (tower, cluster, the two buttons) and one transient at a
- * time per place; pause hides the transients.
+ * The overlay over the race, mounted into #race-app. It reads the two stores and writes none. Racing it shows the
+ * standing, the speed and the map at the edges and one moment at a time in the middle; the flag swaps all of it for
+ * the celebration and then the result.
  */
-export default function Overlay({ hud, ui, actions }: IOverlayProps) {
+export default function Overlay({ hud, ui, actions, map }: IOverlayProps) {
   const view = useStore(ui);
   const { phase, notice } = view;
-  // in the dossier the page has scrolled away from the paused race, so the overlay stands back
-  const away = phase === 'intro' || (phase === 'paused' && view.pauseReason === 'dossier');
-  const onTrack = ON_TRACK.has(phase) && !away;
   const live = notice === 'lost' || notice === 'slow' ? notice : null;
-  const racing = phase === 'running' || phase === 'finish';
-
+  const other = VENUES[view.venue === 'monaco' ? 'vegas' : 'monaco'];
   return (
-    <div className='hud' data-phase={phase} data-calm={view.calm || view.reducedMotion || undefined}>
-      {onTrack && (
-        <div className='hud-stack'>
-          <Tower hud={hud} exact={phase === 'finish'} />
-          <div className='hud-feed'>
-            {phase === 'grid' && !live && <StartCard view={view} actions={actions} />}
-            {phase === 'lights' && <Lights lit={view.lights} />}
-            {phase === 'running' && <Strap message={view.message} launch={view.launch} />}
-            {phase === 'finish' && <FinishStrap hud={hud} />}
-            {racing && view.chapter && <ChapterCard card={view.chapter} actions={actions} />}
-            {(phase === 'lights' || phase === 'running') && view.hint && <p className='hud-hint hud-box'>{view.hint}</p>}
+    <div className='hud' data-phase={phase} data-camera={view.camera} data-calm={view.calm || view.reducedMotion || undefined}>
+      {ON_TRACK.has(phase) && (
+        <>
+          <Standing hud={hud} />
+          <div className='hud-side'>
+            {DRIVING.has(phase) && <Chrome sound={view.sound} actions={actions} />}
+            <TrackMap hud={hud} map={map} />
           </div>
-        </div>
+          <Speed hud={hud} />
+          <div className='hud-middle'>
+            {phase === 'lights' && <Lights lit={view.lights} />}
+            {phase === 'running' && <Popup message={view.message} launch={view.launch} />}
+            {phase === 'running' && <CornerCue hud={hud} />}
+          </div>
+          {(phase === 'lights' || phase === 'running') && view.hint && <p className='hud-hint'>{view.hint}</p>}
+          {DRIVING.has(phase) && view.device === 'touch' && <TouchPad hud={hud} actions={actions} />}
+        </>
       )}
-      {onTrack && DRIVING.has(phase) && <Chrome sound={view.sound} actions={actions} />}
-      {onTrack && <Cluster hud={hud} autodrive={view.autodrive} />}
-      {onTrack && DRIVING.has(phase) && view.device === 'touch' && <BoostButton hud={hud} actions={actions} />}
-      {phase === 'paused' && !away && !live && <PauseMenu view={view} actions={actions} />}
-      {live && !away && <Notice notice={live} actions={actions} />}
-      {view.debrief && <DebriefPortal view={view.debrief} board={view.board} calm={view.calm || view.reducedMotion} actions={actions} />}
+      {(phase === 'finish' || phase === 'summary') && <Finish hud={hud} result={phase === 'summary' ? view.result : null} other={other} actions={actions} />}
+      {phase === 'paused' && !live && <PauseMenu view={view} other={other} actions={actions} />}
+      {live && <Notice notice={live} actions={actions} />}
       <p className='hud-sr' aria-live='polite'>
         {view.announce}
       </p>

@@ -1,0 +1,317 @@
+// /automations/: the hero with the index, then one flow card per automation. Each card is one chain of nodes from what
+// starts it to what it hands back: across on wide screens, top to bottom on phones.
+
+$wide: '(min-width: 1024px)';
+
+// #region Hero
+.au-hero {
+  container-type: inline-size;
+  padding-top: clamp(28px, 6vw, 80px);
+}
+
+.au-hero__title {
+  margin: 0;
+  font-size: min(13cqi, 160px);
+}
+
+.au-hero__line {
+  max-width: 34ch;
+  margin: 24px 0 0;
+  font: 500 clamp(20px, 2.2vw, 28px) / 1.3 var(--sans);
+  letter-spacing: -0.015em;
+}
+
+.au-hero__lab {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.au-index ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  margin-top: 36px;
+}
+
+.au-index a {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg-raise);
+  text-decoration: none;
+
+  span {
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  small {
+    font: 500 12px/1.3 var(--mono);
+    color: var(--muted);
+  }
+
+  &:hover {
+    border-color: var(--line-strong);
+    border-left-color: var(--accent);
+    color: var(--text);
+  }
+}
+// #endregion
+
+// #region Flow card
+.flow {
+  display: grid;
+  gap: 20px;
+  margin-top: clamp(56px, 7vw, 96px);
+  padding: clamp(20px, 2.4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background:
+    radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    var(--bg-raise);
+  scroll-margin-top: 88px;
+}
+
+.flow__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: start;
+}
+
+.flow__n {
+  font: 500 13px/2.4 var(--mono);
+  color: var(--accent);
+}
+
+.flow__title {
+  h2 {
+    font: 700 clamp(28px, 3.4vw, 44px) / 1.05 var(--sans);
+    letter-spacing: -0.035em;
+  }
+
+  p {
+    margin: 8px 0 0;
+    color: var(--soft);
+  }
+}
+
+.flow__live {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--live-soft);
+  font: 500 12px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+  }
+}
+
+.flow__live--soon {
+  background: var(--surface-2);
+
+  &::before {
+    background: var(--sun);
+  }
+}
+
+// the chain of nodes; each arrow sits in the gap before its node
+.graph {
+  display: grid;
+  gap: 26px;
+}
+
+.graph__n {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgb(7 10 20 / 0.55);
+  font: 600 17px/1.3 var(--sans);
+  letter-spacing: -0.01em;
+
+  & + &::before {
+    content: '';
+    position: absolute;
+    left: 27px;
+    top: -21px;
+    width: 2px;
+    height: 15px;
+    background: var(--accent);
+  }
+
+  & + &::after {
+    content: '';
+    position: absolute;
+    left: 24px;
+    top: -10px;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid var(--accent);
+    border-bottom: 2px solid var(--accent);
+    transform: rotate(45deg);
+  }
+}
+
+.graph__n--start,
+.graph__n--end {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.graph__n--end {
+  background: color-mix(in srgb, var(--accent) 14%, rgb(7 10 20 / 0.55));
+}
+
+.graph__k {
+  font: 500 11.5px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.flow__foot {
+  display: grid;
+  gap: 16px;
+}
+
+.flow__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+
+  div {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+
+  dt {
+    font: 500 11.5px/1 var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 500;
+  }
+}
+
+.flow__note {
+  max-width: 60ch;
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--sun);
+  background: var(--surface);
+  font-size: 15px;
+  color: var(--soft);
+}
+
+.flow__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: none;
+  margin: 0;
+}
+
+@media (max-width: 479px) {
+  .flow__acts .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media #{$wide} {
+  .flow__head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .flow__live {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 8px;
+  }
+
+  .graph {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 34px;
+  }
+
+  .graph__n {
+    & + &::before {
+      left: -28px;
+      top: 50%;
+      width: 22px;
+      height: 2px;
+    }
+
+    & + &::after {
+      left: -14px;
+      top: calc(50% - 4px);
+      transform: rotate(-45deg);
+    }
+  }
+}
+// #endregion
+
+// #region More automations, the ones listed by name only
+.au-more {
+  margin-top: 64px;
+
+  ul {
+    display: grid;
+    gap: 10px;
+  }
+
+  li {
+    display: grid;
+    gap: 4px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-raise);
+  }
+}
+
+.au-sub {
+  margin-bottom: 16px;
+  font: 500 12px/1.4 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.au-more__c {
+  font: 500 12px/1.4 var(--mono);
+  color: var(--muted);
+}
+// #endregion

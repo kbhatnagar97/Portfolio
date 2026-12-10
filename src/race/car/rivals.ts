@@ -1,6 +1,6 @@
-// createRivals: the 11 rival cars as two instanced meshes, near and far, with one material; ground shadows; contact
-// sparks; and the chapter tags above the car directly ahead of the player and any car alongside. Each frame every
-// visible rival takes one instance slot of the mesh its distance picks. sync and update never allocate.
+// createRivals: the 11 rival cars as two instanced meshes, near and far, with one material and their teams' marks;
+// ground shadows; contact sparks; and the driver tags above the car directly ahead of the player and any car alongside.
+// Each frame every visible rival takes one instance slot of the mesh its distance picks. sync and update never allocate.
 import {
   CanvasTexture,
   DynamicDrawUsage,
@@ -25,6 +25,8 @@ import { createRivalMaterial } from './rival-material';
 import { farMesh, nearMeshJobs } from './rival-mesh';
 import { contactSpark, createSparks } from './sparks';
 import { createRivalMarks, MAX_TAGS } from './tags';
+import { createTeamMarks } from './team-marks';
+import type { ITeamMarks } from './team-marks';
 import { canvas, drawWheelAtlas, weave, wheelTexture } from './textures';
 
 const TAU = Math.PI * 2;
@@ -105,6 +107,7 @@ export const createRivals: TCreateRivals = ({ renderer, load, fontsReady }, info
   let near: IInstanced | null = null;
   let far: IInstanced | null = null;
   let shadows: InstancedMesh | null = null;
+  let team: ITeamMarks | null = null;
   const owned: { dispose(): void }[] = [marks, sparks];
 
   // this frame's blend per rival
@@ -185,10 +188,16 @@ export const createRivals: TCreateRivals = ({ renderer, load, fontsReady }, info
   return {
     root,
     jobs() {
+      // a race without rivals (Monaco) builds and compiles nothing
+      if (!count) return [];
+      const teamMarks = createTeamMarks(info, load);
+      team = teamMarks;
+      owned.push(teamMarks.atlas);
       return [
         ...nearMeshJobs((geometry) => {
           nearGeometry = geometry;
         }),
+        ...teamMarks.atlas.jobs(renderer),
         {
           label: 'rival far mesh and material',
           weight: 1,
@@ -196,9 +205,9 @@ export const createRivals: TCreateRivals = ({ renderer, load, fontsReady }, info
             if (!nearGeometry) throw new Error('rivals built out of order: no near mesh yet');
             const wheelAtlas = canvas(RIVAL_WHEEL_ATLAS, RIVAL_WHEEL_ATLAS).c;
             drawWheelAtlas(wheelAtlas);
-            const wheel = wheelTexture(wheelAtlas, load);
+            const wheel = wheelTexture(wheelAtlas, load, fontsReady);
             const carbon = weave(load);
-            const material = createRivalMaterial(info, { weave: carbon, wheel, marks: marks.atlas }, light);
+            const material = createRivalMaterial(info, { weave: carbon, wheel, marks: marks.atlas }, teamMarks, light);
             near = instanced(nearGeometry, material, count, 'rivals near');
             far = instanced(farMesh(), material, count, 'rivals far');
             const shadowMap = shadowTexture();
@@ -266,7 +275,7 @@ export const createRivals: TCreateRivals = ({ renderer, load, fontsReady }, info
         const p = position[k];
         const distance = p.distanceTo(eye);
 
-        // the chapter tag fades toward showing or hiding, whether or not the car is in view
+        // the driver tag fades toward showing or hiding, whether or not the car is in view
         const gap = rival.progress - field.playerProgress;
         const wants = (k === ahead && gap > 0 && gap <= TAG.aheadM) || Math.abs(gap) <= TAG.alongsideM;
         tagAlpha[k] = clamp(tagAlpha[k] + (wants ? 1 : -1) * (dt > 0 ? dt / TAG.fadeS : 1), 0, 1);
@@ -330,7 +339,8 @@ export const createRivals: TCreateRivals = ({ renderer, load, fontsReady }, info
       lamps = lampGain(tier);
     },
     rebuildGpu() {
-      // canvas textures upload again by themselves and nothing here renders to a target
+      // the team marks' canvas is freed after its upload; the other canvas textures upload again by themselves
+      team?.atlas.rebuildGpu(renderer);
     },
     dispose() {
       for (const item of owned) item.dispose();

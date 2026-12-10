@@ -94,16 +94,18 @@ html.is-locked {
 // #endregion
 
 // #region Layout: one column template with named lines, so any child sits at read, wide, max or bleed width
+$columns:
+  [bleed-start] minmax(var(--gutter), 1fr)
+  [max-start] minmax(0, calc((var(--max) - var(--wide)) / 2))
+  [wide-start] minmax(0, calc((var(--wide) - var(--read)) / 2))
+  [read-start] min(var(--read), 100% - 2 * var(--gutter)) [read-end]
+  minmax(0, calc((var(--wide) - var(--read)) / 2)) [wide-end]
+  minmax(0, calc((var(--max) - var(--wide)) / 2)) [max-end]
+  minmax(var(--gutter), 1fr) [bleed-end];
+
 .case {
   display: grid;
-  grid-template-columns:
-    [bleed-start] minmax(var(--gutter), 1fr)
-    [max-start] minmax(0, calc((var(--max) - var(--wide)) / 2))
-    [wide-start] minmax(0, calc((var(--wide) - var(--read)) / 2))
-    [read-start] min(var(--read), 100% - 2 * var(--gutter)) [read-end]
-    minmax(0, calc((var(--wide) - var(--read)) / 2)) [wide-end]
-    minmax(0, calc((var(--max) - var(--wide)) / 2)) [max-end]
-    minmax(var(--gutter), 1fr) [bleed-end];
+  grid-template-columns: $columns;
   padding-bottom: var(--s-8);
 }
 
@@ -372,10 +374,117 @@ a.prov:focus-visible {
 .case-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
   margin-top: var(--s-5);
 
   .deck {
     margin-top: var(--s-4);
+  }
+}
+
+.case-hero__numbers {
+  display: grid;
+  gap: var(--s-4);
+  align-content: end;
+
+  .metric__value {
+    display: block;
+    font-size: clamp(30px, 3.4vw, 44px);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+}
+
+.case-shots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+
+  li {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top;
+  }
+}
+
+.case-shots__lead {
+  grid-column: 1 / -1;
+}
+
+@media (width >= 900px) {
+  .case-shots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .case-shots__lead {
+    grid-column: auto;
+  }
+}
+
+// the rest of the story folds under one pill; its body keeps the page's column template
+.case__story > .case-full {
+  grid-column: bleed;
+  margin-top: var(--s-7);
+}
+
+.case-full__open {
+  display: flex;
+  justify-content: center;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 0 26px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--bg-raise);
+    font: 600 16px / 1 var(--sans);
+    color: var(--text);
+  }
+
+  span::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid var(--accent);
+    border-bottom: 2px solid var(--accent);
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  &:hover span {
+    border-color: var(--accent);
+  }
+}
+
+.case-full[open] > .case-full__open span::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.case-full__body {
+  display: grid;
+  grid-template-columns: $columns;
+
+  > * {
+    grid-column: read;
+    min-width: 0;
   }
 }
 
@@ -451,24 +560,11 @@ a.prov:focus-visible {
   }
 }
 
-// the chapter index continues the left column, so a tall ledger never leaves it empty
 @media (width >= 1024px) {
   .case-hero {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    grid-template-rows: auto 1fr;
     column-gap: var(--s-8);
-  }
-
-  .case-hero .ledger {
-    grid-area: 1 / 2 / 3 / 3;
-    align-self: end;
-    margin-top: 0;
-  }
-
-  .case-index {
-    grid-area: 2 / 1;
-    align-self: start;
-    margin-top: var(--s-6);
+    align-items: end;
   }
 }
 // #endregion
@@ -1587,6 +1683,7 @@ html.case-ready .turn:not([data-turn-marker='none']) .turn__marker {
   }
 
   .top nav,
+  .top__menu,
   .crumbs,
   .case-index,
   .pager,
@@ -1597,9 +1694,10 @@ html.case-ready .turn:not([data-turn-marker='none']) .turn__marker {
   // the shell paints the header bar dark and frosted; on paper it is the name over a rule
   .top {
     position: static;
-    background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+
+    &::before {
+      display: none;
+    }
   }
 
   .stage:is([data-stage='auto'], [data-stage='reader']) .stage__frame {

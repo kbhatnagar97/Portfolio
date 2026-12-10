@@ -1,18 +1,18 @@
 // The car's limits (gdd 5.2, v3 section 5): drive, drag, brakes and the grip that grows with downforce. Tiny pure
 // functions, so the optimiser inlines them into the step and no double is boxed on the way in or out.
 export const G = 9.81;
-const DRIVE_CAP = 11; // m/s², traction at launch
-export const DRIVE_POWER = 640; // m²/s³: full throttle gives 640 / v
-export const DRAG = 0.000877; // per metre with the aero closed: 315 km/h at full power
-export const AERO_DRAG = 0.78; // drag share with the straight line mode fully open: 343 km/h
+const DRIVE_CAP = 14; // m/s², traction at launch
+export const DRIVE_POWER = 1050; // m²/s³, a little over a real car's power to weight for short laps: full throttle gives 1050 / v
+export const DRAG = 0.001148; // per metre with the aero closed: 350 km/h at full power
+export const AERO_DRAG = 0.836; // drag share with the straight line mode fully open: 370 km/h
 export const TOW_DRAG = 0.25; // drag share a full tow removes
-export const BOOST_POWER = 80; // m²/s³ on top of the drive term while boosting: 356 km/h with the aero open
+export const BOOST_POWER = 100; // m²/s³ on top of the drive term while boosting: 380 km/h with the aero open
 const ROLLING = 0.6; // m/s²
 const ENGINE_BRAKE = 1.0; // m/s² with the throttle shut
-const BRAKE_G = 2;
-const BRAKE_AERO_G = 0.0002; // g per (m/s)²
-const BRAKE_CAP_G = 4;
-const GRIP_G = 1.8;
+const BRAKE_G = 2.2;
+const BRAKE_AERO_G = 0.00035; // g per (m/s)²: about 5 g from 330 km/h, as the real cars
+const BRAKE_CAP_G = 5;
+const GRIP_G = 2.4; // a touch over the real cars: short, quick laps
 const GRIP_AERO_G = 0.0005; // g per (m/s)²
 const GRIP_CAP_G = 4;
 const AERO_CAP_V2 = (GRIP_CAP_G - GRIP_G) / GRIP_AERO_G; // v² where grip reaches its cap

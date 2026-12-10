@@ -149,17 +149,46 @@ const siteLink = (c: ICase) => {
   return l ? `<p class="case-link"><a class="pill pill--out" href="${esc(l.href)}"${l.href.startsWith('/') ? '' : ' rel="noopener"'}><span>${esc(l.label)}</span></a></p>\n` : '';
 };
 
-// the page's one h1; the kicker sits in the meta row under the deck, never above the title
+// the first screen ends here: the page shows what is above it and folds the rest under "Read the full write up"
+export const HERO_END = '<!-- the first screen ends here -->';
+const GLANCE_NUMBERS = 3;
+
+const isImage = (v: unknown): v is IImage =>
+  typeof v === 'object' && v !== null && typeof (v as IImage).src === 'string' && typeof (v as IImage).width === 'number' && typeof (v as IImage).alt === 'string';
+
+const imagesIn = (v: unknown, out: IImage[] = []): IImage[] => {
+  if (isImage(v)) out.push(v);
+  if (typeof v === 'object' && v !== null) for (const x of Object.values(v)) imagesIn(x, out);
+  return out;
+};
+
+// the poster, then the glance images, each one already described in the case's blocks
+const glanceShots = (c: ICase) => {
+  const all = imagesIn(c.blocks);
+  const picked = (c.glance ?? []).map((src) => all.find((i) => i.src === src) ?? fail(c, `glance: "${src}" is not an image in blocks`));
+  return `<ul class="case-shots w-wide" aria-label="Screens">
+<li class="case-shots__lead">${posterImg(c.poster)}</li>
+${picked.map((i) => `<li>${img(i)}</li>`).join('\n')}
+</ul>`;
+};
+
+// the page's one h1; the kicker sits in the meta row under the deck, never above the title. One screen: the problem,
+// three numbers and three images; the purposes, the full ledger and the chapter index open the full write up.
 export const hero = (c: ICase, index: IChapterLink[] = []) => {
   const meta = [c.kicker, c.industry, c.role, c.year].filter((x) => x.trim());
+  const numbers = c.impact.slice(0, GLANCE_NUMBERS);
   return `<header class="case-hero w-wide">
 <div class="case-hero__main">
 <h1 class="title">${esc(c.title)}</h1>
-${c.deck ? `<p class="deck">${esc(c.deck)}</p>\n` : ''}${c.status ? `${caseStatus(c.status)}\n` : ''}${siteLink(c)}${meta.length ? `<p class="case-meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('')}</p>\n` : ''}${purposes(c.purposes)}
-</div>
+${c.deck ? `<p class="deck">${esc(c.deck)}</p>\n` : ''}${c.status ? `${caseStatus(c.status)}\n` : ''}${siteLink(c)}${meta.length ? `<p class="case-meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('')}</p>\n` : ''}</div>
+${numbers.length ? `<div class="case-hero__numbers">${numbers.map((m) => metricTile(c, m)).join('')}</div>\n` : ''}</header>
+${glanceShots(c)}
+${HERO_END}
+<div class="case-more w-wide">
+${purposes(c.purposes)}
 ${ledger(c)}
 ${chapterIndex(index)}
-</header>`;
+</div>`;
 };
 
 export const chapter = (id: string, title: string, body: string, o: { cls?: string } = {}) => `<section class="ch${o.cls ? ` ${esc(o.cls)}` : ''}" id="${esc(id)}" aria-labelledby="${esc(id)}-h">

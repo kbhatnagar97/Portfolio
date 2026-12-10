@@ -2,6 +2,7 @@ import type { Plugin, Rollup } from 'vite';
 import { withSsr } from '../../html/ssr';
 import { OVERVIEW } from '../registry';
 import { assertCaseIsolation, assertHomeLean, entryAssets } from './assets';
+import type { TPageShell } from '../../html/shell';
 import { casePage, overviewPage } from './pages';
 import { LISTED, SELECTED } from './select';
 import type { ICase, ICaseCard, TCaseRender, TOverviewRender } from './types';
@@ -46,21 +47,21 @@ export const caseCards = (): Plugin => ({
 // #endregion
 
 // #region Pages
-// called at the end of site-seo's generateBundle, so the pages share its root and Updated date
-export const emitCasePages = async (ctx: Rollup.PluginContext, bundle: Rollup.OutputBundle, o: { root: string; today: string }) => {
+// called at the end of site-seo's generateBundle, so the pages share its root, stylesheets and Updated date
+export const emitCasePages = async (ctx: Rollup.PluginContext, bundle: Rollup.OutputBundle, root: string, shell: TPageShell) => {
   assertHomeLean(bundle);
-  await withSsr(o.root, [], async (load) => {
+  await withSsr(root, [], async (load) => {
     for (const c of SELECTED) {
       const name = `case-${c.slug}`;
       const assets = entryAssets(bundle, name);
       assertCaseIsolation(bundle, name, assets);
       const { default: render } = (await load(`/src/cases/${c.slug}/page.ts`)) as { default: TCaseRender };
-      ctx.emitFile({ type: 'asset', fileName: `case-studies/${c.slug}/index.html`, source: casePage(c, render(c), assets, o.today, LISTED) });
+      ctx.emitFile({ type: 'asset', fileName: `case-studies/${c.slug}/index.html`, source: casePage(c, render(c), assets, shell, LISTED) });
     }
     const assets = entryAssets(bundle, 'case-overview');
     assertCaseIsolation(bundle, 'case-overview', assets);
     const { default: render } = (await load('/src/cases/overview/page.ts')) as { default: TOverviewRender };
-    ctx.emitFile({ type: 'asset', fileName: 'case-studies/index.html', source: overviewPage(OVERVIEW, render(OVERVIEW, LISTED), assets, o.today, LISTED) });
+    ctx.emitFile({ type: 'asset', fileName: 'case-studies/index.html', source: overviewPage(OVERVIEW, render(OVERVIEW, LISTED), assets, shell, LISTED) });
   });
 };
 // #endregion

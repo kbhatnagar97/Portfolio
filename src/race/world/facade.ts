@@ -1,14 +1,19 @@
 // One unlit material for everything in the city mesh: towers whose windows are a deterministic pattern in metres,
-// podiums with shopfront glow and cornice lines, crown lights, the masts and their lamp heads, the orb and the wheel.
-// At night these surfaces show their own light, so the shader skips the lighting and keeps the fog. Where a pattern
-// shrinks under a couple of pixels it gives way to its mean, so the strip never shimmers at speed.
-import { ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
+// floodlit stone, podiums with shopfront glow and cornice lines, crown lights, lit iron lattice, the masts and their
+// lamp heads, and the wheel. At night these surfaces show their own light, so the shader skips the lighting and keeps
+// the fog. Where a pattern shrinks under a couple of pixels it gives way to its mean, so the strip never shimmers at speed.
+import { ShaderMaterial, UniformsLib, UniformsUtils, type Color } from 'three';
 import type { IFarBand } from './far';
+import type { IPaint } from './geometry';
 
 /** What a city vertex is, in aFacade.z. */
-export const FACADE = { tower: 0, podium: 1, crown: 2, plain: 3, lamp: 4, orb: 5, wheel: 6 } as const;
-/** aFacade: seed 0..1, a kind's own number (lit share of a tower, height of a podium), kind, glow (linear radiance). */
+export const FACADE = { tower: 0, podium: 1, crown: 2, plain: 3, lamp: 4, wheel: 5, stone: 6, lattice: 7 } as const;
+/** aFacade: seed 0..1, a kind's own number (lit share of a tower, below 0 for stone without windows, height of a
+ * podium), kind, glow (linear radiance; for a tower, its height in metres when it carries a sign band, else 0). */
 export const FACADE_EXTRAS = [{ name: 'aFacade', size: 4 }] as const;
+
+/** A city part's paint, its aFacade in order. */
+export const facadePaint = (colour: Color, seed: number, param: number, kind: number, glow = 0): IPaint => ({ colour, extras: [seed, param, kind, glow] });
 
 /** GLSL helpers the world's pattern shaders share: a cell hash, and a band's pixel coverage. */
 export const PATTERN_GLSL = /* glsl */ `
@@ -31,12 +36,10 @@ attribute vec4 aFacade;
 varying vec2 vMetres;
 varying vec3 vTint;
 varying vec4 vFacade;
-varying vec3 vNormalW;
 void main() {
   vMetres = uv;
   vTint = color;
   vFacade = aFacade;
-  vNormalW = normal;
   #include <begin_vertex>
   #include <project_vertex>
   #include <fog_vertex>
@@ -50,7 +53,6 @@ uniform float uTime;
 varying vec2 vMetres;
 varying vec3 vTint;
 varying vec4 vFacade;
-varying vec3 vNormalW;
 
 const vec2 CELL = vec2( 3.2, 3.5 ); // a bay and a storey
 const float WINDOW = 0.55; // a lit window at its brightest, linear radiance
@@ -58,7 +60,15 @@ const float WALL = 0.35; // share of the tint a dark wall shows in the glow of t
 
 ${PATTERN_GLSL}
 
-vec3 tower( float seed, float lit ) {
+// a room's light: mostly warm, some cool white, now and then a coloured screen or a gold suite
+vec3 roomLight( float pick ) {
+  return pick < 0.55 ? vec3( 1.0, 0.72, 0.42 ) : pick < 0.8 ? vec3( 0.85, 0.9, 1.0 ) : pick < 0.88 ? vec3( 1.0, 0.86, 0.5 )
+    : pick < 0.94 ? vec3( 0.35, 0.55, 1.0 ) : vec3( 1.0, 0.45, 0.7 );
+}
+
+// a hotel tower: storeys of windows split by slab lines, a mechanical floor every dozen or so storeys, and, where the
+// tower knows its height, a lit sign band along the top
+vec3 tower( float seed, float lit, vec3 wall, vec3 glass, float height ) {
   vec2 q = vMetres / CELL;
   vec2 cell = floor( q );
   vec2 f = fract( q ) - 0.5;
@@ -72,14 +82,45 @@ vec3 tower( float seed, float lit ) {
   // whole floors dark or lit, as a hotel at night, else window by window
   float storey = cityHash( vec2( cell.y, seed * 31.0 ) );
   float on = storey < 0.1 ? 0.0 : storey > 0.96 ? 1.0 : step( cityHash( cell + seed * 97.0 ), lit );
-  vec3 warm = fract( seed * 7.3 ) > 0.7 ? vec3( 0.8, 0.88, 1.0 ) : vec3( 1.0, 0.74, 0.46 );
-  // curtains drawn or open: most lit windows are dim, a few bright
-  vec3 light = warm * ( 0.3 + 0.7 * cityHash( cell * 1.7 + seed ) ) * WINDOW;
-  vec3 glass = vTint * 0.6 + vec3( 0.004, 0.006, 0.01 );
-  vec3 near = mix( vTint * WALL, mix( glass, light, on ), inside );
+  // a mechanical floor: no rooms, a pale band with a light line along it
+  float every = 10.0 + floor( seed * 7.0 );
+  float plant = step( every - 1.0, mod( cell.y, every ) ) * step( 2.0, cell.y );
+  vec3 tint = fract( seed * 7.3 ) > 0.7 ? vec3( 0.8, 0.88, 1.0 ) : vec3( 1.0, 0.74, 0.46 );
+  vec3 room = mix( tint, roomLight( cityHash( cell * 2.3 + seed * 11.0 ) ), 0.65 );
+  // curtains drawn or open: most lit windows are dim, a few bright; the low floors catch the street's glow
+  float street = 1.0 + 0.6 * exp( -vMetres.y / 25.0 );
+  vec3 light = room * ( 0.3 + 0.7 * cityHash( cell * 1.7 + seed ) ) * WINDOW * street;
+  vec3 near = mix( wall, mix( glass, light, on ), inside * ( 1.0 - plant ) );
+  near += plant * ( wall * 0.6 + tint * WINDOW * 0.5 * band( f.y, -0.08, 0.08 ) );
+  // the slab edge between storeys, a thin pale line in the wall's colour
+  near += wall * 0.8 * band( f.y, 0.44, 0.5 );
   float share = open.x * open.y;
-  vec3 mean = vTint * WALL * ( 1.0 - share ) + ( glass * ( 1.0 - lit ) + warm * 0.65 * WINDOW * lit ) * share;
-  return mix( near, mean, smoothstep( 0.25, 0.6, max( fw.x, fw.y ) ) );
+  vec3 mean = wall * ( 1.0 - share ) + ( glass * ( 1.0 - lit ) + tint * 0.65 * WINDOW * lit ) * share;
+  vec3 colour = mix( near, mean, smoothstep( 0.25, 0.6, max( fw.x, fw.y ) ) );
+  // the sign band: the hotel's colour under its roof line, a slow shimmer along it
+  float sign = height > 0.0 ? band( vMetres.y, height - 7.0, height - 1.5 ) : 0.0;
+  vec3 signColour = 0.6 + 0.4 * cos( 6.2831 * ( seed * 3.7 + vec3( 0.0, 0.33, 0.67 ) ) );
+  return colour + sign * signColour * ( 1.6 + 0.4 * sin( vMetres.x * 0.2 - uTime * 1.1 ) );
+}
+
+// pale stone washed by floodlights from the street, brightest low down; dark glass in its windows, if it has any
+vec3 stone( float seed, float lit ) {
+  vec3 wall = vTint * ( 0.45 + 0.55 * exp( -vMetres.y / 50.0 ) );
+  return lit < 0.0 ? wall : tower( seed, lit, wall, vec3( 0.01, 0.012, 0.018 ), 0.0 );
+}
+
+// coverage of lines width wide (in cells) at every whole x, their mean once a cell is under a few pixels
+float lines( float x, float width ) {
+  float w = max( fwidth( x ), 1e-4 );
+  float cover = smoothstep( 0.5 - 0.5 * width - w, 0.5 - 0.5 * width + w, abs( fract( x ) - 0.5 ) );
+  return mix( cover, width, smoothstep( 0.2, 0.5, w ) );
+}
+
+// riveted iron lit from within: crossed braces and girders in the tint, dark between
+vec3 lattice( float glow ) {
+  vec2 q = vMetres / 3.0;
+  float iron = max( max( lines( q.x + q.y, 0.16 ), lines( q.x - q.y, 0.16 ) ), lines( vMetres.y / 6.0, 0.14 ) );
+  return vTint * ( 0.05 + glow * iron );
 }
 
 vec3 podium( float seed, float height, float glow ) {
@@ -100,25 +141,6 @@ vec3 crown( float glow ) {
   return vTint * glow * chase * ( 0.25 + 0.75 * fins );
 }
 
-// the orb's skin: a band of colour climbing it and a swirl turning round it, each about half a minute a cycle
-vec3 orb( float glow ) {
-  vec3 n = normalize( vNormalW );
-  float t = uTime * 0.02;
-  float climb = sin( n.y * 3.2 - t * 9.0 );
-  float swirl = sin( atan( n.z, n.x ) * 2.0 + n.y * 2.5 + t * 6.0 );
-  float k = 0.5 + 0.25 * ( climb + swirl );
-  vec3 deep = vec3( 0.03, 0.08, 0.6 );
-  vec3 magenta = vec3( 0.8, 0.08, 0.5 );
-  vec3 amber = vec3( 1.0, 0.45, 0.1 );
-  vec3 colour = k < 0.5 ? mix( deep, magenta, k * 2.0 ) : mix( magenta, amber, k * 2.0 - 1.0 );
-  // the skin's lamp grid (its uv counts lamps), which melts into the mean further off
-  vec2 grid = vMetres;
-  vec2 g = abs( fract( grid ) - 0.5 );
-  vec2 gw = fwidth( grid );
-  float pucks = mix( 1.0 - smoothstep( 0.25, 0.25 + gw.x + gw.y, max( g.x, g.y ) ), 0.25, smoothstep( 0.2, 0.5, max( gw.x, gw.y ) ) );
-  return colour * glow * ( 0.35 + 1.2 * pucks );
-}
-
 vec3 wheel( float glow ) {
   float hue = vMetres.x * 6.2831 + uTime * 0.15;
   vec3 colour = 0.55 + 0.45 * cos( hue + vec3( 0.0, 2.1, 4.2 ) );
@@ -129,13 +151,14 @@ void main() {
   float seed = vFacade.x;
   float kind = vFacade.z;
   float glow = vFacade.w;
-  vec3 colour = kind < 0.5 ? tower( seed, vFacade.y )
+  vec3 colour = kind < 0.5 ? tower( seed, vFacade.y, vTint * WALL, vTint * 0.6 + vec3( 0.004, 0.006, 0.01 ), glow )
     : kind < 1.5 ? podium( seed, vFacade.y, glow )
     : kind < 2.5 ? crown( glow )
     : kind < 3.5 ? vTint * WALL
     : kind < 4.5 ? vTint * glow
-    : kind < 5.5 ? orb( glow )
-    : wheel( glow );
+    : kind < 5.5 ? wheel( glow )
+    : kind < 6.5 ? stone( seed, vFacade.y )
+    : lattice( glow );
   gl_FragColor = vec4( colour, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -1,0 +1,765 @@
+// /about/: hero with the portrait, the promotion ladder, the tools ranked by use, the how I work strip, the credentials
+// wall and the latest LinkedIn posts. Phone first; the wide layouts start at 960 px.
+
+$wide: '(min-width: 960px)';
+
+// #region Shared blocks
+.ab-sec {
+  margin-top: clamp(96px, 12vw, 168px);
+  scroll-margin-top: 88px;
+}
+
+.ab-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: clamp(28px, 4vw, 48px);
+
+  .eyebrow {
+    margin: 0;
+  }
+
+  h2 {
+    font: 700 clamp(32px, 4.6vw, 60px) / 1 var(--sans);
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+}
+
+.ab-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 48px 0 16px;
+  font: 500 12px/1.4 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+
+  small {
+    font-size: 12px;
+    color: var(--sun);
+  }
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font: 500 12px/1.2 var(--mono);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.tag--red {
+  border-color: rgb(255 48 72 / 0.5);
+  background: rgb(255 48 72 / 0.12);
+}
+
+.ab-quote {
+  margin: clamp(32px, 4vw, 48px) 0 0;
+  padding-left: 20px;
+  border-left: 3px solid var(--red);
+
+  p {
+    max-width: 30ch;
+    margin: 0;
+    font: italic 400 clamp(26px, 3vw, 40px) / 1.2 var(--serif);
+    letter-spacing: -0.01em;
+  }
+}
+
+.ab-more {
+  margin: 32px 0 0;
+}
+// #endregion
+
+// #region Hero
+.ab-hero {
+  display: grid;
+  gap: 28px;
+  padding-top: clamp(20px, 5vw, 64px);
+}
+
+.ab-hero__text {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.ab-hero__name {
+  margin: 0;
+  // the longer word just fits the column: the face is about 6.4 of its em wide over BHATNAGAR
+  font-size: min(15.4cqi, 150px);
+
+  span {
+    display: block;
+  }
+
+  span + span {
+    color: var(--sun);
+  }
+}
+
+.ab-hero__role {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  max-width: none;
+  margin: 24px 0 0;
+  font: 500 13px/1.5 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--soft);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  span::before {
+    content: '';
+    width: 14px;
+    height: 5px;
+    background: linear-gradient(90deg, var(--red) 0 50%, var(--sun) 50% 100%);
+    transform: skewX(-24deg);
+  }
+}
+
+.ab-hero__quote {
+  margin: 28px 0 0;
+
+  p {
+    max-width: 26ch;
+    margin: 0;
+    font: italic 400 clamp(26px, 2.6vw, 36px) / 1.2 var(--serif);
+    letter-spacing: -0.01em;
+  }
+}
+
+.ab-hero__by {
+  margin: 16px 0 0;
+  color: var(--muted);
+}
+
+.ab-jump ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.ab-hero__pic {
+  position: relative;
+  order: -1;
+  margin: 0;
+
+  img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    object-position: 50% 22%;
+    // the home shows this portrait in colour; here it is a tighter, monochrome crop until a second photo exists
+    filter: grayscale(1) contrast(1.08);
+    border: 1px solid var(--line-strong);
+    border-radius: 24px;
+    box-shadow: 0 40px 120px -48px rgb(255 194 26 / 0.45);
+  }
+
+  // the race chevron, the site's mark, pinned to the frame
+  &::after {
+    content: '';
+    position: absolute;
+    left: 20px;
+    bottom: 20px;
+    width: 56px;
+    height: 12px;
+    background: linear-gradient(90deg, var(--red) 0 50%, var(--sun) 50% 100%);
+    transform: skewX(-24deg);
+  }
+}
+
+@media #{$wide} {
+  .ab-hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: center;
+    gap: clamp(40px, 5vw, 88px);
+    min-height: min(820px, calc(100svh - 64px));
+  }
+
+  .ab-hero__pic {
+    order: 0;
+
+    img {
+      aspect-ratio: 4 / 5;
+      max-height: calc(100svh - 128px);
+    }
+  }
+}
+// #endregion
+
+// #region Career ladder: rungs rise left to right, each as wide as the months spent on it
+.ladder {
+  display: grid;
+  gap: 0;
+}
+
+.rung {
+  position: relative;
+  padding: 0 0 28px 32px;
+
+  // the phone's vertical line and its dot
+  &::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 10px;
+    bottom: 0;
+    width: 2px;
+    background: var(--line-strong);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--sun);
+    border-radius: 50%;
+    background: var(--bg);
+  }
+
+  &:last-child::before {
+    display: none;
+  }
+}
+
+.rung--now::after {
+  background: var(--sun);
+  box-shadow: 0 0 0 5px rgb(255 194 26 / 0.18);
+}
+
+.rung__date {
+  display: block;
+  font: 500 12.5px/1.4 var(--mono);
+  color: var(--muted);
+
+  b {
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--sun);
+    font-weight: 600;
+    color: var(--bg);
+  }
+}
+
+.rung__role {
+  margin: 4px 0 10px;
+  font: 600 clamp(19px, 1.6vw, 22px) / 1.2 var(--sans);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.rung__lead {
+  margin-top: 18px;
+  padding-left: 14px;
+  border-left: 2px solid var(--red);
+}
+
+.rung__bar {
+  display: none;
+}
+
+@media #{$wide} {
+  .ladder {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .rung {
+    display: flex;
+    flex: var(--grow) 1 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 176px;
+    padding: 0;
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+
+  .rung__text {
+    padding: 0 12px 16px 2px;
+  }
+
+  .rung__bar {
+    display: block;
+    height: calc(var(--level) * 52px);
+    border: 1px solid var(--line-strong);
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    background: linear-gradient(180deg, var(--surface-2), transparent 85%), var(--bg-raise);
+  }
+
+  // the lead years shade the rest of the rung red
+  .rung:has(.rung__lead) .rung__bar {
+    background:
+      linear-gradient(90deg, transparent var(--at), rgb(255 48 72 / 0.2) var(--at)),
+      linear-gradient(180deg, var(--surface-2), transparent 85%),
+      var(--bg-raise);
+  }
+
+  .rung__lead {
+    position: absolute;
+    left: var(--at);
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: calc(var(--level) * 52px);
+    margin: 0;
+    padding: 0 0 0 14px;
+    border-left: 2px solid var(--red);
+
+    .rung__role {
+      margin: 2px 0 8px;
+    }
+  }
+
+  .rung--now .rung__bar {
+    border-color: rgb(255 194 26 / 0.7);
+    background: linear-gradient(180deg, rgb(255 194 26 / 0.85), rgb(255 194 26 / 0.18));
+    box-shadow: 0 -12px 80px -12px rgb(255 194 26 / 0.45);
+  }
+
+  // the floor the rungs stand on
+  .ladder {
+    padding-bottom: 2px;
+    background: linear-gradient(var(--line-strong), var(--line-strong)) bottom / 100% 2px no-repeat;
+  }
+}
+
+.early {
+  display: grid;
+  border-top: 1px solid var(--line);
+
+  li {
+    display: grid;
+    gap: 2px 24px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.early__y {
+  font: 500 12.5px/1.6 var(--mono);
+  color: var(--sun);
+}
+
+.early__p {
+  font-weight: 600;
+}
+
+.early__w {
+  color: var(--soft);
+
+  .tag {
+    margin-left: 6px;
+  }
+}
+
+@media (min-width: 720px) {
+  .early li {
+    grid-template-columns: 9rem minmax(10rem, 14rem) minmax(0, 1fr);
+    align-items: baseline;
+  }
+}
+// #endregion
+
+// #region Tools ranked by use: one bar per tool, as long as its share of the most used
+.ab-lede {
+  margin: -16px 0 28px;
+  font-size: 17px;
+  color: var(--soft);
+}
+
+.bars {
+  display: grid;
+  gap: 10px;
+  max-width: 880px;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 9rem) minmax(0, 1fr) 2.5ch;
+    align-items: center;
+    gap: 14px;
+  }
+}
+
+.bars__k {
+  font: 600 16px/1.2 var(--sans);
+}
+
+.bars__bar {
+  height: 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+
+  &::before {
+    content: '';
+    display: block;
+    width: calc(var(--w) * 100%);
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--red), var(--sun));
+  }
+}
+
+.bars__n {
+  font: 600 15px/1 var(--mono);
+  color: var(--sun);
+  text-align: right;
+}
+// #endregion
+
+// #region How I work strip
+.strip {
+  display: grid;
+  gap: 20px;
+}
+
+.strip__l {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  font: 600 12px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tone);
+
+  &::after {
+    content: '';
+    flex: 1;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--tone), transparent);
+  }
+}
+
+.strip__g--me {
+  --tone: var(--sun);
+}
+
+.strip__g--agents {
+  --tone: var(--play-violet);
+}
+
+.strip__steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 92px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--tone);
+    border-radius: 12px;
+    background: var(--bg-raise);
+    font: 500 16px/1.3 var(--sans);
+  }
+
+  span {
+    font: 500 12px/1 var(--mono);
+    color: var(--tone);
+  }
+}
+
+.strip__gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  max-width: none;
+  margin: 0;
+  border-radius: 12px;
+  // a chequered flag edge over the sun
+  background:
+    repeating-conic-gradient(var(--bg) 0 25%, var(--text) 0 50%) left / 16px 16px repeat-y,
+    var(--sun);
+  background-clip: padding-box;
+  padding-left: 16px;
+  font: 700 16px/1.2 var(--sans);
+  color: var(--bg);
+}
+
+@media #{$wide} {
+  .strip {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .strip__g {
+    display: flex;
+    flex: var(--n) 1 0;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .strip__steps {
+    flex: 1;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+
+    li {
+      min-height: 132px;
+    }
+  }
+
+  .strip__gate {
+    flex: none;
+    align-self: flex-end;
+    width: 150px;
+    min-height: 132px;
+    padding: 0 12px 0 28px;
+    text-align: center;
+  }
+}
+// #endregion
+
+// #region Credentials wall
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 479px) {
+  .wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.cred {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-raise);
+  transition: border-color 0.25s var(--ease);
+
+  &:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.cred__open {
+  display: block;
+  aspect-ratio: 4 / 3;
+  // without it a tall scan stretches the box past 4:3 and every row grows to match
+  min-height: 0;
+  padding: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(90% 80% at 50% 40%, rgb(160 182 235 / 0.12), transparent 70%), #0a1020;
+  cursor: zoom-in;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.5));
+    transition: transform 0.4s var(--ease);
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+.cred__meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px;
+
+  h4 {
+    font: 600 15px/1.3 var(--sans);
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    margin: 0;
+    font: 500 12px/1.4 var(--mono);
+    color: var(--muted);
+  }
+}
+
+.cred__verify {
+  align-self: flex-start;
+  margin-top: auto;
+  padding-top: 6px;
+  font: 500 12px/1.4 var(--mono);
+  color: var(--sun);
+
+  &::after {
+    content: ' \2197';
+    content: ' \2197' / '';
+  }
+}
+
+.sheet {
+  width: min(960px, 100vw - 24px);
+  max-height: calc(100svh - 24px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--bg-raise);
+  color: var(--text);
+
+  &::backdrop {
+    background: rgb(3 5 12 / 0.8);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  > img {
+    width: 100%;
+    max-height: 70svh;
+    object-fit: contain;
+    background: #0a1020;
+  }
+}
+
+.sheet__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 18px 20px 20px;
+
+  h4 {
+    font: 700 22px/1.2 var(--sans);
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    margin: 6px 0 0;
+    color: var(--soft);
+  }
+}
+
+.sheet__by {
+  font: 500 12.5px/1.4 var(--mono);
+
+  &,
+  & + p {
+    max-width: 52ch;
+  }
+}
+
+.sheet__acts {
+  display: flex;
+  gap: 10px;
+}
+// #endregion
+
+// #region Posts: a scroller on phones, the lead card plus a two by two grid on wide screens
+.posts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(76%, 300px);
+  gap: 14px;
+  overflow-x: auto;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 4px var(--gutter) 12px;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: thin;
+}
+
+.post {
+  scroll-snap-align: start;
+
+  a {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  img {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    transition: transform 0.4s var(--ease);
+  }
+}
+
+.post__m {
+  margin-top: 12px;
+  font: 500 12px/1.4 var(--mono);
+  color: var(--sun);
+}
+
+.post__t {
+  margin-top: 4px;
+  font: 600 17px/1.3 var(--sans);
+  letter-spacing: -0.015em;
+}
+
+.post__hook {
+  max-width: 40ch;
+  margin: 10px 0 0;
+  font: italic 400 clamp(20px, 1.8vw, 26px) / 1.3 var(--serif);
+  color: var(--soft);
+}
+
+@media #{$wide} {
+  .posts {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px 16px;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .post--lead {
+    grid-column: span 2;
+    grid-row: span 2;
+
+    .post__t {
+      font-size: 26px;
+    }
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .post a:hover img,
+  .cred:hover .cred__open img {
+    transform: translateY(-3px) scale(1.015);
+  }
+}
+// #endregion

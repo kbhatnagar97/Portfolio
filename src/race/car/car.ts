@@ -1,10 +1,11 @@
-// createCar (gdd 13): builds the car in load jobs, places it at each frame's blend of two simulation steps, and moves
-// the body, wheels, brakes, active flaps, lights, steering wheel, hands, sparks and the spin wobble from the latest
-// step. sync and update never allocate; every per frame value reaches the shaders through shared uniforms, so nothing
-// recompiles.
-import { Color, Group, Matrix4, Mesh, Object3D, Vector3 } from 'three';
+// createCar (gdd 13): builds the player's RB22 in load jobs, places it at each frame's blend of two simulation steps,
+// and moves the body, wheels, brakes, active flaps, lights, steering wheel, sparks and the spin wobble from the
+// latest step. sync and update never allocate; every per frame value reaches the shaders through shared uniforms, so
+// nothing recompiles.
+import { Group, Matrix4, Mesh, Object3D, Vector3 } from 'three';
 import type { BufferGeometry, Material } from 'three';
-import type { IBuildJob, ICarSnapshot, ICarView, TCreateCar } from '../contracts';
+import { createDecalAtlas } from '../brands/decal';
+import type { IBuildJob, ICarRigProps, ICarSnapshot, ICarView, TCreateCar } from '../contracts';
 import { aeroJobs } from './aero';
 import { bodyJobs } from './body';
 import { cockpitJobs } from './cockpit';
@@ -16,6 +17,7 @@ import { createMaterials, lampGain } from './materials';
 import type { ICarMaterials } from './materials';
 import { BIN_ATTRIBUTES, createBins } from './parts';
 import type { IBins } from './parts';
+import { RB22_BIG_MARKS, RB22_MARKS, rb22Decals } from './rb22';
 import { contactSpark, createSparks, floorSpark } from './sparks';
 import {
   ANCHOR_COCKPIT,
@@ -63,14 +65,8 @@ const GLOW_SPAN_C = 475;
 const PULSE_HZ = 2; // rain light while harvesting: under the three flashes a second of WCAG 2.3.1
 const AMBER_BELOW_KMH = 20;
 
-// Rev lights as the HUD strip (gdd 11.3): 5 green, 5 red, 5 blue; LED k lights from 0.82 + k × 0.16 / 14.
+// Shift lights as the HUD strip (gdd 11.3): they sweep from a level of 0.82 to full at 0.98.
 const RPM_MAX = 12000; // gdd 5.8; the strip's level is the revs over this
-const LED_GLOW = 5;
-const LED_RGB = new Float32Array(45);
-for (let k = 0; k < 15; k++) {
-  const c = new Color(k < 5 ? 0x2bd46a : k < 10 ? 0xff1a1a : 0x3d7bff).multiplyScalar(LED_GLOW);
-  LED_RGB.set([c.r, c.g, c.b], k * 3);
-}
 
 const PADDLE_S = 0.06;
 const DISPLAY_S = 1 / 15;
@@ -87,6 +83,9 @@ const PLANK_ON_ROAD = 0.008;
 
 // after a heavy hit the car's yaw swings about its pose while the simulation's spin01 decays
 const WOBBLE = { angle: 0.3, hz: 1.6 };
+
+/** The race position for the wheel's display, 0 to hide it; the loop hands it over once ICarRigProps carries it. */
+const placeOf = (props: Readonly<ICarRigProps>) => ('place' in props && typeof props.place === 'number' ? props.place : 0);
 
 /** Meshes merged from the build bins, the body ones on the sprung group. */
 const MESHES: readonly (readonly [keyof IBins, 'body' | 'root'])[] = [
@@ -128,6 +127,8 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
   };
   const sparks = createSparks(SPARK_POOL);
   root.add(sparks.lines);
+  const bigMarks = createDecalAtlas(RB22_BIG_MARKS, load, 'car big marks');
+  const marks = createDecalAtlas(RB22_MARKS, load, 'car marks');
   const sparkAt = new Vector3();
   const sparkVelocity = new Vector3();
 
@@ -246,8 +247,10 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       return [
         ...textureJobs(load, fontsReady, (t) => {
           textures = t;
-          materials = createMaterials(t);
+          materials = createMaterials(t, rb22Decals({ big: bigMarks, marks, art: t.art }));
         }),
+        ...bigMarks.jobs(renderer),
+        ...marks.jobs(renderer),
         ...bodyJobs(bins, detail),
         ...aeroJobs(bins, detail),
         ...wheelJobs(bins, detail),
@@ -258,10 +261,11 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
         })),
         ...cockpitJobs(
           detail,
+          load.anisotropy,
           () => need(materials, 'materials'),
           (built) => {
             cockpit = built;
-            body.add(built.wheel, built.arms, built.helmet);
+            body.add(built.wheel, built.helmet);
           },
         ),
         {
@@ -342,10 +346,7 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       const level = state.gear === 0 ? 0.82 + 0.16 * state.charge : state.rpm / RPM_MAX;
       const stepped = Math.round(clamp(level, 0, 1) * 200) / 200;
       const dark = level >= 0.98 && !props.calm && Math.floor(performance.now() / 200) % 2 === 0;
-      for (let k = 0; k < 15; k++) {
-        const lit = !dark && stepped >= 0.82 + (k * 0.16) / 14 ? 1 : 0;
-        for (let c = 0; c < 3; c++) u.leds.value[k * 3 + c] = LED_RGB[k * 3 + c] * lit;
-      }
+      if (props.camera !== 'chase') driver.lights(dark ? 0 : clamp((stepped - 0.82) / 0.16, 0, 1), dt);
 
       if (state.gear !== gear) {
         if (gear >= 0) {
@@ -363,11 +364,10 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       driver.pose(wheelAngle, shift > 0 ? pull : 0, shift < 0 ? pull : 0, lean, look);
       const onboard = props.camera !== 'chase';
       driver.wheel.visible = onboard;
-      driver.arms.visible = onboard;
       driver.helmet.visible = props.camera !== 'cockpit';
       if (onboard && (dt === 0 || (displayAge += dt) >= DISPLAY_S)) {
         displayAge = 0;
-        t.display.draw(state.gear, state.speed * 3.6, state.throttle, state.brake);
+        t.display.draw(state.gear, state.speed * 3.6, state.throttle, state.brake, placeOf(props));
       }
 
       const sparking = props.effects && !props.calm && share > 0;
@@ -401,6 +401,8 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       lamps = lampGain(tier);
     },
     async rebuildGpu(next) {
+      bigMarks.rebuildGpu(next);
+      marks.rebuildGpu(next);
       if (!contact) return;
       await contact.compile(next);
       contact.bake(next, body.matrix);
@@ -409,6 +411,8 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       for (const geometry of geometries) geometry.dispose();
       materials?.dispose();
       textures?.dispose();
+      bigMarks.dispose();
+      marks.dispose();
       cockpit?.dispose();
       contact?.dispose();
       sparks.dispose();

@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:race": "vite --config vite.race.config.ts",
-    "dev:crew": "vite --config vite.crew.config.ts",
-    "build": "tsc -b && vite build && vite build --config vite.race.config.ts && vite build --config vite.crew.config.ts",
+    "build": "tsc -b && vite build && vite build --config vite.race.config.ts",
     "lint": "eslint .",
     "preview": "vite preview",
     "add:achievement": "node scripts/add-achievement.mjs",

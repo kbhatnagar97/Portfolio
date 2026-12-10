@@ -1,0 +1,133 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { COPY, fill } from '../../content';
+import type { IFinishView, IHudSnapshot, IRaceActions, IStore } from '../../contracts';
+import { GAME_COPY } from '../../game/copy';
+import { VENUES, type IVenueInfo } from '../../venues';
+import { medalFor } from '../../venues/monaco/medal';
+import { Button } from './Button';
+import { points } from './format';
+import { drawShareCard } from './shareCard';
+import { useStoreValue } from './useStore';
+
+const ICON = { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
+
+const ICONS = {
+  overtake: <path d='M4 17l6-5-6-5M12 17l6-5-6-5' />,
+  token: <path d='M12 3l7 9-7 9-7-9z' />,
+  combo: <path d='M13 3L5 14h6l-1 7 8-11h-6z' />,
+  speed: <path d='M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-5' />,
+};
+
+const Stat = ({ icon, value, label }: { readonly icon: keyof typeof ICONS; readonly value: string; readonly label: string }) => (
+  <li className='hud-stat'>
+    <svg {...ICON}>{ICONS[icon]}</svg>
+    <b>{value}</b>
+    <span>{label}</span>
+  </li>
+);
+
+/** The flag drops: the place or the points, big over the fireworks, while the finish shot plays. */
+const Banner = ({ hud }: { readonly hud: IStore<IHudSnapshot> }) => {
+  const raced = useStoreValue(hud, (s) => s.mode === 'compete' && s.fieldSize > 1);
+  const position = useStoreValue(hud, (s) => s.position);
+  const score = useStoreValue(hud, (s) => s.points);
+  const title = !raced ? GAME_COPY.points(score) : position === 1 ? GAME_COPY.won : `P${position}`;
+  return (
+    <div className='hud-banner' data-gold={!raced || position === 1 || undefined} role='status'>
+      <i className='hud-flag' aria-hidden='true' />
+      <p className='hud-banner__title'>{title}</p>
+    </div>
+  );
+};
+
+/** After the celebration: the result in a handful of numbers and the three ways on, Race again first. */
+const Result = ({ result, other, actions }: { readonly result: IFinishView; readonly other: IVenueInfo; readonly actions: IRaceActions }) => {
+  const id = useId();
+  const again = useRef<HTMLButtonElement>(null);
+  const [copied, setCopied] = useState(false);
+  const raced = result.mode === 'compete' && result.fieldSize > 1;
+  const gained = raced && result.gained > 0 ? (result.gained === 1 ? COPY.finish.gainedOne : fill(COPY.finish.gained, { n: result.gained })) : null;
+  const best = result.best && !result.autodrive;
+  const medal = result.mode === 'collect' ? medalFor(result.collected, result.tokens) : null;
+  const card = useRef<File | null>(null);
+  useEffect(() => again.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    let current = true;
+    void drawShareCard(result).then((png) => {
+      if (current && png) card.current = new File([png], `race-${result.venue}.png`, { type: 'image/png' });
+    });
+    return () => {
+      current = false;
+    };
+  }, [result]);
+  // the card where the share sheet takes files (phones), the line with the link where it takes text, else the clipboard
+  const share = () => {
+    const files = card.current ? [card.current] : [];
+    if (files.length && navigator.canShare?.({ files })) {
+      navigator.share({ files, text: result.share }).catch(() => {});
+      return;
+    }
+    if (navigator.share) {
+      navigator.share({ text: result.share }).catch(() => {});
+      return;
+    }
+    actions.copyResult();
+    setCopied(true);
+  };
+  return (
+    <section className='hud-result' data-gold={!raced || result.position === 1 || undefined} aria-labelledby={id}>
+      <i className='hud-flag' aria-hidden='true' />
+      <p className='hud-result__venue'>{VENUES[result.venue].title}</p>
+      <h2 id={id} className='hud-result__title'>
+        {result.title}
+      </h2>
+      {(medal || gained || best) && (
+        <p className='hud-result__tags'>
+          {medal && (
+            <span className='is-medal' data-medal={medal}>
+              {COPY.finish.medals[medal]}
+            </span>
+          )}
+          {gained && <span>{gained}</span>}
+          {best && <span className='is-best'>{COPY.finish.best}</span>}
+        </p>
+      )}
+      <dl className='hud-result__main'>
+        <div>
+          <dt>{COPY.finish.time}</dt>
+          <dd>{result.raceTime}</dd>
+        </div>
+        {raced && (
+          <div>
+            <dt>{COPY.finish.points}</dt>
+            <dd>{points(result.points)}</dd>
+          </div>
+        )}
+      </dl>
+      <ul className='hud-result__stats'>
+        {raced ? (
+          <Stat icon='overtake' value={String(result.overtakes)} label={COPY.finish.overtakes} />
+        ) : (
+          <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={COPY.finish.collected} />
+        )}
+        <Stat icon='combo' value={fill(COPY.hud.combo, { n: result.bestCombo })} label={COPY.finish.combo} />
+        <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />
+      </ul>
+      <div className='hud-result__actions'>
+        <Button ref={again} className='hud-button hud-button--go' onClick={actions.restart}>
+          {COPY.finish.again}
+        </Button>
+        <a className='hud-button' href={other.page.path} data-hud>
+          {fill(COPY.finish.play, { venue: other.title })}
+        </a>
+        <Button onClick={share} aria-live='polite'>
+          {copied ? COPY.finish.copied : COPY.finish.share}
+        </Button>
+      </div>
+    </section>
+  );
+};
+
+/** Every finish is celebrated: the banner during the finish timeline, then the result once the game fills it. */
+export const Finish = ({ hud, result, other, actions }: { readonly hud: IStore<IHudSnapshot>; readonly result: IFinishView | null; readonly other: IVenueInfo; readonly actions: IRaceActions }) =>
+  result ? <Result key={result.id} result={result} other={other} actions={actions} /> : <Banner hud={hud} />;

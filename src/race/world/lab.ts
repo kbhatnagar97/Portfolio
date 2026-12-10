@@ -1,10 +1,12 @@
 // The world builder's lab (?lab=world): Las Vegas at night as the race draws it, world.scene through the real post
 // pipeline around stand in cars lit by lightAt. Before it reports ready it times every build job, loses and restores
 // the context, and counts the main pass per tier at every named view; window.__worldLab then drives it for the shoot
-// script.
+// script, at a pinned game time when asked and with a race moment set off, so a still can catch the fireworks.
 import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import type { ICarSnapshot, ILightProbe, ITier, ITrackSample, TSectionId, TTierName } from '../contracts';
 import { runJobs } from '../engine/jobs';
+import { emitMoment, type TMomentKind } from '../game/moments';
+import { layTokens } from '../game/tokens';
 import { createPost, type IPostFrame } from '../engine/post';
 import { LOADS, TIERS } from '../engine/quality';
 import { createSurface } from '../engine/renderer';
@@ -14,7 +16,7 @@ import { createWorld } from '.';
 import { WORLD_LIGHT, worldLight } from './sun';
 
 const TIER_NAMES: readonly TTierName[] = ['high', 'medium', 'low'];
-const VIEWS = ['hero', 'hero-wide', 'grid', 't1', 'back-straight', 'orb', 'boulevard', 'lake', 'strip', 'final-straight', 'aerial'] as const;
+const VIEWS = ['hero', 'hero-wide', 'grid', 't1', 'sphere-approach', 'sphere-pass', 'sphere-wide', 'fountains', 'strip', 'strip-high', 'final-corner', 'finish', 'aerial'] as const;
 type TView = (typeof VIEWS)[number];
 
 const JOB_MS = 4; // the brief's ceiling for one build job
@@ -102,6 +104,8 @@ export default async (stage: HTMLElement) => {
     const corner = track.corners.find((one) => one.label === label);
     return corner ? (corner.brakeS ?? corner.markerS) : 0;
   };
+  const landmarkS = (id: string) => track.landmarks.find((one) => one.id === id)?.s ?? 0;
+  const lastCorner = track.corners[track.corners.length - 1];
   const pole = track.grid[0];
   const last = track.grid[CARS - 1];
 
@@ -128,29 +132,57 @@ export default async (stage: HTMLElement) => {
       shot.grid = true;
     },
     t1: () => chase(cornerS('T1'), lineAt(cornerS('T1')), 320),
-    'back-straight': () => chase(sectionAt('back-straight', 0.45), lineAt(sectionAt('back-straight', 0.45)), 320),
-    orb: () => {
-      const s = sectionAt('long-left', 0.75);
-      chase(s, lineAt(s), 250);
-      const orb = world.orb();
-      if (orb) shot.aim.copy(orb).setY(orb.y * 0.6);
-      shot.fov = 60;
+    'sphere-approach': () => {
+      // the driver's glance: halfway between the road ahead and the ball as it starts its show
+      const s = landmarkS('sphere') - 300;
+      chase(s, lineAt(s), 300);
+      const ball = world.sphere();
+      if (!ball) return;
+      at.subVectors(shot.aim, shot.eye).normalize();
+      shot.aim.copy(ball).setY(ball.y * 0.6).sub(shot.eye).normalize().add(at).normalize().multiplyScalar(100).add(shot.eye);
     },
-    boulevard: () => chase(sectionAt('boulevard', 0.72), lineAt(sectionAt('boulevard', 0.72)), 330),
-    lake: () => {
-      const s = sectionAt('boulevard', 0.8);
+    'sphere-pass': () => {
+      const s = landmarkS('sphere') - 60;
+      chase(s, lineAt(s), 160);
+      const ball = world.sphere();
+      if (ball) shot.aim.copy(ball).setY(ball.y * 0.7);
+      shot.fov = 64;
+    },
+    'sphere-wide': () => {
+      // from the T-Mobile Zone's stand across the track, as the race photographs show it
+      const s = landmarkS('sphere') - 150;
       chase(s, lineAt(s), 0);
-      lift(s - 30, 8, 12, shot.eye);
-      lift(s + 40, -140, 15, shot.aim);
-      shot.fov = 60;
+      const ball = world.sphere();
+      const side = track.landmarks.find((one) => one.id === 'sphere')?.side === 'left' ? -1 : 1;
+      lift(s, side * 22, 14, shot.eye);
+      if (ball) shot.aim.set(ball.x, ball.y * 0.55, ball.z);
+      shot.fov = 70;
     },
-    strip: () => {
-      chase(sectionAt('boulevard', 0.25), 0, 0);
-      lift(sectionAt('boulevard', 0.25), 0, 40, shot.eye);
-      lift(sectionAt('boulevard', 0.75), 0, 25, shot.aim);
-      shot.fov = 55;
+    fountains: () => {
+      const s = landmarkS('bellagio-fountains') - 110;
+      chase(s, lineAt(s), 0);
+      const lake = track.landmarks.find((one) => one.id === 'bellagio-fountains');
+      lift(s, 0, 9, shot.eye);
+      if (lake) shot.aim.set(lake.x, 40, lake.z);
+      shot.fov = 64;
     },
-    'final-straight': () => chase(sectionAt('final-straight', 0.5), lineAt(sectionAt('final-straight', 0.5)), 300),
+    strip: () => chase(sectionAt('boulevard', 0.3), lineAt(sectionAt('boulevard', 0.3)), 330),
+    'strip-high': () => {
+      chase(sectionAt('boulevard', 0.1), 0, 0);
+      lift(sectionAt('boulevard', 0.1), 0, 40, shot.eye);
+      lift(sectionAt('boulevard', 0.9), 0, 25, shot.aim);
+      shot.fov = 58;
+    },
+    'final-corner': () => {
+      const s = (lastCorner.apexS ?? lastCorner.markerS) - 110;
+      chase(s, lineAt(s), 280);
+    },
+    finish: () => {
+      chase(track.length - 140, lineAt(track.length - 140), 300);
+      lift(track.length - 150, 0, 6, shot.eye);
+      lift(track.length + 120, 0, 40, shot.aim);
+      shot.fov = 66;
+    },
     aerial: () => {
       let minX = Infinity;
       let maxX = -Infinity;
@@ -317,6 +349,9 @@ export default async (stage: HTMLElement) => {
   const overJobs = slowest.filter(({ ms }) => ms > JOB_MS).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`);
   console.info(`[world lab] ${timings.length} jobs, ${workMs.toFixed(0)} ms of work over ${buildMs.toFixed(0)} ms; slowest ${slowest.slice(0, 8).map(({ label, ms }) => `${label} ${ms.toFixed(1)} ms`).join(', ')}; waits ${waits.join(', ') || 'none'}`);
   if (overJobs.length > 0) console.error(`[world lab] ${overJobs.length} jobs over ${JOB_MS} ms: ${overJobs.join(', ')}`);
+  // every token gate standing, as a race's start hands them over
+  const tokens = layTokens(track, 'compete');
+  world.showTokens({ tokens, taken: new Uint8Array(tokens.length) });
 
   // 2. Compile at the hero view and warm every tier, then lose and restore the context and compare the frames.
   await compileAndWarm();
@@ -343,11 +378,12 @@ export default async (stage: HTMLElement) => {
 
   let last60 = performance.now();
   let frameMs = 16.7;
+  let pinned: number | null = null; // a game time the shoot script holds, so a still shows one moment
   const loop = (now: number) => {
     const dt = Math.min(0.1, (now - last60) / 1000);
     last60 = now;
     frameMs += (dt * 1000 - frameMs) * 0.05;
-    if (!contextLost) render(now / 1000, dt);
+    if (!contextLost) render(pinned ?? now / 1000, dt);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -355,11 +391,18 @@ export default async (stage: HTMLElement) => {
   const hooks = {
     ready: true,
     views: VIEWS,
-    show(name: TView, tierName: TTierName = tier.name) {
+    /** A view on a tier; at pins the game time, and a moment goes off that many seconds before it. */
+    show(name: TView, tierName: TTierName = tier.name, at?: number, moment?: TMomentKind) {
       view = name;
       setTier(TIERS[tierName]);
       aim();
-      render(performance.now() / 1000, 0);
+      const now = performance.now() / 1000;
+      if (moment) {
+        render(now, 0);
+        emitMoment(moment, pose.s);
+      }
+      pinned = moment ? now + (at ?? 1.8) : (at ?? null);
+      render(pinned ?? now, 0);
       checkPrograms(`showing ${name} on ${tierName}`);
     },
     report: () => ({

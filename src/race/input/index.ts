@@ -39,7 +39,7 @@ const PAD_BOOST = 5;
 const PAD_PAUSE = 9;
 const PAD_CAMERA = 3;
 
-const KEY_INDEX: Readonly<Record<TDriveKey, number>> = { throttle: 0, brake: 1, left: 2, right: 3, boost: 4 };
+const KEY_INDEX: Readonly<Record<TDriveKey, number>> = { throttle: 0, brake: 1, left: 2, right: 3, boost: 4, steady: 5 };
 
 const clamp1 = (value: number) => (value < -1 ? -1 : value > 1 ? 1 : value);
 
@@ -88,7 +88,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     padPause: false,
     padCamera: false,
   };
-  const keys = new Int8Array(5);
+  const keys = new Int8Array(6);
   let device: TDevice = coarse ? 'touch' : 'desktop';
   let lastSource: TInputSource = coarse ? 'touch' : 'wheel';
 
@@ -303,7 +303,8 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       // the touch Boost button arrives here too: boost alone never says which device is in use
       if (name === 'boost') return;
       noteSource('keys');
-      if (name === 'throttle') flags.forward = true;
+      // Space starts the lights on the grid like any forward input
+      if (name === 'throttle' || name === 'steady') flags.forward = true;
       else if (name === 'left' || name === 'right') {
         flags.steerTouched = true;
         flags.pointerLive = false;
@@ -327,6 +328,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
 
       out.charge = reservoirs.charge;
       out.brake = reservoirs.brake;
+      out.steady = keys[5] === 1;
       out.steerU = raw.steerU;
       out.steerAxis = raw.axis;
       out.pointerLive = flags.pointerLive;

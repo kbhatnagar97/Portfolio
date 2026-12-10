@@ -4,7 +4,7 @@ import type { ITier, ITrack, ITrackSample, TPanelSignal, TTierName } from '../co
 import { LOADS, TIERS } from '../engine/quality';
 import { createRoad } from '../world/road';
 import { createSun } from '../world/sun';
-import { createTrack } from './track';
+import { createTrack } from '.';
 
 const ROAD_DRAW_BUDGET = 14;
 // the road's share of each tier's main pass triangles

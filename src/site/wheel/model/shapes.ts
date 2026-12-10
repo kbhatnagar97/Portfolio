@@ -2,8 +2,9 @@
 import { BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, MathUtils, Shape, Vector2, Vector3 } from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-/** One millimetre in scene units: the scene unit is 100 mm. */
-export const MM = 0.01;
+import { MM } from './layout';
+
+export { MM };
 
 export type TPointMm = readonly [x: number, y: number, z: number];
 

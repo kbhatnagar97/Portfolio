@@ -1,166 +1,105 @@
-// Build time only: the race page's static HTML, written from the chapters and the copy. vite.race.config.ts calls the
-// exports in Node, so nothing here may touch the DOM.
-import profile from '../../content/profile.json';
-import { CREW_PATH } from '../../crew/meta';
+// Build time only: the static page around the race, written from page.json and the venue registry. vite.race.config.ts
+// calls the exports in Node, so nothing here may touch the DOM. The markup is the same for every venue's page: the
+// stylesheet and main.ts read <html data-venue> to start the page's own game and link to the other one.
 import { esc } from '../../html/core';
-import type { IChapter, IChapterItem } from '../contracts';
-import copy from './copy.json';
+import { brand } from '../brands';
+import { FAN_MADE, VENUES, type IVenueInfo } from '../venues/info';
 import { fill } from './fill';
-import { DEBRIEF_ID, DEBRIEF_MOUNT_ID } from './ids';
-import { CAREER, CHAPTERS, RIVALS } from './rivals';
+import page from './page.json';
 
-const INTRO = copy.intro;
-const DOSSIER = copy.dossier;
-const SPEC = copy.spec;
-const FOOTER = copy.footer;
-// the copyright holder named in public/race/credits.txt
-const TRACK_AUTHOR = 'Tomislav Bacinger';
 const CREDITS_HREF = '/race/credits.txt';
-const CONTACT_LINKS: readonly string[] = ['LinkedIn', 'GitHub'];
+const PRIVACY_HREF = '/privacy/';
+const ART = { width: 170, height: 44 };
 
 const element = (tag: string, className: string, text: string) => `<${tag} class="${className}">${esc(text)}</${tag}>`;
-const anchor = (className: string, href: string, label: string) => `<a class="${className}" href="${esc(href)}">${esc(label)}</a>`;
-const mailto = `mailto:${profile.email}`;
+const round = (value: number) => Math.round(value * 10) / 10;
 
-const profileLink = (label: string) => {
-  const found = profile.links.find((link) => link.label === label);
-  if (!found) throw new Error(`race page: profile.json has no "${label}" link`);
-  return anchor('race-footer__link', found.href, found.label);
+/** Las Vegas from above: the grid of 12 racing right, the visitor's car last on the inside row. */
+const gridArt = () => {
+  const cars = Array.from({ length: 12 }, (_, i) => {
+    const x = 148 - Math.floor(i / 2) * 26 - (i % 2) * 12;
+    const y = i % 2 ? 27 : 11;
+    return `<rect class="venue__car${i === 11 ? ' is-you' : ''}" x="${x}" y="${y}" width="16" height="6" rx="3"/>`;
+  });
+  return cars.join('');
 };
 
-/** Names where an item's link leads, so the link reads on its own. */
-const linkLabel = (href: string) => {
-  if (href.startsWith('/case-studies/')) return DOSSIER.openCase;
-  if (href.startsWith('/projects/')) return DOSSIER.openProject;
-  if (href.startsWith('/about/')) return DOSSIER.openAbout;
-  return DOSSIER.openHome;
+/** Monaco from above: one car on a winding street with the points it collects. */
+const streetArt = () => {
+  const bend = (Math.PI * 2.2) / ART.width;
+  const y = (x: number) => round(22 - 12 * Math.sin(x * bend));
+  const road = Array.from({ length: 35 }, (_, i) => `${i ? 'L' : 'M'}${i * 5} ${y(i * 5)}`).join('');
+  const tokens = [46, 70, 94, 118, 142, 162].map((x) => `<circle class="venue__token" cx="${x}" cy="${y(x)}" r="3.4"/>`);
+  return `<path class="venue__road" d="${road}"/>${tokens.join('')}<rect class="venue__car is-you" x="10" y="${y(18) - 3}" width="16" height="6" rx="3"/>`;
 };
 
-const item = ({ id, title, tag, line, label, href }: IChapterItem) =>
+const art = (venue: IVenueInfo) =>
+  `<svg class="venue__art" viewBox="0 0 ${ART.width} ${ART.height}" aria-hidden="true">${venue.mode === 'compete' ? gridArt() : streetArt()}</svg>`;
+
+/** One game's card: the page's own game shows the Start slot that main.ts fills, the other one a link to its page. */
+const venueCard = (venue: IVenueInfo) =>
   [
-    `<li class="dossier__item" data-item="${esc(id)}">`,
-    element('strong', 'dossier__item-title', title),
-    ` ${element('span', 'dossier__item-tag', tag)}`,
-    element('p', 'dossier__item-body', line),
-    label ? element('span', 'dossier__label', label) : '',
-    `<p class="dossier__links">${anchor('dossier__link', href, linkLabel(href))}</p>`,
+    `<li class="venue venue--${venue.id}" data-venue-card="${venue.id}">`,
+    art(venue),
+    element('p', 'venue__mode', page.modes[venue.mode]),
+    element('h2', 'venue__title', venue.title),
+    element('p', 'venue__line', venue.page.line),
+    element('p', 'venue__short', venue.page.short),
+    '<div class="venue__go">',
+    `<a class="venue__play" href="${esc(venue.page.path)}">${esc(fill(page.play, { venue: venue.title }))}</a>`,
+    '<div class="venue__slot" data-start-slot></div>',
+    '</div>',
     '</li>',
   ].join('');
 
-const chapterSection = (chapter: IChapter, n: number) => {
-  const rival = RIVALS[CHAPTERS.indexOf(chapter)];
-  const kicker = fill(DOSSIER.chapter, { n, total: CAREER.length, number: rival.number, code: rival.code });
+const keyCap = (cap: string, spoken?: string) =>
+  spoken ? `<kbd><span aria-hidden="true">${esc(cap)}</span><span class="race-sr">${esc(spoken)}</span></kbd>` : `<kbd>${esc(cap)}</kbd>`;
+
+const keys = () =>
+  page.keys
+    .map(({ caps, label, ...rest }) => `<li>${caps.map((cap) => keyCap(cap, 'spoken' in rest ? rest.spoken : undefined)).join('')}<span>${esc(label)}</span></li>`)
+    .join('');
+
+/** The start screen over the hero: home link, title, the two games side by side and the controls. */
+export const renderIntro = (): string => {
+  const f1 = brand('f1');
   return [
-    `<section class="dossier__section" id="${esc(chapter.anchor)}" aria-labelledby="${esc(chapter.anchor)}-title">`,
-    element('p', 'dossier__section-kicker', kicker),
-    `<h3 class="dossier__section-title" id="${esc(chapter.anchor)}-title">${esc(chapter.title)}</h3>`,
-    element('p', 'dossier__section-note', `${chapter.years} · ${chapter.line}`),
-    `<ul class="dossier__list">${chapter.items.map(item).join('')}</ul>`,
-    '</section>',
-  ].join('');
+    `<a class="race-home" href="/">${esc(page.home)}</a>`,
+    '<div class="race-start__head">',
+    `<img class="race-start__f1" src="${esc(f1.url)}" alt="${esc(f1.name)}" width="48" height="12" />`,
+    element('h1', 'race-start__title', page.title),
+    '</div>',
+    `<ul class="venues">${[VENUES.vegas, VENUES.monaco].map(venueCard).join('')}</ul>`,
+    `<noscript>${element('p', 'race-notice', page.noscript)}</noscript>`,
+    `<ul class="race-keys" aria-label="${esc(page.controls)}">${keys()}</ul>`,
+    element('p', 'race-touch', page.touch),
+  ].join('\n');
 };
 
-const specRow = ({ label, value, line }: (typeof SPEC.rows)[number]) =>
-  `<li class="dossier__item">${element('strong', 'dossier__item-title', label)} ${element('span', 'dossier__item-tag', value)}${element('p', 'dossier__item-body', line)}</li>`;
-
-const specPart = ({ name, line }: (typeof SPEC.parts)[number]) =>
-  `<li class="dossier__item">${element('strong', 'dossier__item-title', name)}${element('p', 'dossier__item-body', line)}</li>`;
-
-const specSection = () =>
-  [
-    '<section class="dossier__section" id="car" aria-labelledby="car-title">',
-    element('p', 'dossier__section-kicker', SPEC.kicker),
-    `<h3 class="dossier__section-title" id="car-title">${esc(SPEC.title)}</h3>`,
-    element('p', 'dossier__section-note', SPEC.lede),
-    element('h4', 'dossier__group-title', SPEC.numbers),
-    `<ul class="dossier__list">${SPEC.rows.map(specRow).join('')}</ul>`,
-    element('h4', 'dossier__group-title', SPEC.systems),
-    `<ul class="dossier__list">${SPEC.parts.map(specPart).join('')}</ul>`,
-    '</section>',
-  ].join('');
-
-/** The hero over the pinned canvas: title, one sentence, the skip link and the scroll cue; index.html adds the Start slot. */
-export const renderIntro = (): string =>
-  [
-    element('h1', 'race-intro__title', INTRO.title),
-    element('p', 'race-intro__lede', INTRO.lede),
-    // mount points [data-skip] at the debrief once one exists
-    `<a class="race-intro__skip" href="#dossier" data-skip>${esc(INTRO.skip)}</a>`,
-    `<p class="race-intro__cue" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v11M3 8.5l5 5 5-5"/></svg>${esc(INTRO.cue)}</p>`,
-  ].join('\n');
-
-/** The debrief section under the stage: hidden until a finish, when the overlay renders into its mount. */
-export const renderDebrief = (): string =>
-  [
-    `<section id="${DEBRIEF_ID}" class="race-debrief" aria-labelledby="${DEBRIEF_ID}-title" tabindex="-1" hidden>`,
-    `<h2 id="${DEBRIEF_ID}-title" class="race-debrief__title">${esc(copy.debrief.heading)}</h2>`,
-    `<div id="${DEBRIEF_MOUNT_ID}" class="race-debrief__body"></div>`,
-    '</section>',
-  ].join('');
-
-/** Everything inside #dossier: the 11 chapters in career order with every item, then the car. */
-export const renderDossier = (): string =>
-  [
-    `<button type="button" class="dossier__back" data-back-to-lap hidden>${esc(DOSSIER.back)}</button>`,
-    [
-      '<header class="dossier__head">',
-      element('p', 'dossier__kicker', DOSSIER.kicker),
-      `<h2 class="dossier__title" id="dossier-title">${esc(DOSSIER.title)}</h2>`,
-      element('p', 'dossier__lede', DOSSIER.lede),
-      element('p', 'dossier__lede', DOSSIER.labels),
-      `<button type="button" data-print>${esc(DOSSIER.savePdf)}</button>`,
-      '</header>',
-    ].join(''),
-    ...CAREER.map((chapter, i) => chapterSection(chapter, i + 1)),
-    specSection(),
-  ].join('\n');
-
-/** Contact, then the notes every visit to the race carries. */
+/** The fan made line every game page carries, and where the licences and the privacy note live. */
 export const renderFooter = (): string =>
   [
-    '<div class="race-footer__contact">',
-    element('h2', 'race-footer__title', FOOTER.contactTitle),
-    `<p class="race-footer__links">${anchor('race-footer__link', mailto, profile.email)} <button type="button" class="race-footer__link" data-copy-email="${esc(profile.email)}">${esc(FOOTER.copyEmail)}</button></p>`,
-    `<p class="race-footer__links">${CONTACT_LINKS.map(profileLink).join(' ')}</p>`,
-    '</div>',
-    element('p', 'race-footer__line', FOOTER.fanMade),
-    element('p', 'race-footer__line', FOOTER.employer),
-    element('p', 'race-footer__line', fill(FOOTER.trackCredit, { author: TRACK_AUTHOR })),
-    element('p', 'race-footer__line', FOOTER.built),
-    `<p class="race-footer__links">${[
-      anchor('race-footer__link', '/', FOOTER.home),
-      anchor('race-footer__link', '/about/', FOOTER.about),
-      anchor('race-footer__link', CREW_PATH, FOOTER.crew),
-      anchor('race-footer__link', CREDITS_HREF, FOOTER.credits),
-      anchor('race-footer__link', '/privacy/', FOOTER.privacy),
-    ].join(' ')}</p>`,
+    element('p', 'race-footer__fan', FAN_MADE),
+    `<p class="race-footer__links"><a href="${PRIVACY_HREF}">${esc(page.footer.privacy)}</a> <a href="${CREDITS_HREF}">${esc(page.footer.credits)}</a></p>`,
   ].join('\n');
 
-/** Every string main.ts shows in the Start slot: it imports no content, so the page carries it. */
+/** Every string main.ts shows in the Start slot: the entry imports no content, so the page carries it. */
 export const renderTemplates = (): string => {
+  const { notices } = page;
   const notice = (text: string) => element('p', 'race-notice', text);
-  const button = ([act, label]: readonly [string, string]) =>
-    `<button type="button" class="race-notice__button" data-act="${act}">${esc(label)}</button>`;
-  // without the 3D race the chapters are the page, so their link leads every poster notice
-  const actions = (...pairs: readonly (readonly [string, string])[]) =>
-    `<div class="race-notice__actions">${anchor('race-notice__button', '#dossier', INTRO.read)}${pairs.map(button).join('')}</div>`;
-  const load = ['load', INTRO.loadAnyway] as const;
+  const button = (act: string, label: string) => `<button type="button" class="race-notice__button" data-act="${act}">${esc(label)}</button>`;
   const all: Readonly<Record<string, string>> = {
-    start: `<button type="button" class="race-start__button" data-act="start" disabled>${esc(INTRO.start)}</button>`,
-    loading: esc(INTRO.loading),
-    'crashed-once': notice(INTRO.crashedOnce),
-    reduced:
-      element('p', 'race-notice__title', INTRO.reducedTitle) +
-      notice(INTRO.reducedBody) +
-      `<div class="race-notice__actions">${button(['calm', INTRO.reducedButton])}</div>`,
-    'no-webgl2': notice(INTRO.noWebgl) + actions(),
-    software: notice(INTRO.software) + actions(load),
-    poster: actions(load),
-    crashed: notice(INTRO.crashedTwice) + actions(load),
-    'load-error': notice(INTRO.loadError) + actions(['reload', INTRO.retry]),
-    stale: notice(INTRO.stale) + actions(['reload', INTRO.reload]),
-    lost: actions(['reload', INTRO.tryAgain]),
-    copied: esc(INTRO.copied),
+    start: `<button type="button" class="race-go" data-act="start" disabled><span data-label>${esc(fill(page.loading, { percent: 0 }))}</span><kbd aria-hidden="true">Space</kbd></button>`,
+    'start-label': esc(page.start),
+    loading: esc(page.loading),
+    'crashed-once': notice(notices.crashedOnce),
+    'no-webgl2': notice(notices.noWebgl),
+    software: notice(notices.software) + button('load', notices.loadAnyway),
+    poster: button('load', notices.loadAnyway),
+    crashed: notice(notices.crashed) + button('load', notices.loadAnyway),
+    'load-error': notice(notices.loadError) + button('reload', notices.retry),
+    stale: notice(notices.stale) + button('reload', notices.reload),
+    lost: notice(notices.loadError) + button('reload', notices.tryAgain),
   };
   return Object.entries(all)
     .map(([id, html]) => `<template id="race-tpl-${id}">${html}</template>`)

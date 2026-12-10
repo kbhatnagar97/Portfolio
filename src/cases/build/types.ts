@@ -102,6 +102,8 @@ export interface ICase {
   gaps: string[];
   // case specific content, typed by that case's own page.ts
   blocks: Record<string, unknown>;
+  // up to two image srcs from blocks, shown beside the poster on the first screen
+  glance?: string[];
 }
 
 export interface IOverview {
