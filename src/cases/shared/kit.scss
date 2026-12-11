@@ -14,8 +14,7 @@ html.lenis body {
   overscroll-behavior: contain;
 }
 
-.lenis.lenis-stopped,
-html.is-locked {
+.lenis.lenis-stopped {
   overflow: hidden;
 }
 // #endregion

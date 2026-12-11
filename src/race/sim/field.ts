@@ -9,7 +9,6 @@ import { createPaceDirector } from './pace';
 import { buildRivalTables, createRivalDriver, seeded, type IClock, type IRivalDriver, type IRivalTables, type ITraffic } from './rival';
 import { createCarState, createVehicle, type IPedals, type IVehicle, type IVehicleSpec } from './vehicle';
 
-export const FIELD_SIZE = 12;
 export const PLAYER = 0;
 // Each rival's base share of the corner limit; the pace director (sim/pace.ts) scales it every step so the visitor
 // catches a car every few seconds and the leader on the final straight.

@@ -26,7 +26,7 @@ interface IStatProps {
 }
 
 const Stat = ({ icon, value, label, medal }: IStatProps) => (
-  <li className='hud-stat' data-medal={medal ?? undefined}>
+  <li className='hud-stat' data-medal={medal}>
     <svg {...ICON}>{ICONS[icon]}</svg>
     <b>{value}</b>
     <span>{label}</span>
@@ -58,7 +58,8 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
   const medal = medalFor(result.collected, result.tokens);
   // alone the tokens are the result, so the medal sits under the headline; in a field the place is the headline and
   // the medal stays with the tokens, where it can never contradict a win or a loss
-  const solo = raced ? null : medal;
+  const underTitle = raced ? null : medal;
+  const onTokens = raced ? medal : null;
   const card = useRef<File | null>(null);
   useEffect(() => again.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -91,11 +92,11 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
       <h2 id={id} className='hud-result__title'>
         {result.title}
       </h2>
-      {(solo || gained || best) && (
+      {(underTitle || gained || best) && (
         <p className='hud-result__tags'>
-          {solo && (
-            <span className='is-medal' data-medal={solo}>
-              {COPY.finish.medals[solo]}
+          {underTitle && (
+            <span className='is-medal' data-medal={underTitle}>
+              {COPY.finish.medals[underTitle]}
             </span>
           )}
           {gained && <span>{gained}</span>}
@@ -116,7 +117,7 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
       </dl>
       <ul className='hud-result__stats'>
         {raced && <Stat icon='overtake' value={String(result.overtakes)} label={COPY.finish.overtakes} />}
-        <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={raced ? tokensLabel(medal) : COPY.finish.collected} medal={raced ? medal : null} />
+        <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={tokensLabel(onTokens)} medal={onTokens} />
         <Stat icon='combo' value={fill(COPY.hud.combo, { n: result.bestCombo })} label={COPY.finish.combo} />
         {!raced && <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />}
       </ul>

@@ -246,5 +246,3 @@ export const createRoadMaterials = (textures: TRoadTextures, lap: number) => {
     },
   };
 };
-
-export type TRoadMaterials = ReturnType<typeof createRoadMaterials>;

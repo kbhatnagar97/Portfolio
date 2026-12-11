@@ -1,7 +1,8 @@
 // Build time only: the journey is a React page, so its markup is rendered into #root and hydrated, like the home.
 import type { Plugin } from 'vite';
 import { mountMarkup, renderApp } from '../../html/prerender';
-import { PAGES, textOf } from './pages';
+import { textOf } from './bundle';
+import { PAGES } from './pages';
 
 export const journeyPrerender = (): Plugin => {
   let root = '';

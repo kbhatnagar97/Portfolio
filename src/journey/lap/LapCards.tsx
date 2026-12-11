@@ -3,7 +3,7 @@ import { plainClick, scrollToHash } from '../scroll';
 import { MILESTONES, passedAt, type TCardVisual } from './milestones';
 import { useDriveFrame } from './useDrive';
 
-const SHOWN = 3; // cards on screen at once; the newest sits at the bottom
+const SHOWN = 2; // cards on screen at once; the newest sits at the bottom
 const TILES = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 const Visual = ({ visual }: { visual: TCardVisual }) => {
@@ -44,7 +44,7 @@ const follow = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
   void scrollToHash(href);
 };
 
-/** The achievements, one card each: each slides up as the car passes it and pushes the cards before it up. */
+/** The achievements, one card each: each slides up as the car passes it and pushes the card before it up and the one before that out. */
 const LapCards = () => {
   const passed = useDriveFrame((s) => passedAt(s.progress), 0);
 

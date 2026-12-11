@@ -1,84 +1,103 @@
-// The landing hero: role, name, three actions, the wheel with its button twins, and the arrow down to the lap.
-// Stage classes from stage.ts: is-live, is-over, is-diving (with --dive).
+// The landing hero: the name lockup across the screen, role, three actions with the arrow down to the lap, and the wheel
+// with its button twins. Stage classes from stage.ts: is-live, is-over, is-diving (with --dive).
 
 .wheel-hero {
-  --wh-gutter: 64px;
-  // the copy lines up with the page's 1312 px content column
-  --wh-inline: max(var(--wh-gutter), (100vw - 1312px) / 2);
-  // the wheel's box; the poster still and the live framing both follow it
-  --wh-box: min(50vw, 100vh - 96px, 780px);
-  --wh-box-right: max(8px, var(--wh-inline) - 56px);
-  // the copy column's width up to the wheel's left grip, which sits about 0.12 of the box in from its left edge
-  --wh-room: calc(100vw - var(--wh-inline) - var(--wh-box-right) - var(--wh-box) * 0.88);
+  --wh-inline: var(--gutter);
+  // the name lockup's width: the screen's, short of the gutters, but no wider than keeps it about half the screen tall
+  // (the lockup stands 0.35 of its width at the wide cut)
+  --wh-name: min(100vw - 2 * var(--wh-inline), 148svh);
+  // the cut's width against the 112.5% cut the lines' --em are measured at (Hero.tsx)
+  --wh-cut: 1;
+  // the foot's row: Start race, Download CV, Send email and the arrow
+  --wh-foot: 560px;
+  // the wheel's 4:3 box; the still and the live framing both follow it. Its grips span 0.13 to 0.94 of the box's width and
+  // 0.17 to 0.78 of its height, the plate's buttons start 0.28 down. The box is as big as lets the plate clear the name
+  // above and the wheel clear the foot row on its left
+  --wh-box: min(
+    64vw,
+    (100vw - 2 * var(--wh-inline) - var(--wh-foot)) / 0.81,
+    max(48svh, (100svh - var(--nav-h) - 32px - 0.351 * var(--wh-name)) * 2.68)
+  );
 
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: 100vh;
   min-height: 100svh;
-  padding: calc(var(--nav-h) + 24px) var(--wh-inline) 96px;
+  padding: calc(var(--nav-h) + 8px) var(--wh-inline) 24px;
   overflow: clip;
   background:
-    radial-gradient(70% 60% at 78% 62%, rgb(54 78 150 / 0.3), transparent 70%),
+    radial-gradient(70% 60% at 72% 74%, rgb(54 78 150 / 0.3), transparent 70%),
     linear-gradient(180deg, #070a14 0%, #080c19 60%, #060811 100%);
   color: var(--text);
 
   &.is-over {
     cursor: pointer;
   }
-
-  @media (width < 1024px) {
-    --wh-gutter: 40px;
-  }
-
-  @media (width < 600px) {
-    --wh-gutter: 20px;
-  }
 }
 
-// the copy paints above the canvas so it stays crisp; the canvas never takes the pointer
+// the copy paints above the canvas, so the letters stay crisp and the wheel's grips pass behind them; it spans the hero
+// over the wheel, so only its links take the pointer and the caps stay reachable
 .wheel-hero__copy {
   position: relative;
   z-index: 2;
-  max-width: var(--wh-room);
-}
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  pointer-events: none;
 
-.wheel-hero__role {
-  font: 500 14px/1.5 var(--font-mono);
-  letter-spacing: 0.04em;
-  color: var(--muted);
-
-  // the company name never breaks across lines
-  span {
-    white-space: nowrap;
+  a {
+    pointer-events: auto;
   }
 }
 
 .wheel-hero__name {
-  margin-top: 14px;
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 900;
   font-stretch: 112.5%;
-  // the loudest thing on the page, narrow enough to clear the wheel's left grip
-  font-size: clamp(48px, min(var(--wh-room) / 6.4, 15.5vh), 136px);
   line-height: 0.84;
-  letter-spacing: -0.012em;
   text-transform: uppercase;
   white-space: nowrap;
 
+  // each line at the size that runs it the lockup's full width, so the shorter first name stands taller
   span {
     display: block;
+    font-size: calc(var(--wh-name) / (var(--em) * var(--wh-cut)));
+    letter-spacing: -0.012em;
   }
+}
+
+// role and actions sit at the foot, left of the wheel
+.wheel-hero__foot {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+// the role in the display face under the name, the company on its own line under it
+.wheel-hero__role {
+  font: italic 900 clamp(24px, 2.8vw, 52px) / 1 var(--font-display);
+  font-stretch: 112.5%;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+}
+
+.wheel-hero__company {
+  display: block;
+  margin-top: 10px;
+  font: 500 clamp(14px, 1.25vw, 18px) / 1.4 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .wheel-hero__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: clamp(28px, 5vh, 48px);
+  margin-top: 16px;
 }
 
 .wheel-hero__btn {
@@ -127,14 +146,14 @@
   }
 }
 
+// the right grip ends on the gutter and the grips' foot 24 px above the hero's bottom edge
 .wheel-hero__box {
   position: absolute;
   z-index: 0;
-  top: 58%;
-  right: var(--wh-box-right);
+  right: calc(var(--wh-inline) - 0.06 * var(--wh-box));
+  bottom: calc(24px - 0.165 * var(--wh-box));
   width: var(--wh-box);
   aspect-ratio: 4 / 3;
-  translate: 0 -50%;
   pointer-events: none;
 
   // a pool of light under the wheel, so the dark carbon lifts off the night background
@@ -217,18 +236,15 @@
   }
 }
 
+// the arrow down to the start line, a round button at the end of the actions row
 .wheel-hero__down {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: 22px;
   display: grid;
+  flex: none;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
-  translate: -50% 0;
   color: var(--text);
   transition:
     background-color 0.2s,
@@ -283,53 +299,67 @@
     z-index: 4;
   }
 
-  :is(.wheel-hero__copy, .wheel-hero__down, .wheel-hero__label) {
+  :is(.wheel-hero__copy, .wheel-hero__label) {
     opacity: calc(1 - var(--dive, 0));
   }
 }
 
-// stacked: name, actions, then the wheel, for phones, tablets held upright and narrow windows
+// stacked: name, role, actions, then the wheel, for phones, tablets held upright and narrow windows. A condensed cut
+// keeps the name tall across the narrow width
 @media (width <= 900px), (aspect-ratio < 4 / 5) {
   .wheel-hero {
-    --wh-box: min(100vw, 600px);
-    justify-content: flex-start;
-    padding: calc(var(--nav-h) + 18px) var(--wh-inline) calc(84px + env(safe-area-inset-bottom));
+    // the screen's width, but no taller than 0.4 of a short screen such as a phone held sideways
+    --wh-name: min(100vw - 2 * var(--wh-inline), 80svh);
+    --wh-cut: 0.6995;
+    --wh-box: 120vw;
+    justify-content: center;
+    padding: calc(var(--nav-h) + 12px) var(--wh-inline) calc(24px + env(safe-area-inset-bottom));
   }
 
   .wheel-hero__copy {
-    max-width: none;
+    flex: none;
   }
 
   .wheel-hero__name {
-    font-size: min((100vw - 2 * var(--wh-inline)) / 6.4, 15vh, 120px);
+    font-stretch: 84%;
+    line-height: 0.86;
   }
 
-  .wheel-hero__actions {
-    margin-top: 22px;
+  .wheel-hero__foot {
+    margin-top: 0;
+    padding-top: 18px;
   }
 
-  // the 4:3 box carries empty sky above and below the wheel; negative margins tuck it under the actions
+  // in the flow under the actions; the 4:3 box carries empty sky above and below the wheel, which the margins tuck away
   .wheel-hero__box {
     position: relative;
-    top: auto;
     right: auto;
-    translate: none;
+    bottom: auto;
     align-self: center;
-    margin: calc(var(--wh-box) * -0.04) 0 calc(var(--wh-box) * -0.08);
+    margin: calc(var(--wh-box) * -0.1) 0 calc(var(--wh-box) * -0.15);
   }
 }
 
-// a phone is narrow but tall: a condensed cut keeps the name big; Start race takes a row of its own
+// a phone: the most condensed cut, the wheel wider than the screen with only its grips' ends past the edges, and Start
+// race on a row of its own
 @media (width < 600px) {
+  .wheel-hero {
+    --wh-name: min(100vw - 2 * var(--wh-inline), 65svh);
+    --wh-cut: 0.5705;
+    --wh-box: 128vw;
+  }
+
+  .wheel-hero__role {
+    font-size: 22px;
+  }
+
   .wheel-hero__name {
-    font-stretch: 84%;
-    font-size: min((100vw - 2 * var(--wh-inline)) / 4.55, 15vh, 96px);
-    line-height: 0.86;
+    font-stretch: 75%;
   }
 
   .wheel-hero__actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr auto;
     gap: 10px;
   }
 
@@ -341,6 +371,11 @@
     &--go {
       grid-column: 1 / -1;
     }
+  }
+
+  .wheel-hero__down {
+    width: 50px;
+    height: 50px;
   }
 }
 

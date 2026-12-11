@@ -22,9 +22,9 @@ const POOL = 24;
 const SPARKS = 96; // per shell, before the tier's particle share
 const TRAIL = 3; // points per spark: its head and two behind it
 const COMET = 3; // points of the rising shell
-const RISE_S = 1.1;
+export const RISE_S = 1.1; // from firing to the burst
 const RISE_M = 70;
-const SPARK_M = 1.6; // a spark's glow, metres across
+const SPARK_M = 2; // a spark's glow, metres across
 const ORDER = -8; // after the sky, as the fountains: added over open sky and the city
 
 export const FIREWORK = { peony: 0, ring: 1, willow: 2, glitter: 3 } as const;
@@ -70,7 +70,7 @@ void main() {
     transformed = burst.xyz - vec3( 0.0, RISE_M * ( 1.0 - t ) * ( 1.0 - t ), 0.0 );
     glow = age < -RISE_S || age > 0.0 ? 0.0 : 0.45 * ( 1.0 - behind * 0.3 );
   } else {
-    vec3 dir = kind > 0.5 && kind < 1.5 ? normalize( vec3( aDir.x, aDir.y * 0.15, aDir.z ) ) : aDir;
+    vec3 dir = kind > 0.5 && kind < 1.5 ? normalize( vec3( aDir.x, aDir.y * 0.4, aDir.z ) ) : aDir;
     float speed = mix( 24.0, 15.0, willow ) * aSpark.x;
     float drag = mix( 1.4, 0.9, willow );
     float a = max( age, 0.0 );
@@ -78,7 +78,8 @@ void main() {
     float fade = clamp( 1.0 - a / life, 0.0, 1.0 );
     glow = age < 0.0 || age > life || aSpark.z > uDensity ? 0.0 : fade * fade * ( 1.0 - behind * 0.33 );
     if ( kind > 2.5 ) glow *= 0.25 + 1.5 * step( 0.55, fract( a * 7.0 + aSpark.y ) ); // glitter crackles as it falls
-    glow *= 1.0 + 2.0 * exp( -a * 14.0 ); // the flash of the burst
+    float open = min( a / 0.5, 1.0 );
+    glow *= open * open; // held back while the sparks still overlap, or the burst floods the frame
   }
   vGlow = look.rgb * glow;
   #include <project_vertex>

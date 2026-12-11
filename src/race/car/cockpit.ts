@@ -1,5 +1,5 @@
-// The handles of gdd 13.2 and car-realism 4.4: the steering wheel, which is the home page's hero wheel with its 3D
-// buttons, rotaries and shift lights, carrying the car's live display on its screen; the shift paddles; the helmet.
+// The handles of gdd 13.2 and car-realism 4.4: the steering wheel, which is the journey hero wheel (src/journey/wheel)
+// with its 3D buttons, rotaries and shift lights, carrying the car's live display on its screen; the shift paddles; the helmet.
 // The hands stay out of frame. Steering wheel space: origin at the hub, x right, y up, z toward the driver.
 import { Color, Group, Mesh, PlaneGeometry, Vector3 } from 'three';
 import type { BufferGeometry } from 'three';

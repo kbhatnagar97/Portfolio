@@ -61,5 +61,3 @@ export const pageAt = (filename: string) => {
   if (!page) throw new Error(`${filename} is not a race page`);
   return page;
 };
-
-export const textOf = (source: string | Uint8Array) => (typeof source === 'string' ? source : new TextDecoder().decode(source));

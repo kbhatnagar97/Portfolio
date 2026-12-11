@@ -28,6 +28,7 @@ const REGION_SPREAD = 140; // gaussian radius of a track sample's say over the g
 // this far out: its road and pavements plus one backdrop terrain cell, so no 10 m terrain triangle rises through it.
 const UNDER_OTHER_LEG = 26;
 const OTHER_LEG = 60; // metres of lap apart for two samples to count as different passes
+const DECK_DROP = 1; // a road this far above its own ground stands on a deck over a lower pass
 const NONE = -1;
 
 type TPoint = readonly [number, number];
@@ -72,6 +73,7 @@ export interface ISite {
   coast(x: number, z: number): number; // metres from the shore, negative in the water
   near(x: number, z: number, out: ITrackNear): ITrackNear; // nearest centreline point; clearance 1e4 off the city grid
   inCity(x: number, z: number): boolean; // inside the detailed grid
+  underDeck(x: number, z: number): boolean; // under a road whose ground is held down to a lower pass beside it
 }
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -503,5 +505,9 @@ export const createSite = (track: ITrack): ISite => {
     coast: coastAt,
     near,
     inCity: (x, z) => x >= MIN_X && x < MAX_X && z >= MIN_Z && z < MAX_Z,
+    underDeck(x, z) {
+      const { s, clearance } = near(x, z, { s: 0, d: 0, clearance: 0 });
+      return clearance < 0 && ground(x, z) < tables.y[Math.floor(s)] - DECK_DROP;
+    },
   };
 };

@@ -138,13 +138,6 @@ export const LIGHT_PANELS: readonly { readonly s: number; readonly side: TSide }
   { s: 5960, side: 'right' },
 ];
 
-// the 2026 straight mode zones, normal grip activation to braking; all three arm overtake mode for play, the real lap only the last
-export const STRAIGHTS: readonly { readonly id: string; readonly name: string; readonly from: number; readonly to: number; readonly overtake: boolean }[] = [
-  { id: 'back-straight', name: 'the back straight', from: 731, to: 1390, overtake: true },
-  { id: 'boulevard', name: 'the boulevard', from: 3347, to: 5000, overtake: true },
-  { id: 'final-straight', name: 'the final straight', from: 5348, to: 5900, overtake: true },
-];
-
 /** A real landmark: real s of the lap point nearest to it, the driver's side, metres from the centreline. */
 export interface IRealLandmark {
   readonly id: string;

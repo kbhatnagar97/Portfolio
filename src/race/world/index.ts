@@ -10,7 +10,7 @@ import { onMoment, type IMoment } from '../game/moments';
 import { createBackdrop, HAZE } from './backdrop';
 import { createCity } from './city';
 import { createFarBand } from './far';
-import { createFireworks, SHELLS } from './fireworks';
+import { createFireworks, RISE_S, SHELLS } from './fireworks';
 import { createFinale, createFrameSpots, type IFinaleVolley } from './frame';
 import { createFlags } from './flags';
 import { createFloodlights } from './floodlights';
@@ -29,11 +29,12 @@ import { createTrackside } from './trackside';
 const VERGE_FLOOR = -0.5; // the road's verges drop to this height, under the ground laid here
 const GROUND_BELOW_ROAD = 0.8;
 // where the planned fireworks go up: metres off the lap and above the ground; the start and the passes stay within about
-// 20 degrees of a chase camera's horizon, or they burst above its frame
+// 15 degrees of a chase camera's horizon, or they burst above its frame. A pass's shells are aimed from where the car
+// will be when they burst.
 const BURSTS = {
   start: { ahead: 150, out: 70, up: 65 },
   corner: { out: 90, up: 85 },
-  pass: { ahead: 140, up: 45 },
+  pass: { ahead: 190, up: 34 },
 } as const;
 const COMBO_SPOT = { out: 150, x: 0, y: 0.45 } as const; // of the camera's frame, as in Monaco
 // the flag's volleys burst at spots of the finish camera's frame, three at once round the car, then beside the card
@@ -111,10 +112,11 @@ export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
   };
   // the player's car as the last frame drew it: moments arrive between frames
   let carS = 0;
+  let carSpeed = 0;
   const car = new Vector3();
   const facing = new Quaternion();
   const passing = () => {
-    ahead.set(0, 0, -1).applyQuaternion(facing).multiplyScalar(BURSTS.pass.ahead);
+    ahead.set(0, 0, -1).applyQuaternion(facing).multiplyScalar(BURSTS.pass.ahead + carSpeed * RISE_S);
     return at.copy(car).add(ahead).setY(groundY + BURSTS.pass.up);
   };
   const frame = createFrameSpots();
@@ -202,6 +204,7 @@ export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
         if (above) fireworks.volley(above, 5, 60, 1.5, FIREWORK_COLOURS.vegas);
       }
       carS = pose.s;
+      carSpeed = pose.speed;
     },
     setTier(next) {
       reach.value = next.far;

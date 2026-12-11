@@ -30,7 +30,8 @@
     "best": "Personal best",
     "gained": "{n} places gained",
     "gainedOne": "1 place gained",
-    "medals": { "gold": "Gold medal", "silver": "Silver medal", "bronze": "Bronze medal" }
+    "medals": { "gold": "Gold medal", "silver": "Silver medal", "bronze": "Bronze medal" },
+    "collectedMedals": { "gold": "Tokens, gold medal", "silver": "Tokens, silver medal", "bronze": "Tokens, bronze medal" }
   },
   "pause": {
     "title": "Paused",

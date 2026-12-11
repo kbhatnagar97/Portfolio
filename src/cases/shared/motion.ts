@@ -36,11 +36,4 @@ export const scrollToId = (id: string) => {
   history.replaceState(null, '', `#${id}`);
 };
 
-// overlays call this so wheel and touch stay inside them; a stopped Lenis ignores scrollTo, so unlock before scrolling
-export const lockScroll = (locked: boolean) => {
-  if (locked) lenis?.stop();
-  else lenis?.start();
-  document.documentElement.classList.toggle('is-locked', locked);
-};
-
 export { gsap, ScrollTrigger };

@@ -2,7 +2,8 @@
 // imports as a script of the page. Only main.ts is one: the modules it shares with the journey become preloads, as on
 // any other page.
 import type { Plugin } from 'vite';
-import { PAGES, textOf } from './pages';
+import { preloadTag, swapTags, textOf } from './bundle';
+import { PAGES } from './pages';
 
 const GAME_ENTRY = '/src/race/main.ts';
 
@@ -17,9 +18,7 @@ export const raceOneScript = (): Plugin => ({
       for (const { kind, html } of PAGES) {
         const page = bundle[html];
         if (kind !== 'game' || page?.type !== 'asset') continue;
-        page.source = textOf(page.source).replace(/<script type="module" crossorigin src="\/([^"]+)"><\/script>/g, (tag, file) =>
-          file === entry.fileName ? tag : `<link rel="modulepreload" crossorigin href="/${file}">`,
-        );
+        page.source = swapTags(textOf(page.source), 'script', (tag, file) => (file === entry.fileName ? tag : preloadTag(file)));
       }
     },
   },

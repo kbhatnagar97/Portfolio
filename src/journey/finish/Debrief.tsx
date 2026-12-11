@@ -89,22 +89,40 @@ const drawTrace = (canvas: HTMLCanvasElement) => {
 
 interface IStat {
   readonly label: string;
+  /** The number, on the dot matrix. */
   readonly value: string;
+  /** Beside the number, smaller and lighter. */
   readonly unit?: string;
+  /** A line under the number. */
+  readonly note?: string;
+  /** Nothing to show yet: the dots stay unlit. */
   readonly empty: boolean;
+  /** Words in place of the number, for a stat this lap could not have. */
+  readonly missed?: string;
   /** A personal best: the value reads purple, as on a timing screen. */
   readonly best?: boolean;
 }
 
-const Stat = ({ label, value, unit, empty, best }: IStat) => (
+const Stat = ({ label, value, unit, note, empty, missed, best }: IStat) => (
   <li className={`stat${empty ? ' is-empty' : ''}${best ? ' is-best' : ''}`}>
     <span className='stat__label'>{label}</span>
-    <DotMatrix className='stat__value' text={value} label={empty ? `${label}: not set yet` : `${label}: ${value}${unit ? ` ${unit}` : ''}`} />
-    {unit && <span className='stat__unit'>{unit}</span>}
+    {missed ? (
+      <p className='stat__missed'>{missed}</p>
+    ) : (
+      <p className='stat__figure'>
+        <DotMatrix className='stat__value' text={value} label={empty ? `${label}: not set yet` : `${label}: ${value}${unit ? ` ${unit}` : ''}`} />
+        {unit && (
+          <span className='stat__unit' aria-hidden='true'>
+            {unit}
+          </span>
+        )}
+      </p>
+    )}
+    {note && <span className='stat__note'>{note}</span>}
   </li>
 );
 
-/** How the lap just driven compares with the best before it, for the unit line under the best lap. */
+/** How the lap just driven compares with the best before it, for the line under the best lap. */
 const deltaNote = (deltaMs: number | null) => {
   if (deltaMs === null) return undefined;
   return deltaMs < 0 ? `${seconds(-deltaMs)} s faster than before` : `this lap ${seconds(deltaMs)} s off`;
@@ -121,6 +139,8 @@ const Debrief = () => {
   const points = useDriveMoment((s) => s.points, 0);
   const bestCombo = useDriveMoment((s) => s.bestCombo, 1);
   const top = useDriveFrame((s) => Math.round(s.topSpeed), 0);
+  // a lap driven by scrolling off the grid never took the lights, so it has no reaction time
+  const noStart = lap !== null && reaction === null;
 
   useEffect(() => {
     const draw = () => {
@@ -162,13 +182,20 @@ const Debrief = () => {
         <Stat
           label='Best lap'
           value={bestLap === null ? '0:00.000' : lapClock(bestLap)}
-          unit={lap === null ? undefined : deltaNote(delta)}
+          note={lap === null ? undefined : deltaNote(delta)}
           empty={bestLap === null}
           best={bestLap !== null}
         />
-        <Stat label='Reaction' value={reaction === null ? '0.000' : seconds(reaction)} unit='s' empty={reaction === null} />
+        <Stat
+          label='Reaction'
+          value={reaction === null ? '0.000' : seconds(reaction)}
+          unit='s'
+          empty={reaction === null}
+          missed={noStart ? 'No start' : undefined}
+          note={noStart ? 'Take the lights next lap to set one.' : undefined}
+        />
         <Stat label='Top speed' value={String(top)} unit='km/h' empty={top === 0} />
-        <Stat label='Points' value={String(points)} empty={points === 0} />
+        <Stat label='Points' value={String(points)} unit='pts' empty={points === 0} />
         <Stat label='Best combo' value={String(bestCombo)} unit='x' empty={bestCombo < 2} />
       </ul>
       <div className='debrief__charts'>

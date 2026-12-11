@@ -64,6 +64,7 @@ const NEON = [new Color(1, 0.12, 0.6), new Color(0.1, 0.75, 1), new Color(1, 0.6
 const ROOF = new Color(0.03, 0.03, 0.032);
 const STEEL = new Color(0.05, 0.052, 0.056);
 const LAMP = new Color(1, 1, 1.06);
+const LAMP_BANK = [[0, 2], [6, 2], [6, 0], [0, 0]] as const; // a head's lamp face in lamps: six across, two rows
 
 interface ITower {
   readonly width: number;
@@ -146,7 +147,7 @@ export const createCity = (deps: ICityDeps): ICity => {
   };
 
   // The floodlight masts: a pole, a head and its lamp face tilted down at the road; the lamps glow on every tier.
-  const lamp = paint(LAMP, 0, 0, FACADE.lamp, GLOW.lamp);
+  const lamp = paint(LAMP, 0, 0, FACADE.lampBank, GLOW.lamp);
   const tilt = Math.atan2(0.28, 1);
   const mastParts = (from: number, to: number) => {
     for (const mast of masts.slice(from, to)) {
@@ -164,7 +165,7 @@ export const createCity = (deps: ICityDeps): ICity => {
         return [wx, top + ly, wz];
       };
       const normal: TVec3 = [Math.sin(yaw) * Math.cos(tilt), -Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)];
-      quad(builder, [corner(-1.35, 0.5, 0.62), corner(1.35, 0.5, 0.62), corner(1.35, -0.5, 0.9), corner(-1.35, -0.5, 0.9)], normal, lamp);
+      quad(builder, [corner(-1.35, 0.5, 0.62), corner(1.35, 0.5, 0.62), corner(1.35, -0.5, 0.9), corner(-1.35, -0.5, 0.9)], normal, lamp, LAMP_BANK);
     }
   };
 

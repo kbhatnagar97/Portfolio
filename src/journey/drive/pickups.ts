@@ -34,6 +34,10 @@ const SHARDS = 10; // per pickup
 // seconds a catch plays round the car. Its ring and shards ride with the car: left where the pickup was, they would be
 // behind the camera within two frames at racing speed and show only as slivers flashing past the lens
 const BURST_S = 0.55;
+const SHARD_S = 0.45; // the shards are thrown, fall and fade a little sooner than the ring
+const BURST_REACH_M = 2.6; // how far the ring and the shards run out from the car, well short of the chase camera
+const RING_START_M = 0.6; // the ring's radius as the catch lands
+const SHARD_DROP_M = 2.2; // how far a shard has fallen by the time it fades
 
 export interface IPickups extends IDisposable {
   readonly root: Group;
@@ -86,8 +90,8 @@ void main() {
   ${OUTPUT}
 }`;
 
-// lies flat on the road and runs out to 2.6 m round the car in BURST_S after a catch, well short of the chase camera;
-// collapsed to nothing the rest of the time
+// lies flat on the road and runs out to BURST_REACH_M round the car in BURST_S after a catch; collapsed to nothing the
+// rest of the time
 const RING_VERTEX = /* glsl */ `${AGE}
 varying vec2 vAcross;
 varying vec3 vColour;
@@ -96,7 +100,7 @@ void main() {
   float age = ageOf();
   float k = clamp(age / ${BURST_S.toFixed(2)}, 0.0, 1.0);
   vLife = age < 0.0 ? 0.0 : 1.0 - k;
-  float radius = vLife > 0.0 ? 0.6 + 2.0 * (1.0 - (1.0 - k) * (1.0 - k)) : 0.0;
+  float radius = vLife > 0.0 ? ${RING_START_M.toFixed(2)} + ${(BURST_REACH_M - RING_START_M).toFixed(2)} * (1.0 - (1.0 - k) * (1.0 - k)) : 0.0;
   vAcross = position.xz;
   vColour = instanceColor;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position * radius, 1.0);
@@ -115,16 +119,16 @@ void main() {
   ${OUTPUT}
 }`;
 
-// slivers thrown out and up from over the car for 0.45 s, to 2.6 m at most, falling as they fade; a point the rest of
-// the time
+// slivers thrown out and up from over the car for SHARD_S, to BURST_REACH_M at most, falling as they fade; a point the
+// rest of the time
 const SHARD_VERTEX = /* glsl */ `${AGE}
 attribute vec3 aThrow;
 varying vec3 vColour;
 void main() {
   float age = ageOf();
-  float k = clamp(age / 0.45, 0.0, 1.0);
+  float k = clamp(age / ${SHARD_S.toFixed(2)}, 0.0, 1.0);
   float life = age < 0.0 ? 0.0 : 1.0 - k;
-  vec3 flown = position * life + aThrow * (2.6 * k * (2.0 - k)) - vec3(0.0, 2.2 * k * k, 0.0);
+  vec3 flown = position * life + aThrow * (${BURST_REACH_M.toFixed(2)} * k * (2.0 - k)) - vec3(0.0, ${SHARD_DROP_M.toFixed(2)} * k * k, 0.0);
   vColour = instanceColor * life;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(flown, 1.0);
 }`;

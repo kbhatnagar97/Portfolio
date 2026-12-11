@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { FAN_MADE } from '../../race/venues/info';
 import { attachHaptics } from '../drive/haptics';
-import { drive, type IDriveStage } from '../drive-stage';
+import { drive } from '../drive-stage';
 import Flag from './Flag';
 import Hud from './Hud';
 import LapCards from './LapCards';
@@ -11,18 +11,16 @@ import TrackMap from './TrackMap';
 import { useDriveFrame } from './useDrive';
 import './lap.scss';
 
-type TMountView = (host: HTMLElement, stage: IDriveStage) => Promise<(() => void) | null>;
-// the drive lane's 3D view, once its file exists; until then, and wherever it resolves null, the 2D stage is the lap
-const VIEWS = import.meta.glob<TMountView>('../drive/mount.ts', { import: 'mountDriveView' });
+// the 3D view arrives in its own chunk; wherever it resolves null, the 2D stage is the lap
+const loadView = () => import('../drive/mount').then((m) => m.mountDriveView);
 
 /** Mounts the 3D view after the page has loaded and the lap is near, never on Save Data. */
 const useDriveView = (section: RefObject<HTMLElement | null>, host: RefObject<HTMLElement | null>) => {
   useEffect(() => {
-    const load = Object.values(VIEWS)[0];
     const sec = section.current;
     const el = host.current;
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (!load || !sec || !el || saveData) return;
+    if (!sec || !el || saveData) return;
     let detach: (() => void) | null = null;
     let gone = false;
     const near = new IntersectionObserver(
@@ -31,7 +29,7 @@ const useDriveView = (section: RefObject<HTMLElement | null>, host: RefObject<HT
         near.disconnect();
         const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 200));
         idle(() => {
-          load()
+          loadView()
             .then((mount) => mount(el, drive))
             .then((stop) => {
               if (gone) stop?.();

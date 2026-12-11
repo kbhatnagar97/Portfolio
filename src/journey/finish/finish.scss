@@ -198,15 +198,37 @@
     color: var(--faint);
   }
 
+  // the number with its unit beside it, standing on the same line
+  &__figure {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    min-width: 0;
+  }
+
   &__value {
     // past the box's width the dots shrink to fit instead of spilling out
+    min-width: 0;
     max-width: 100%;
     font-size: clamp(36px, 3.6vw, 48px);
     color: var(--sun);
   }
 
   &__unit {
-    font: 500 13px/1 var(--font-mono);
+    flex: none;
+    font: 400 13px/1 var(--font-mono);
+    letter-spacing: 0.04em;
+    color: var(--faint);
+  }
+
+  &__missed {
+    font: italic 900 clamp(28px, 2.8vw, 38px) / 1 var(--font-display);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  &__note {
+    font: 500 13px/1.4 var(--font-mono);
     color: var(--muted);
   }
 

@@ -20,7 +20,7 @@ React 19, TypeScript and Vite. three.js with React Three Fiber for the scene, GS
 | `src/journey/` | The race at `/race/`: the steering wheel hero, the lights, the scroll driven lap, the flag and the finish page. It reuses the home's data, project modal and automation lab from `src/site/`. |
 | `src/race/` | The two games, Las Vegas at `/race/vegas/` and Monaco at `/race/monaco/`: track, world, car, game rules and HUD. |
 | `vite.config.ts` | Injects the project count, JSON-LD and noscript list into `index.html` at build time. |
-| `vite.race.config.ts` | The second build, run after the first into the same `dist`: prerenders the race page, builds both game pages and holds each to its size budget. |
+| `vite.race.config.ts` | The race build, run after the site build into the same `dist`: the journey at `/race/` and both game pages. Its plugins live in `src/race/build/`, one concern per file: page heads, content, the journey prerender, chunk names and the size budget, which fails the build when a page loads too much. `src/race/clearance/` fails it when anything stands inside a barrier line. |
 | `src/html/` | Build time HTML: the shell every static page shares, the privacy page, the 404 page and the Google Analytics tag. |
 
 Any element with `data-shape="<index>"` becomes a waypoint for the scene. The page centre is mapped onto one continuous morph between neighbouring waypoints, so there is never a jump at a section boundary.
@@ -64,7 +64,7 @@ Google Analytics 4 loads only on kshitijbhatnagar.com and only once `GA_MEASUREM
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm run build    # type check and production build
+npm run build    # tsc -b, the site build, then the race build with its budget and clearance checks
 npm run lint
 ```
 

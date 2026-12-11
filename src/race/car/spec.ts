@@ -9,9 +9,7 @@ export const MAX_ROAD_WHEEL = 22 * DEG;
 export const STEERING_RATIO = 9.5;
 export const MAX_STEERING_WHEEL = Math.PI;
 export const RIM_FLANGE = 0.248; // rule C10.7.2: lip diameter 496 mm
-export const RIM_BEAD = 0.2313; // 18 inch rim, 462.5 mm
 export const FLOOR_TOP = 0.047;
-export const FLOOR_UNDERSIDE = 0.035;
 export const PLANK_UNDERSIDE = 0.025; // the 10 mm plank under the floor (car-realism 3)
 export const SKIDS = [-1.2, 0.3, 1.1] as const; // titanium skid blocks along the plank, z (car-realism 9.8)
 

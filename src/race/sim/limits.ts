@@ -44,10 +44,3 @@ export const cornerSpeed = (k: number, grip: number) => {
   const capped = v2 > AERO_CAP_V2 ? Math.max(AERO_CAP_V2, (GRIP_CAP_G * grip * G) / a) : v2;
   return Math.min(Math.sqrt(capped), TOP_SPEED);
 };
-
-/** Terminal speed in m/s on a flat straight at full throttle, found by stepping accel: the lab's top speed rows. */
-export const terminalSpeed = (power: number, drag: number) => {
-  let v = 60;
-  for (let i = 0; i < 20000; i++) v += accel(v, 1, 0, 1, power, drag) * 0.01;
-  return v;
-};

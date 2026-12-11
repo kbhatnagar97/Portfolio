@@ -7,7 +7,7 @@ import type { IFarBand } from './far';
 import type { IPaint } from './geometry';
 
 /** What a city vertex is, in aFacade.z. */
-export const FACADE = { tower: 0, podium: 1, crown: 2, plain: 3, lamp: 4, wheel: 5, stone: 6, lattice: 7 } as const;
+export const FACADE = { tower: 0, podium: 1, crown: 2, plain: 3, lamp: 4, wheel: 5, stone: 6, lattice: 7, lampBank: 8 } as const;
 /** aFacade: seed 0..1, a kind's own number (lit share of a tower, below 0 for stone without windows, height of a
  * podium), kind, glow (linear radiance; for a tower, its height in metres when it carries a sign band, else 0). */
 export const FACADE_EXTRAS = [{ name: 'aFacade', size: 4 }] as const;
@@ -141,6 +141,16 @@ vec3 crown( float glow ) {
   return vTint * glow * chase * ( 0.25 + 0.75 * fins );
 }
 
+// a floodlight head: a bank of round lamps in a dark housing, each with a hot core, so a head near the camera reads as
+// a fixture; LAMP_MEAN is the bank's mean, which a far head shows
+const float LAMP_MEAN = 0.37;
+vec3 lampBank( float glow ) {
+  float r = length( fract( vMetres ) - 0.5 );
+  float w = max( fwidth( vMetres.x ), fwidth( vMetres.y ) );
+  float lit = ( 1.0 - smoothstep( 0.4 - w, 0.4 + w, r ) ) * ( 0.12 + 1.9 * exp( -18.0 * r * r ) );
+  return vTint * glow * mix( lit, LAMP_MEAN, smoothstep( 0.25, 0.6, w ) );
+}
+
 vec3 wheel( float glow ) {
   float hue = vMetres.x * 6.2831 + uTime * 0.15;
   vec3 colour = 0.55 + 0.45 * cos( hue + vec3( 0.0, 2.1, 4.2 ) );
@@ -158,7 +168,8 @@ void main() {
     : kind < 4.5 ? vTint * glow
     : kind < 5.5 ? wheel( glow )
     : kind < 6.5 ? stone( seed, vFacade.y )
-    : lattice( glow );
+    : kind < 7.5 ? lattice( glow )
+    : lampBank( glow );
   gl_FragColor = vec4( colour, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

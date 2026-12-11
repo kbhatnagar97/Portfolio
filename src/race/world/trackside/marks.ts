@@ -17,7 +17,7 @@ const BOARD = 4; // every board cell's width over height: a wrap panel is four t
 const LOOKS: Partial<Record<TBrandId, Pick<IDecalSpec, 'plate' | 'tint'>>> = {
   'crypto-com': { plate: '#03316C', tint: '#FFFFFF' },
   dhl: { plate: '#FECC00' },
-  lenovo: { plate: '#E42022', tint: '#FFFFFF' },
+  lenovo: { plate: '#E42022' }, // its mark is white letters on a red block: one flat tint would fill the block
   pirelli: { plate: '#111111' },
   'american-express': { plate: '#016FD0' },
   mcdonalds: { plate: '#DA291C' },

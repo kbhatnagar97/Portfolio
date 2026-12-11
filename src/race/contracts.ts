@@ -376,7 +376,6 @@ export interface ICameraRigDeps {
 
 export type TCreateCar = (deps: ICarDeps) => ICarView;
 export type TCreateRivals = (deps: ICarDeps, info: readonly IRivalInfo[]) => IRivalViews;
-export type TCreateCameraRig = (deps: ICameraRigDeps) => ICameraRig;
 
 /** A cinematic shot the game asks for (ui.shot): the car lane's camera frames it, then returns to the chosen camera. */
 export interface ICameraRequest {

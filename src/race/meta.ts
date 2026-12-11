@@ -1,4 +1,5 @@
-// The race page's address, name, description and share image: one source for its head, JSON-LD, sitemap entry and the home link.
+// The Las Vegas game page's address, name, description and share image: one source for its head, its JSON-LD and the
+// sitemap and llms lines in src/html/seo.ts. Monaco keeps its own in venues/monaco/meta.ts.
 export const RACE_PATH = '/race/vegas/';
 export const RACE_NAME = 'Las Vegas night race';
 export const RACE_TITLE = `${RACE_NAME} · Kshitij Bhatnagar`;

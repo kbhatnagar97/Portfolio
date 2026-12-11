@@ -16,12 +16,15 @@ const DISPLAY = "'Saira', 'Arial Black', sans-serif";
 const MONO = "'Geist Mono', ui-monospace, monospace";
 const TITLE_PX = 168;
 
-/** The time and the tokens, with the points between them when racing (the title has the place; the medal sits with
- * the tokens that earned it) or the best combo after them when collecting (the title has the points). */
+/** A place exists only in a field: a solo or collect run has its points for a headline. */
+const racedField = (result: IFinishView) => result.mode === 'compete' && result.fieldSize > 1;
+
+/** The time and the tokens, with the points between them after a field race (the title has the place; the medal sits
+ * with the tokens that earned it) or the best combo after them otherwise (the title has the points). */
 const stats = (result: IFinishView): readonly (readonly [label: string, value: string])[] => {
   const time = [COPY.finish.time, result.raceTime] as const;
   const count = `${result.collected}/${result.tokens}`;
-  return result.mode === 'compete'
+  return racedField(result)
     ? [time, [COPY.finish.points, points(result.points)], [tokensLabel(medalFor(result.collected, result.tokens)), count]]
     : [time, [COPY.finish.collected, count], [COPY.finish.combo, fill(COPY.hud.combo, { n: result.bestCombo })]];
 };
@@ -65,7 +68,7 @@ export const drawShareCard = (result: IFinishView): Promise<Blob | null> => {
   ctx.font = `italic 900 ${TITLE_PX}px ${DISPLAY}`;
   const fit = Math.min(1, (W - PAD * 2) / ctx.measureText(title).width);
   ctx.font = `italic 900 ${Math.floor(TITLE_PX * fit)}px ${DISPLAY}`;
-  ctx.fillStyle = result.mode === 'collect' || result.position === 1 ? INK.sun : INK.text;
+  ctx.fillStyle = !racedField(result) || result.position === 1 ? INK.sun : INK.text;
   ctx.fillText(title, PAD, 330);
 
   stats(result).forEach(([label, value], i) => {

@@ -11,9 +11,13 @@ import '../wheel/hero.scss';
 
 const NAME_FONT = '/fonts/saira-black-italic-caps.woff2';
 const STILL_SRCSET = [640, 960, 1280].map((w) => `/wheel/wheel-${w}.webp ${w}w`).join(', ');
-// the box's width in each layout (hero.scss), so the browser fetches the smallest still that stays sharp
-const STILL_SIZES = '(max-width: 900px) min(100vw, 600px), (max-aspect-ratio: 4/5) min(100vw, 600px), min(50vw, 100vh - 96px, 780px)';
+// the box's width in each layout (hero.scss), near enough for the browser to fetch the smallest still that stays sharp
+const STILL_SIZES = '(max-width: 599px) 128vw, (max-width: 900px) 120vw, (max-aspect-ratio: 4/5) 120vw, min(64vw, 98vh)';
 const [FIRST_NAME, ...REST_NAME] = PROFILE.name.split(' ');
+// each line's advance in em at the face's 112.5% cut, measured in the browser; hero.scss sizes each line from it so both
+// lines run the lockup's full width. Measure again if the name changes.
+const FIRST_LINE = { text: FIRST_NAME, em: 3.855 };
+const LAST_LINE = { text: REST_NAME.join(' '), em: 6.308 };
 // where each cap sits on the still at rest, so its twin link covers it before and after three.js loads
 const TWINS = WHEEL_BUTTONS.map((b) => {
   const at = restSpot(b.x, b.y, CAP_TOP);
@@ -62,24 +66,33 @@ const Hero = () => {
   return (
     <section id='top' ref={hero} className='wheel-hero' aria-labelledby='hero-name'>
       <div className='wheel-hero__copy'>
-        <p className='wheel-hero__role'>
-          {`${PROFILE.role}, `}
-          <span>{PROFILE.company}</span>
-        </p>
         <h1 id='hero-name' className='wheel-hero__name'>
-          <span>{FIRST_NAME}</span> <span>{REST_NAME.join(' ')}</span>
+          <span style={{ '--em': FIRST_LINE.em } as CSSProperties}>{FIRST_LINE.text}</span>{' '}
+          <span style={{ '--em': LAST_LINE.em } as CSSProperties}>{LAST_LINE.text}</span>
         </h1>
-        <div className='wheel-hero__actions'>
-          <a className='wheel-hero__btn wheel-hero__btn--go' href='#drive' data-track='hero_start_race' onClick={(e) => toGrid(e, true)}>
-            <i aria-hidden='true' />
-            Start race
-          </a>
-          <a className='wheel-hero__btn' href={CV_HREF} download data-track='hero_cv'>
-            Download CV
-          </a>
-          <a className='wheel-hero__btn' href={`mailto:${PROFILE.email}`} data-track='hero_email'>
-            Send email
-          </a>
+        <div className='wheel-hero__foot'>
+          <p className='wheel-hero__role'>
+            {PROFILE.role}
+            <span className='sr-only'>, </span>
+            <span className='wheel-hero__company'>{PROFILE.company}</span>
+          </p>
+          <div className='wheel-hero__actions'>
+            <a className='wheel-hero__btn wheel-hero__btn--go' href='#drive' data-track='hero_start_race' onClick={(e) => toGrid(e, true)}>
+              <i aria-hidden='true' />
+              Start race
+            </a>
+            <a className='wheel-hero__btn' href={CV_HREF} download data-track='hero_cv'>
+              Download CV
+            </a>
+            <a className='wheel-hero__btn' href={`mailto:${PROFILE.email}`} data-track='hero_email'>
+              Send email
+            </a>
+            <a className='wheel-hero__down' href='#drive' aria-label='Scroll to the start line' data-track='hero_scroll' onClick={(e) => toGrid(e, false)}>
+              <svg viewBox='0 0 24 24' aria-hidden='true'>
+                <path d='M12 4v15m0 0-6.5-6.5M12 19l6.5-6.5' />
+              </svg>
+            </a>
+          </div>
         </div>
       </div>
       <div ref={box} className='wheel-hero__box'>
@@ -109,11 +122,6 @@ const Hero = () => {
           <b>{b.label}</b> {b.hint}
         </p>
       ))}
-      <a className='wheel-hero__down' href='#drive' aria-label='Scroll to the start line' data-track='hero_scroll' onClick={(e) => toGrid(e, false)}>
-        <svg viewBox='0 0 24 24' aria-hidden='true'>
-          <path d='M12 4v15m0 0-6.5-6.5M12 19l6.5-6.5' />
-        </svg>
-      </a>
     </section>
   );
 };

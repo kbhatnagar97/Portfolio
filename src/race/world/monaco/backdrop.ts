@@ -258,6 +258,7 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
     high: -Infinity,
   }));
   const dry = (k: number) => heights[k] > WATER_Y - 0.5;
+  const underDeck = (k: number) => site.underDeck(positions[k * 3], positions[k * 3 + 2]);
   const coarseRow = (j: number) => {
     const j2 = Math.min(rows - 1, j + 2);
     for (let i = 0; i + 1 < cols; i += 2) {
@@ -286,6 +287,9 @@ export const createBackdrop = (deps: IBackdropDeps): IBackdrop => {
         const tx = Math.floor((xs[i] - CITY_BOUNDS.minX) / TWIN_TILE);
         const tz = Math.floor((zs[j] - CITY_BOUNDS.minZ) / TWIN_TILE);
         if (tx < 0 || tz < 0 || tx >= twinTilesX || tz >= twinTilesZ) continue;
+        // 10 m triangles cannot step down beside a road deck: they slope out through its retaining wall, so in depth
+        // they give way and the wall draws over them
+        if (quad.some(underDeck)) continue;
         const tile = twinTiles[tz * twinTilesX + tx];
         tile.index.set(quad, tile.count);
         tile.count += 6;

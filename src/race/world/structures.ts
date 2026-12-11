@@ -11,7 +11,7 @@ import { slicedJobs } from './jobs';
 import type { INear, IPlace, ISpan, TSide } from './place';
 import { withSunVisibility } from './sun';
 
-const SURFACE = { plain: 0, crowd: 1, glow: 2, garage: 3, terrace: 4, fans: 5 } as const;
+const SURFACE = { plain: 0, crowd: 1, glow: 2, garage: 3, terrace: 4, fans: 5, gable: 6 } as const;
 const EXTRAS = [
   { name: 'sunVisibility', size: 1 },
   { name: 'aSurface', size: 2 }, // kind, and its number: glow for lit strips, height for the pit building's front
@@ -20,7 +20,7 @@ const STEP = 4; // metres along the track between cross sections
 const SLICES = 6;
 const STAND = { gap: 4, deck: 11.2, rise: 6.3, front: 1.5, roof: 12.5, slab: 0.3, overhang: 0.5, fans: 1.5, standing: 1.9 };
 // four storeys, 40 m deep, running a little past its garages at both ends
-const PIT = { depth: 40, height: 16, before: 30, after: 25 };
+export const PIT_BUILDING = { depth: 40, height: 16, before: 30, after: 25 };
 
 const ROOF_GLOW = 2.6;
 const FAN_ZONE = { before: 320, after: 80 }; // fans along the fence on the Sphere's side, under the T-Mobile truss
@@ -59,11 +59,13 @@ const STAND_END: readonly (readonly [number, number])[] = [[0, 0], [0, STAND.fro
 const FAN_FACES = STAND_FACES.slice(0, 1);
 
 const PIT_FACES: readonly IFace[] = [
-  { from: [0, 0], to: [0, PIT.height], normal: [-1, 0], look: paint(PIT_WALL, SURFACE.garage, PIT.height) },
-  { from: [0, PIT.height], to: [PIT.depth, PIT.height], normal: [0, 1], look: paint(PIT_WALL, SURFACE.terrace, PIT.depth) },
-  { from: [PIT.depth, PIT.height], to: [PIT.depth, 0], normal: [1, 0], look: paint(PIT_WALL, SURFACE.plain) },
+  { from: [0, 0], to: [0, PIT_BUILDING.height], normal: [-1, 0], look: paint(PIT_WALL, SURFACE.garage, PIT_BUILDING.height) },
+  { from: [0, PIT_BUILDING.height], to: [PIT_BUILDING.depth, PIT_BUILDING.height], normal: [0, 1], look: paint(PIT_WALL, SURFACE.terrace, PIT_BUILDING.depth) },
+  { from: [PIT_BUILDING.depth, PIT_BUILDING.height], to: [PIT_BUILDING.depth, 0], normal: [1, 0], look: paint(PIT_WALL, SURFACE.plain) },
 ];
-const PIT_END: readonly (readonly [number, number])[] = [[0, 0], [0, PIT.height], [PIT.depth, PIT.height], [PIT.depth, 0]];
+const PIT_END: readonly (readonly [number, number])[] = [[0, 0], [0, PIT_BUILDING.height], [PIT_BUILDING.depth, PIT_BUILDING.height], [PIT_BUILDING.depth, 0]];
+const STAND_END_LOOK = paint(CONCRETE, SURFACE.plain);
+const PIT_END_LOOK = paint(PIT_WALL, SURFACE.gable, PIT_BUILDING.height); // the hospitality floors carry on round the building's ends
 
 const FRAGMENT_PARS = /* glsl */ `
 const float STAND_LIGHT = 0.45;
@@ -123,15 +125,18 @@ float fan( vec2 m, out vec3 colour ) {
   colour = mix( shirtOf( cityHash( vec2( column, 7.0 ) ) ), vec3( 0.32, 0.22, 0.16 ), head );
   return step( 0.08, h ) * max( max( body, head ), arms );
 }
-// the pit building's front: lit garages at the bottom, hospitality floors above, a light line along the roof edge
-vec3 garages( vec2 m, float height ) {
-  float bay = band( fract( m.x / 8.0 ), 0.06, 0.94 );
-  vec3 inside = vec3( 0.9, 0.95, 1.0 ) * 1.1 * bay * band( m.y, 0.2, 5.0 );
+// the pit building above its ground floor: hospitality floors behind glass, a light line along the roof edge
+vec3 hospitality( vec2 m, float height ) {
   float mullion = band( fract( m.x / 2.0 ), 0.08, 1.0 );
   float storeys = band( m.y, 6.0, height - 1.5 ) * band( fract( ( m.y - 6.0 ) / 3.4 ), 0.15, 0.7 );
   vec3 floors = vec3( 1.0, 0.8, 0.6 ) * 0.55 * mullion * storeys;
   vec3 edge = vec3( 0.7, 0.9, 1.0 ) * 3.0 * band( m.y, height - 0.7, height - 0.2 );
-  return inside + floors + edge;
+  return floors + edge;
+}
+// the pit building's front: lit garages at the bottom, the hospitality floors above
+vec3 garages( vec2 m, float height ) {
+  float bay = band( fract( m.x / 8.0 ), 0.06, 0.94 );
+  return vec3( 0.9, 0.95, 1.0 ) * 1.1 * bay * band( m.y, 0.2, 5.0 ) + hospitality( m, height );
 }
 // the lit roof: light lines along the building every five metres and a brighter line round its edge, which still
 // read when the roof is seen almost edge on
@@ -175,6 +180,7 @@ interface IRun {
   readonly front: (s: number) => number; // metres from the centreline to the section's front
   readonly faces: readonly IFace[];
   readonly end: readonly (readonly [number, number])[];
+  readonly endLook: IPaint;
   readonly roof: { readonly across: number; readonly height: number } | null; // its front edge in the section
 }
 
@@ -195,7 +201,7 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
           `#include <color_fragment>
   if ( vSurface.x > 0.5 && vSurface.x < 1.5 ) diffuseColor.rgb = crowd( vMetres );
   if ( vSurface.x > 3.5 && vSurface.x < 4.5 ) diffuseColor.rgb = vec3( 0.03 );
-  if ( vSurface.x > 4.5 ) {
+  if ( vSurface.x > 4.5 && vSurface.x < 5.5 ) {
     vec3 shirt;
     if ( fan( vMetres, shirt ) < 0.5 ) discard;
     diffuseColor.rgb = shirt;
@@ -207,9 +213,10 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
   if ( vSurface.x > 1.5 && vSurface.x < 2.5 ) totalEmissiveRadiance += vColor * vSurface.y;
   else if ( vSurface.x > 2.5 && vSurface.x < 3.5 ) totalEmissiveRadiance += garages( vMetres, vSurface.y );
   else if ( vSurface.x > 3.5 && vSurface.x < 4.5 ) totalEmissiveRadiance += terrace( vMetres, vSurface.y );
+  else if ( vSurface.x > 5.5 ) totalEmissiveRadiance += hospitality( vMetres, vSurface.y );
   // the stand's own lights under its roof keep the crowd in view between the pools
   if ( vSurface.x > 0.5 && vSurface.x < 1.5 ) totalEmissiveRadiance += diffuseColor.rgb * STAND_LIGHT + flash( floor( vMetres / vec2( 0.55, 0.85 ) ) );
-  if ( vSurface.x > 4.5 ) totalEmissiveRadiance += diffuseColor.rgb * STAND_LIGHT + flash( vec2( floor( vMetres.x / 0.62 ), 9.0 ) ) * step( 1.2, vMetres.y );`,
+  if ( vSurface.x > 4.5 && vSurface.x < 5.5 ) totalEmissiveRadiance += diffuseColor.rgb * STAND_LIGHT + flash( vec2( floor( vMetres.x / 0.62 ), 9.0 ) ) * step( 1.2, vMetres.y );`,
         );
     },
   });
@@ -242,17 +249,17 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
   const claimPit = () => {
     const pit = place.pit;
     if (!pit) return;
-    const span = { from: track.wrap(pit.span.from - PIT.before), to: track.wrap(pit.span.to + PIT.after) };
-    claim({ span, side: pit.side, front: () => pit.near, faces: PIT_FACES, end: PIT_END, roof: { across: 0.5, height: PIT.height } });
+    const span = { from: track.wrap(pit.span.from - PIT_BUILDING.before), to: track.wrap(pit.span.to + PIT_BUILDING.after) };
+    claim({ span, side: pit.side, front: () => pit.near, faces: PIT_FACES, end: PIT_END, endLook: PIT_END_LOOK, roof: { across: 0.5, height: PIT_BUILDING.height } });
   };
   const claimStands = () => {
     const roof = { across: -STAND.overhang, height: STAND.roof + STAND.slab };
-    for (const { span, side } of place.stands) claim({ span, side, front: (s) => place.wall(s, side) + STAND.gap, faces: STAND_FACES, end: STAND_END, roof });
+    for (const { span, side } of place.stands) claim({ span, side, front: (s) => place.wall(s, side) + STAND.gap, faces: STAND_FACES, end: STAND_END, endLook: STAND_END_LOOK, roof });
     const sphere = place.landmark('sphere');
     if (!sphere) return;
     const side: TSide = sphere.side === 'left' ? 1 : -1;
     const span = { from: track.wrap(sphere.s - FAN_ZONE.before), to: track.wrap(sphere.s + FAN_ZONE.after) };
-    claim({ span, side, front: (s) => place.wall(s, side) + STAND.gap, faces: FAN_FACES, end: [], roof: null });
+    claim({ span, side, front: (s) => place.wall(s, side) + STAND.gap, faces: FAN_FACES, end: [], endLook: STAND_END_LOOK, roof: null });
   };
 
   const builder = createBuilder(EXTRAS);
@@ -306,7 +313,7 @@ export const createStructures = (deps: IStructureDeps): IStructures => {
       const first = builder.vertexCount;
       for (const [across, up] of run.end) {
         world(s, across, up, point);
-        builder.vertex(point.x, point.y, point.z, nx, 0, nz, across, up, paint(CONCRETE, SURFACE.plain));
+        builder.vertex(point.x, point.y, point.z, nx, 0, nz, across, up, run.endLook);
       }
       world(s, run.end[0][0], run.end[0][1], a);
       world(s, run.end[1][0], run.end[1][1], b);

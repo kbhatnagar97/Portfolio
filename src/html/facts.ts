@@ -58,7 +58,6 @@ export const TYPE_LABEL = (t: string) => t.replace(/ & /g, ' and ');
 // #endregion
 
 // #region Words and dates
-export const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 export const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -72,12 +71,6 @@ export const monthOf = (s: string) => {
   return Number(named[2]) * 12 + m;
 };
 export const monthLabel = (month: number) => `${MONTHS[month % 12]} ${Math.floor(month / 12)}`;
-
-export const YEARS = (() => {
-  const [y, m] = P.careerStart.split('-').map(Number);
-  const now = new Date();
-  return Math.floor(now.getFullYear() - y + (now.getMonth() + 1 - m) / 12);
-})();
 // #endregion
 
 // #region Credentials

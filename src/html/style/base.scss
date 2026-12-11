@@ -1,5 +1,5 @@
-// Every static page: the fonts, the night palette the home's wheel hero uses, the reset, the header, the footer and the
-// buttons. Page sheets (doc, about, automations) build on these tokens.
+// Every static page written by src/html: the fonts, the night palette shared with the journey at /race/, the reset, the
+// header, the footer and the buttons. Page sheets (doc, about, automations) build on these tokens.
 
 // capitals, digits and a little punctuation of Saira black italic, width axis 75 to 125; lowercase text never uses it
 @font-face {
@@ -536,7 +536,8 @@ button.pill {
   margin: 24px 0 0;
 }
 
-.updated {
+// under .foot so the margin outranks the footer paragraph reset above
+.foot .updated {
   margin: 40px 0 0;
   font: 500 12.5px/1.5 var(--mono);
   color: var(--faint);

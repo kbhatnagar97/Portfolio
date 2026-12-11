@@ -2,8 +2,9 @@
 // else warns, and every page gets one report line.
 import type { Plugin, Rollup } from 'vite';
 import type { TVenueId } from '../contracts';
-import { REACT_CHUNK, THREE_CHUNK } from './chunks';
-import { PAGES, textOf, type TPage } from './pages';
+import { filesIn, textOf } from './bundle';
+import { missingShared, REACT_CHUNK, THREE_CHUNK } from './chunks';
+import { PAGES, type TPage } from './pages';
 
 const KIB = 1024;
 
@@ -44,10 +45,6 @@ const kib = (bytes: number) => `${(bytes / KIB).toFixed(1)} KiB`;
 type TNodeZlib = { gzipSync: (data: string | Uint8Array, options: { level: number }) => Uint8Array };
 
 const VENUE_PARTS = /\/src\/race\/venues\/(\w+)\/index\.ts$/;
-
-// both games run the same main.ts, so Vite drops their empty entry chunks and points each page at the shared chunk
-const pageFiles = (html: string, extension: 'js' | 'css') =>
-  [...html.matchAll(new RegExp(`<(?:script|link)\\b[^>]*?\\s(?:src|href)="/([^"]+\\.${extension})"`, 'g'))].map(([, file]) => file);
 
 /** The chunks a page can load: the scripts its HTML names and what they import up front (and, with onDemand, later),
  * except another venue's parts, which only that venue's page asks for. */
@@ -101,7 +98,8 @@ export const raceBudget = (): Plugin => ({
         if (page?.type !== 'asset') return this.error(`${html} is missing from the bundle`);
         const limits = LIMITS[kind];
         const source = textOf(page.source);
-        const scripts = pageFiles(source, 'js');
+        // both games run the same main.ts, so Vite drops their empty entry chunks and points each page at the shared chunk
+        const scripts = [...filesIn(source, 'script'), ...filesIn(source, 'preload')];
         if (!scripts.length) this.error(`${html} names no script`);
         const upFront = chunksOf(bundle, scripts, venue, false);
         if (sum(upFront) > limits.upFront) this.error(`${html} loads ${kib(sum(upFront))} gzip of JS up front, budget ${kib(limits.upFront)}`);
@@ -110,7 +108,7 @@ export const raceBudget = (): Plugin => ({
         const loaded = chunksOf(bundle, scripts, venue, true);
         const total = sum(loaded);
         const code = sum(loaded.filter((chunk) => !(chunk.name in CHUNK_BUDGET)));
-        const sheets = new Set([...pageFiles(source, 'css'), ...loaded.flatMap((chunk) => [...(chunk.viteMetadata?.importedCss ?? [])])]);
+        const sheets = new Set([...filesIn(source, 'stylesheet'), ...loaded.flatMap((chunk) => [...(chunk.viteMetadata?.importedCss ?? [])])]);
         const css = sum([...sheets].map((fileName) => ({ fileName })));
         const byBuilder = new Map<string, string[]>();
         for (const chunk of loaded) {
@@ -130,7 +128,9 @@ export const raceBudget = (): Plugin => ({
         );
         if (total > limits.total) this.error(`${html} loads ${kib(total)} gzip of JS, budget ${kib(limits.total)}`);
       }
-      this.warn(`poster files: ${posters.join(', ') || 'none'}`);
+      this.warn(`poster files: ${posters.sort().join(', ') || 'none'}`);
+      const missing = missingShared(this.getModuleIds());
+      if (missing.length) this.warn(`SHARED in chunks.ts names modules the build never loaded, so their code left its shared chunk: ${missing.join(', ')}`);
     },
   },
 });

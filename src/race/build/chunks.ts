@@ -9,20 +9,35 @@ const LIBRARIES: readonly [RegExp, string][] = [
   [/\/node_modules\/(react|react-dom|scheduler)\//, REACT_CHUNK],
 ];
 
+const inFolder = (folder: string, names: string) => names.split(' ').map((name) => `${folder}/${name}.ts`);
+
 // The journey borrows the games' car, track and tokens, which left Rollup a small chunk for every module set the three
 // pages share: seven requests where three do. Each group holds modules every page loads at the same moment, so no page
-// downloads code it does not run; a shared module missing here simply stays a chunk of its own.
-const SHARED: readonly [RegExp, string][] = [
+// downloads code it does not run; a shared module missing here simply stays a chunk of its own. Modules are named by
+// the end of their id, one by one, so missingShared can tell when a rename drops one out of its group.
+const SHARED: readonly (readonly [chunk: string, modules: readonly string[]])[] = [
   // what a page needs before its first frame: no three.js, no React, and inside the games' up front budget
-  [/vite\/(preload-helper|modulepreload-polyfill)|\/src\/race\/(venues\/info|probe|game\/medal)\.ts$/, 'race-boot'],
+  ['race-boot', ['vite/preload-helper.js', 'vite/modulepreload-polyfill.js', ...inFolder('/src/race', 'venues/info probe game/medal')]],
   // track and wheel geometry as plain numbers, which the journey reads before three.js arrives
-  [/\/src\/(race\/track\/layout|journey\/wheel\/buttons|journey\/wheel\/model\/layout)\.ts$/, 'race-layout'],
+  ['race-layout', [...inFolder('/src/race/track', 'layout'), ...inFolder('/src/journey/wheel', 'buttons model/layout')]],
   // the three.js parts all three pages draw: the wheel, the brand decals, the road and its tokens
-  [/\/src\/journey\/wheel\/model\/(fonts|shapes|textures|body|controls|display|dash|labels|wheel)\.ts$/, 'race-kit'],
-  [/\/src\/race\/(brands\/(registry|index|decal)|game\/moments)\.ts$/, 'race-kit'],
-  [/\/src\/race\/track\/(corners|tables|track)\.ts$/, 'race-kit'],
-  [/\/src\/race\/world\/(jobs|random|far|fireworks|frame|canvas|tokens|road\/(part|slices|textures))\.ts$/, 'race-kit'],
+  [
+    'race-kit',
+    [
+      ...inFolder('/src/journey/wheel/model', 'fonts shapes textures body controls display dash labels wheel'),
+      ...inFolder('/src/race', 'brands/registry brands/index brands/decal game/moments'),
+      ...inFolder('/src/race/track', 'corners tables track'),
+      ...inFolder('/src/race/world', 'jobs random far fireworks frame canvas tokens road/part road/slices road/textures'),
+    ],
+  ],
 ];
 
 /** Rollup's manualChunks: the chunk a module is pinned to, if any. */
-export const raceChunks = (id: string) => [...LIBRARIES, ...SHARED].find(([test]) => test.test(id))?.[1];
+export const raceChunks = (id: string) =>
+  LIBRARIES.find(([test]) => test.test(id))?.[1] ?? SHARED.find(([, modules]) => modules.some((module) => id.endsWith(module)))?.[0];
+
+/** The SHARED modules the build never loaded: renamed or removed, so their code no longer lands in a shared chunk. */
+export const missingShared = (moduleIds: Iterable<string>) => {
+  const ids = [...moduleIds];
+  return SHARED.flatMap(([, modules]) => modules).filter((module) => !ids.some((id) => id.endsWith(module)));
+};

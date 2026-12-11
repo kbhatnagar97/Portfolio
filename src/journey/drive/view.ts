@@ -35,10 +35,12 @@ const GREEN_M = 400; // the marshal panels show green from lights out to the fir
 // the lap's cards stack down the left of a wide stage and along the bottom of a narrow one once the car rolls; the lens
 // shifts the scene (as fractions of the frame) into the room they leave and a wide stage pulls back a little, so the
 // car never drives behind them. keep is the span of the frame's width (-1 left edge to 1 right edge) the car's middle
-// stays inside: a tight corner swings the rig's aim round the bend, and would carry the car out of the frame
+// stays inside: a tight corner swings the rig's aim round the bend, and would carry the car out of the frame. grid is
+// the shift while the car waits on its box: a narrow stage docks the lights panel at the bottom and the car's box is
+// off to the right of the rig's shot, so the scene moves up and left to stand the car in the middle above the panel
 const LENS = {
-  wide: { x: -0.12, y: 0, zoom: 0.88, keep: [-0.1, 0.38] },
-  narrow: { x: 0, y: 0.09, zoom: 1, keep: [-0.2, 0.2] },
+  wide: { grid: { x: 0, y: 0 }, x: -0.12, y: 0, zoom: 0.88, keep: [-0.1, 0.38] },
+  narrow: { grid: { x: 0.38, y: 0.12 }, x: 0, y: 0.09, zoom: 1, keep: [-0.2, 0.2] },
 } as const;
 const KEEP_KNEE = 0.12; // the eye starts turning after the car this far inside a keep edge, so it never jolts
 const NARROW_PX = 900;
@@ -47,7 +49,7 @@ const NARROW_PX = 900;
 const TRUCK = { share: 0.9, lagS: 0.1 };
 // metres along the road the rig's chase camera rests behind the car on a wide and on an upright frame. Braking pulls
 // the game's camera in from there, which here, with the lens shifted aside for the cards, would crop the car in every
-// braking zone, so the lap's eye never comes closer
+// braking zone, so the lap's eye never comes closer. These are the rig's own CHASE back distances (src/race/car/camera.ts)
 const REST_GAP = { wide: 6, upright: 9 };
 const UP = new Vector3(0, 1, 0);
 
@@ -139,7 +141,6 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     let dive = 0;
     let lens: (typeof LENS)[keyof typeof LENS] = LENS.wide;
     let lensK = Number.NaN;
-    let frameAspect = 1;
     let truckD = 0;
     const eyeOnRoad: ITrackCoord = { s: 0, d: 0, height: 0 };
     const roadCentre = new Vector3();
@@ -152,13 +153,15 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     let panels: TPanelSignal | null = null;
     let last = -1;
 
-    /** Makes share k of the cards' room: none over the grid, all of it once the chase camera has landed. */
+    /** Moves the lens from the grid's shift (k 0) to the cards' room (k 1, once the chase camera has landed). */
     const shiftLens = (k: number) => {
       if (k === lensK) return;
       lensK = k;
-      rig.camera.zoom = 1 + (lens.zoom - 1) * k;
+      const { camera } = rig;
+      const { aspect } = camera;
+      camera.zoom = MathUtils.lerp(1, lens.zoom, k);
       // setViewOffset takes the frame's shape from its full size, so a 1 by 1 frame would stretch the picture to a square's
-      rig.camera.setViewOffset(frameAspect, 1, lens.x * k * frameAspect, lens.y * k, frameAspect, 1);
+      camera.setViewOffset(aspect, 1, MathUtils.lerp(lens.grid.x, lens.x, k) * aspect, MathUtils.lerp(lens.grid.y, lens.y, k), aspect, 1);
     };
 
     /** Moves the rig's camera sideways after the car; never the orbit or the calm camera, which eases on from the last frame. */
@@ -180,7 +183,8 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
       behind.subVectors(camera.position, pose.position).setY(0);
       const gap = behind.length();
       const rest = camera.aspect < 1 ? REST_GAP.upright : REST_GAP.wide;
-      if (gap > 0 && gap < rest) {
+      // the calm camera trails the car at its own distance and is never pushed
+      if (!reducedMotion && gap > 0 && gap < rest) {
         camera.position.addScaledVector(behind, rest / gap - 1);
         camera.updateMatrixWorld();
       }
@@ -276,7 +280,6 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     const fit = () => {
       rig.resize(surface.width, surface.height);
       lens = host.clientWidth < NARROW_PX ? LENS.narrow : LENS.wide;
-      frameAspect = surface.width / surface.height;
       lensK = Number.NaN;
       shiftLens(MathUtils.smootherstep(dive, 0, 1));
     };

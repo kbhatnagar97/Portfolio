@@ -484,7 +484,7 @@
   left: var(--gutter);
   bottom: 32px;
   width: var(--cards-w);
-  height: calc(3 * var(--card-h) + 2 * var(--card-gap));
+  height: calc(2 * var(--card-h) + var(--card-gap));
   pointer-events: none;
 }
 
@@ -501,7 +501,7 @@
   border: 1px solid var(--line);
   border-left: 4px solid var(--sun);
   border-radius: 16px;
-  background: rgb(10 14 28 / 0.86);
+  background: rgb(10 14 28 / 0.92);
   box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
   opacity: 0;
   transform: translateY(calc(var(--slot) * (-100% - var(--card-gap))));
@@ -520,14 +520,14 @@
   }
 
   &[data-slot='1'] {
-    opacity: 0.7;
+    opacity: 0.85;
   }
 
-  &[data-slot='2'] {
-    opacity: 0.4;
-  }
-
+  // a card pushed out is gone before the next one has settled, so no faint copy of it hangs over the scene
   &[data-slot='gone'] {
+    transition:
+      transform 0.6s var(--ease),
+      opacity 0.2s ease-out;
     pointer-events: none;
   }
 }
@@ -978,7 +978,7 @@
     padding: 12px 14px 12px 12px;
     background: rgb(10 14 28 / 0.96);
 
-    &:is([data-slot='1'], [data-slot='2'], [data-slot='gone']) {
+    &:is([data-slot='1'], [data-slot='gone']) {
       opacity: 0;
       transform: none;
       pointer-events: none;
@@ -1001,8 +1001,11 @@
     width: 54px;
   }
 
+  // the fanned pictures are laid out for the wide card's column; scaled, they stay inside this narrower one
   .lcard__pics {
     height: 56px;
+    scale: 0.76;
+    transform-origin: left center;
   }
 
   .lap__stage[data-view='3d'] {
@@ -1027,6 +1030,51 @@
       left: var(--gutter);
       max-width: none;
       text-align: left;
+    }
+
+    // the lights dock under the grid shot instead of over it, where the cards sit once the car is away
+    .lights {
+      top: auto;
+      bottom: 48px;
+      gap: 12px;
+      padding: 18px 18px 16px;
+      border-radius: 20px;
+      translate: -50% 0;
+
+      &.is-away {
+        translate: -50% 16px;
+      }
+    }
+
+    .lights__title {
+      font-size: 24px;
+    }
+
+    // the car drops into the chase shot just above the panel, so only the reaction time stays while it pulls away
+    .lights--done :is(.lights__title, .lights__gantry) {
+      display: none;
+    }
+
+    .lights__pod i {
+      width: 22px;
+    }
+
+    .lights__readout {
+      min-height: 84px;
+    }
+
+    .lights__go {
+      font-size: 44px;
+    }
+
+    .lights__time {
+      font-size: 48px;
+    }
+
+    // the steer row would sit under the docked lights, so it waits for them to go
+    &:has(.lights:not(.is-away)) .road {
+      opacity: 0;
+      visibility: hidden;
     }
   }
 }

@@ -1,6 +1,6 @@
-// The light facts of the two games, safe to import anywhere: the build config, the home and every game page. Las Vegas:
-// start last of 12, collect tokens and overtake. Monaco: one car collecting tokens, since the streets of Monaco leave
-// almost no room to overtake. A page names its venue in <html data-venue>.
+// The light facts of the two games, safe to import anywhere: the journey at /race/, the content check and every game
+// page. Las Vegas: start last of 12, collect tokens and overtake. Monaco: one car collecting tokens, since the streets
+// of Monaco leave almost no room to overtake. A page names its venue in <html data-venue>.
 import type { ICarInfo, TVenueId, TVenueMode } from '../contracts';
 
 export type { TVenueId, TVenueMode } from '../contracts';

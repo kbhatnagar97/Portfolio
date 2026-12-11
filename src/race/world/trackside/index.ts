@@ -1,14 +1,15 @@
 // The Las Vegas trackside as replica spec e.2 has it, one lit mesh in the track world: wraps along every wall face with
 // the partners' marks, the aramco and TAG Heuer walls round the Sphere with the red Vegas board, sponsor hoardings and
-// distance boards before every braking point, the start gantry's marks, the pit building's F1 sign and garage signs,
-// footbridges with T-Mobile and F1 banners, the magenta T-Mobile truss beside the Sphere with the race banner, the
-// giant TAG Heuer mark painted on the run off there, and marshal posts round the lap. Everything is anchored to the
-// venue's track at load.
+// distance boards before every braking point, the start gantry's marks, the pit building's F1 sign, garage signs and
+// race banner, footbridges with T-Mobile and F1 banners, the magenta T-Mobile truss beside the Sphere with the race
+// banner, the giant TAG Heuer mark painted on the run off there, and marshal posts round the lap. Everything is
+// anchored to the venue's track at load.
 import { BufferGeometry, Color, Mesh, MeshStandardMaterial, Vector3, type WebGLRenderer } from 'three';
 import type { IBuildJob, ILoadQuality, ITrackSample } from '../../contracts';
 import { createBuilder, type IPaint } from '../geometry';
 import { slicedJobs } from '../jobs';
 import type { INear, IPlace, ISpan, TSide } from '../place';
+import { PIT_BUILDING } from '../structures';
 import { withSunVisibility } from '../sun';
 import { createMarks, DISTANCES, PARTNERS, TEAMS, type ICell } from './marks';
 
@@ -21,9 +22,9 @@ const STEP_M = 2; // along the track between a face's columns
 const WRAP = { bottom: 0.08, top: 0.98, out: 0.012, run: 6 }; // on the wall face; panels of one brand in a row
 const WRAP_M = (WRAP.top - WRAP.bottom) * 4;
 const HOARDING = { gap: 1.6, bottom: 1.5, top: 3.5, from: 150, to: 50 }; // behind the fence, metres before the braking point
-const MARKER = { gap: 0.3, bottom: 1.3, top: 2.3 };
+const MARKER = { gap: 0.3, bottom: 1.3, top: 2.3 }; // gap: from the wall face to the board's inner edge
 const GANTRY = { bottom: 6.95, top: 8.25, face: 0.37 }; // on the beam's face toward the grid (road builder: beam 7.25 to 7.95)
-const PIT = { signBottom: 10.4, signTop: 14.6, garageBottom: 5.3, garageTop: 6.5, out: 0.06 };
+const PIT = { signBottom: 10.4, signTop: 14.6, garageBottom: 5.3, garageTop: 6.5, out: 0.06, banner: [0.9, 5.3] };
 const BRIDGE = { beyond: 4.5, tower: 4, deck: [6.4, 7.6], half: 1.8, banner: [6.45, 7.55], min: 350, at: 0.45 };
 const TRUSS = { beyond: 3.2, chords: [6.6, 9.2], node: 5, column: 30, beam: 0.32, header: [9.4, 12], hang: [4.9, 6.4], every: 40 };
 const SPHERE_ZONE = { before: 320, after: 80 }; // the T-Mobile Zone and the Turn 7 and 8 walls, metres of lap round the Sphere
@@ -232,8 +233,8 @@ export const createTrackside = (deps: ITracksideDeps): ITrackside => {
       }
       for (const metres of DISTANCES) {
         const s = one.brakeS - metres;
-        const d = side * (wall(s, side) + MARKER.gap);
         const width = (MARKER.top - MARKER.bottom) * marks.distance(metres).aspect;
+        const d = side * (wall(s, side) + MARKER.gap + width / 2);
         acrossFace(s, d + width / 2, d - width / 2, MARKER.bottom, MARKER.top, marks.distance(metres), GLOW.marker);
         beam([s + 0.1, d, 0.95], [s + 0.1, d, MARKER.bottom], 0.08, marks.cell('plate-white'), GLOW.steel, STEEL);
       }
@@ -281,6 +282,11 @@ export const createTrackside = (deps: ITracksideDeps): ITrackside => {
       const s = pit.span.from + (length * (k + 0.5)) / TEAMS.length;
       alongFace(s - garageLength / 2, s + garageLength / 2, pit.side, d, PIT.garageBottom, PIT.garageTop, marks.cell(`garage-${team}`), GLOW.garage);
     });
+    // the race banner across the ground floor of the end the grid looks at
+    const [bottom, top] = PIT.banner;
+    const half = ((top - bottom) * marks.banner.aspect) / 2;
+    const centre = pit.side * (pit.near + PIT_BUILDING.depth / 2);
+    acrossFace(pit.span.from - PIT_BUILDING.before - PIT.out, centre + half, centre - half, bottom, top, marks.banner, GLOW.banner);
   };
 
   /** A deck across the road at s, half metres either way along it: its two faces and its underside. */
