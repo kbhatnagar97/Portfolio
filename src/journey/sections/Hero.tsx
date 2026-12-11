@@ -12,7 +12,7 @@ import '../wheel/hero.scss';
 const NAME_FONT = '/fonts/saira-black-italic-caps.woff2';
 const STILL_SRCSET = [640, 960, 1280].map((w) => `/wheel/wheel-${w}.webp ${w}w`).join(', ');
 // the box's width in each layout (hero.scss), near enough for the browser to fetch the smallest still that stays sharp
-const STILL_SIZES = '(max-width: 599px) 128vw, (max-width: 900px) 120vw, (max-aspect-ratio: 4/5) 120vw, min(64vw, 98vh)';
+const STILL_SIZES = '(max-width: 599px) 128vw, (max-width: 900px) 120vw, (max-aspect-ratio: 4/5) 120vw, min(66vw, 118vh)';
 const [FIRST_NAME, ...REST_NAME] = PROFILE.name.split(' ');
 // each line's advance in em at the face's 112.5% cut, measured in the browser; hero.scss sizes each line from it so both
 // lines run the lockup's full width. Measure again if the name changes.
@@ -39,7 +39,7 @@ const placeLabels = (section: HTMLElement) => {
   }
 };
 
-/** The landing hero: the role, the name, three actions and a 3D racing wheel whose buttons are the site's navigation. */
+/** The landing hero: the name, role and three actions on the left, and a 3D racing wheel to steer whose buttons are the site's navigation. */
 const Hero = () => {
   const hero = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -115,6 +115,14 @@ const Hero = () => {
             />
           ))}
         </nav>
+        <p className='wheel-hero__hint' aria-hidden='true'>
+          <span>
+            <b>Grab the wheel</b> and steer, press a button to go
+          </span>
+          <span>
+            <b>Swipe the wheel</b> to steer, tap a button to go
+          </span>
+        </p>
       </div>
       {/* the caps' labels paint over the canvas, so a grip never hides one */}
       {WHEEL_BUTTONS.map((b) => (

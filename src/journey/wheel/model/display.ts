@@ -9,7 +9,12 @@ export type TScreen =
   | { readonly kind: 'rest' }
   | { readonly kind: 'button'; readonly button: IWheelButton }
   /** The start lights during the dive: lit counts the red lamps, 0 to 5; span is their share of the screen's width. */
-  | { readonly kind: 'lights'; readonly lit: number; readonly span: number };
+  | { readonly kind: 'lights'; readonly lit: number; readonly span: number }
+  /** The visitor is turning the wheel: deg is the angle off centre, positive to the right. */
+  | { readonly kind: 'steer'; readonly deg: number };
+
+/** The steering readout's colour, the site's sun yellow. */
+export const STEER_COLOUR = '#ffc21a';
 
 const W = 1024;
 const H = Math.round((W * DISPLAY.h) / DISPLAY.w);
@@ -120,6 +125,11 @@ export const createDisplay = (anisotropy: number) => {
     panel();
     if (screen.kind === 'lights') {
       lights(screen.lit, screen.span);
+    } else if (screen.kind === 'steer') {
+      const side = screen.deg === 0 ? 'CENTRE' : screen.deg > 0 ? 'RIGHT' : 'LEFT';
+      header(STEER_COLOUR, inkOn(STEER_COLOUR), 'STEER', side);
+      gauges(STEER_COLOUR, Math.min(5, Math.ceil(Math.abs(screen.deg) / 20)));
+      centreLines(`${Math.abs(screen.deg)}°`, 'Let go and it centres', 270);
     } else if (screen.kind === 'button') {
       const b = screen.button;
       header(b.color, inkOn(b.color), b.code, 'PRESS TO GO');

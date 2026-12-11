@@ -5,6 +5,7 @@ import { WHEEL_BUTTONS, type TWheelCode } from '../buttons';
 import { buildBody } from './body';
 import { buildControls } from './controls';
 import { buildDash, SCREEN_Z } from './dash';
+import { STEER_COLOUR } from './display';
 import { CAP_TOP, DISPLAY, PICK_RADIUS, PRINT } from './layout';
 import { inkTexture } from './labels';
 import { MM } from './shapes';
@@ -23,6 +24,8 @@ export interface IWheel {
   sweep(level: number): void;
   /** Puts the start lights on the screen with `lit` of 5 red; span is the share of the screen's width they fill. */
   startLights(lit: number, span: number): void;
+  /** Shows the steering angle in degrees on the screen while the visitor turns the wheel; null puts the screen back. */
+  steer(deg: number | null): void;
   /** The button whose cap is nearest (px, py) on a w x h canvas seen through camera, within reach. */
   pick(camera: Camera, px: number, py: number, w: number, h: number): TWheelCode | null;
   /** The screen's centre in world space. */
@@ -60,6 +63,7 @@ export const buildWheel = (anisotropy: number): IWheel => {
 
   let lit: TWheelCode | null = null;
   let lamps: number | null = null; // start lights on the screen; they own it until the next light()
+  let steering: number | null = null; // whole degrees on the screen while the visitor steers
   const showLit = () => {
     const def = lit ? WHEEL_BUTTONS.find((b) => b.code === lit) : undefined;
     dash.show(def ? { kind: 'button', button: def } : { kind: 'rest' }, def?.color ?? null);
@@ -80,18 +84,33 @@ export const buildWheel = (anisotropy: number): IWheel => {
       wheel.rotation.set(x, y, z, 'YXZ');
     },
     light(code) {
-      if (code === lit && lamps === null) return;
+      if (code === lit && lamps === null && steering === null) return;
       lit = code;
       lamps = null;
+      steering = null;
       controls.light(code);
       showLit();
     },
     press: controls.press,
     rev: dash.rev,
     sweep: dash.sweep,
+    steer(deg) {
+      if (deg === null) {
+        if (steering === null) return;
+        steering = null;
+        showLit();
+        return;
+      }
+      const whole = Math.round(deg);
+      if (whole === steering) return;
+      steering = whole;
+      lamps = null;
+      dash.show({ kind: 'steer', deg: whole }, STEER_COLOUR);
+    },
     startLights(n, span) {
       if (n === lamps) return;
       lamps = n;
+      steering = null;
       dash.show({ kind: 'lights', lit: n, span }, null);
     },
     pick(camera, px, py, w, h) {
