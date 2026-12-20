@@ -2,8 +2,8 @@
   "home": "Kshitij Bhatnagar",
   "title": "Pick your race",
   "modes": {
-    "compete": "Compete",
-    "collect": "Collect"
+    "compete": "Race day",
+    "collect": "Qualifying"
   },
   "play": "Play {venue}",
   "start": "Start",
@@ -13,10 +13,9 @@
     { "caps": ["↑"], "label": "drive" },
     { "caps": ["←", "→"], "label": "steer" },
     { "caps": ["Space"], "label": "brake" },
-    { "caps": ["Shift"], "label": "boost" },
     { "caps": ["⌫"], "label": "rewind", "spoken": "Backspace" }
   ],
-  "touch": "Hold to drive, slide to steer. Brake, Boost and Rewind sit on screen.",
+  "touch": "Hold to drive, slide to steer. Every ring you drive through boosts.",
   "noscript": "The race needs JavaScript.",
   "footer": {
     "privacy": "Privacy",

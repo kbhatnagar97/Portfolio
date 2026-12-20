@@ -18,6 +18,7 @@
   },
   "finish": {
     "again": "Race again",
+    "back": "Back to profile",
     "play": "Play {venue}",
     "share": "Share",
     "copied": "Copied",

@@ -192,6 +192,15 @@ $touch: '(pointer: coarse)';
   pointer-events: auto;
 }
 
+// the sound toggle carries its name beside the speaker
+.hud-icon.hud-icon--named {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 12px 0 10px;
+  font: 600 13px/1 var(--sans);
+}
+
 // a fixed square, so a tall lap and a wide one take the same corner of the screen
 .hud-map {
   @extend %tile;
@@ -472,13 +481,6 @@ $touch: '(pointer: coarse)';
   left: max(14px, env(safe-area-inset-left));
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-}
-
-.hud-pad__left {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
 }
 
 %pad-button {
@@ -523,32 +525,6 @@ $touch: '(pointer: coarse)';
   }
 }
 
-.hud-pad__brake {
-  @extend %pad-button;
-  width: 80px;
-  height: 80px;
-  border: 2px solid rgb(255 48 72 / 0.8);
-  background: rgb(255 48 72 / 0.22);
-
-  &:active {
-    background: rgb(255 48 72 / 0.6);
-  }
-}
-
-.hud-pad__boost {
-  @extend %pad-button;
-  width: 94px;
-  height: 94px;
-  border: 0;
-  // a ring of charge around the button: the meter where the thumb already is
-  background:
-    radial-gradient(closest-side, rgb(8 11 22 / 0.86) 84%, transparent 85%),
-    conic-gradient(var(--cyan) calc(var(--fill, 0) * 1turn), rgb(255 255 255 / 0.16) 0);
-
-  &[data-on] {
-    box-shadow: 0 0 30px 2px rgb(79 215 255 / 0.65);
-  }
-}
 // #endregion
 
 // #region Buttons, choices and panels

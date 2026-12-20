@@ -9,13 +9,14 @@ interface IChromeProps {
   readonly actions: IRaceActions;
 }
 
-/** The sound toggle, an icon with its name for assistive tech. */
+/** The sound toggle: the speaker and its name, so it reads as sound at a glance. */
 export const SoundButton = ({ sound, actions }: IChromeProps) => (
-  <Button className='hud-icon' aria-label={COPY.hud.sound} aria-pressed={sound} onClick={() => actions.setSound(!sound)} refocus>
+  <Button className='hud-icon hud-icon--named' aria-pressed={sound} onClick={() => actions.setSound(!sound)} refocus>
     <svg {...ICON}>
       <path d='M4 9.5h3.5L12 5.5v13l-4.5-4H4z' strokeLinejoin='round' />
       {sound ? <path d='M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' strokeLinecap='round' /> : <path d='M16 9.5l5 5M21 9.5l-5 5' strokeLinecap='round' />}
     </svg>
+    {COPY.hud.sound}
   </Button>
 );
 

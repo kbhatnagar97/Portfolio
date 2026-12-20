@@ -44,6 +44,10 @@ const FINISH_SHOT_S = 3;
 const RPM_TOP = 12000;
 const SPEED_FULL = 95; // m/s that reads as speed01 1
 const BOOST_FADE_MS = 300;
+// a ring driven through deploys the battery for this long, and tops it up a little; the car's own rule still ends a
+// boost where the straight ends
+const RING_BOOST_MS = 1400;
+const RING_CHARGE = 0.12;
 const NEAR_M = 30;
 const PARK_FACTOR = 0.9;
 const PARK_STOP_M = 110; // past the flag the car brakes to a stop this far on, framed by the finish camera with the bursts
@@ -142,6 +146,8 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     seeked: false,
     autodriveRace: false,
     boostAtMs: -Infinity,
+    rings: 0, // tokens counted so far, to see a new one
+    ringBoostUntilMs: -Infinity,
     parkCap: 0,
     parkDecel: PARK_DECEL_MIN,
     parkOffset: 0,
@@ -216,6 +222,8 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     t.seeked = false;
     t.autodriveRace = false;
     t.boostAtMs = -Infinity;
+    t.rings = 0;
+    t.ringBoostUntilMs = -Infinity;
     clearNotes(notes);
     presenter.reset();
     confetti.clear();
@@ -314,6 +322,13 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     if (frame.steerTouched) status.steered = true;
     if (driver.autodrive) t.autodriveRace = true;
     driver.launch = 1 - (1 - SLOW_DRIVE) * (status.clockMs < t.slowUntilMs ? 1 : 0);
+    // a rewind can take tokens back, so only a count above the last one is a new ring
+    if (state.collected > t.rings) {
+      t.ringBoostUntilMs = status.clockMs + RING_BOOST_MS;
+      car.energy01 = Math.min(1, car.energy01 + RING_CHARGE * (state.collected - t.rings));
+    }
+    t.rings = state.collected;
+    frame.boost = frame.boost || status.clockMs < t.ringBoostUntilMs;
     field.step(driver.drive(frame, dt), dt);
     car.charge = frame.charge;
     car.pushing = driver.status.pushing;

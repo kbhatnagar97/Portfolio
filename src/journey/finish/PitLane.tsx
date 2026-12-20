@@ -72,7 +72,7 @@ const PitLane = () => (
               {v.id === 'vegas' ? <VegasGrid /> : <MonacoRun />}
               <span className='game__mode'>
                 <span className='game__real'>Real race game</span>
-                {v.mode === 'compete' ? 'Compete' : 'Collect'}
+                {v.mode === 'compete' ? 'Race day' : 'Qualifying'}
               </span>
               <span className='game__title'>{v.title}</span>
               <span className='game__line'>{v.page.line}</span>

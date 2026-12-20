@@ -131,6 +131,9 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
         <Button onClick={share} aria-live='polite'>
           {copied ? COPY.finish.copied : COPY.finish.share}
         </Button>
+        <a className='hud-button' href='/race/' data-hud>
+          {COPY.finish.back}
+        </a>
       </div>
     </section>
   );
