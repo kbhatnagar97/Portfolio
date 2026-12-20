@@ -80,7 +80,7 @@ const Drive = () => {
           <TrackMap />
         </div>
         <h2 id='lap-title' className='sr-only'>
-          The lap: scroll to drive through the career and collect every skill, arrow keys steer into the gold coins
+          The lap: scroll to drive through the career and collect every skill and gold coin
         </h2>
         <Hud />
         <RoadAhead />

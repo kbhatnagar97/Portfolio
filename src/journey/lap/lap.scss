@@ -36,8 +36,8 @@
 }
 
 .lap__road {
-  height: 700vh;
-  height: 700svh;
+  height: 450vh;
+  height: 450svh;
 }
 
 // the 2D scene zooms from the grid into the drive: framed and dim before the start, full bleed once rolling; a 3D view
@@ -290,8 +290,6 @@
   bottom: 32px;
   right: var(--gutter);
   display: grid;
-  grid-template-rows: 1fr auto;
-  gap: 14px;
   width: var(--dash-w);
   transition:
     opacity 0.6s,
@@ -301,16 +299,10 @@
     opacity: 0.45;
   }
 
-  // a 3D view carries its own road: only the steer row stays, under the mini map
+  // a 3D view carries its own road
   .lap__stage[data-view='3d'] & {
-    top: calc(var(--nav-h) + 20px + var(--hud-h) + 162px);
-    bottom: auto;
-    grid-template-rows: none;
+    display: none;
   }
-}
-
-.lap__stage[data-view='3d'] .road__strip {
-  display: none;
 }
 
 .road__strip {
@@ -397,84 +389,6 @@
   pointer-events: none;
 }
 
-.road__steer {
-  display: grid;
-  grid-template-columns: 48px 1fr 48px;
-  align-items: center;
-  gap: 8px;
-}
-
-.road__btn {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  background: rgb(7 10 20 / 0.72);
-  transition:
-    border-color 0.2s,
-    background-color 0.2s;
-
-  &:hover {
-    border-color: var(--sun);
-  }
-
-  &:active {
-    background: rgb(255 194 26 / 0.16);
-  }
-
-  svg {
-    width: 22px;
-    height: 22px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-}
-
-.road__hint {
-  font: 500 11px/1.5 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-align: center;
-  text-transform: uppercase;
-  color: var(--faint);
-
-  kbd {
-    display: grid;
-    place-items: center;
-    min-width: 22px;
-    height: 22px;
-    border: 1px solid var(--line-strong);
-    border-bottom-width: 2px;
-    border-radius: 5px;
-    font: inherit;
-    color: var(--text);
-  }
-}
-
-.road__caps {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.road__touch {
-  display: none;
-}
-
-@media (hover: none) {
-  .road__keys {
-    display: none;
-  }
-
-  .road__touch {
-    display: inline;
-  }
-}
 // #endregion
 
 // #region Cards
@@ -863,7 +777,7 @@
   color: var(--faint);
 }
 
-// #region Phones and narrow windows: HUD on top, map, the road between two steer buttons, cards at the bottom
+// #region Phones and narrow windows: HUD on top, map, the road, cards at the bottom
 @media (width < 900px) {
   .lap__stage {
     --top: calc(var(--nav-h) + 8px);
@@ -928,40 +842,9 @@
     bottom: calc(24px + var(--cards-h) + 12px);
     left: var(--gutter);
     right: var(--gutter);
-    grid-template-rows: none;
-    grid-template-columns: 52px minmax(0, 180px) 52px;
+    grid-template-columns: minmax(0, 180px);
     justify-content: center;
-    align-items: center;
-    gap: 14px;
     width: auto;
-  }
-
-  .road__strip {
-    grid-column: 2;
-    grid-row: 1;
-    height: 100%;
-  }
-
-  .road__steer {
-    display: contents;
-  }
-
-  .road__btn {
-    grid-row: 1;
-    width: 52px;
-    height: 52px;
-
-    &:first-child {
-      grid-column: 1;
-    }
-
-    &:last-child {
-      grid-column: 3;
-    }
-  }
-
-  .road__hint {
-    display: none;
   }
 
   .lcards {

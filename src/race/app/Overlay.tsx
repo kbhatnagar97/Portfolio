@@ -1,7 +1,7 @@
 import type { IOverlayProps as IStoreProps, TPhase } from '../contracts';
 import { VENUES } from '../venues';
 import './hud.scss';
-import { Chrome } from './hud/Chrome';
+import { Chrome, SoundButton } from './hud/Chrome';
 import { CornerCue } from './hud/CornerCue';
 import { Finish } from './hud/Finish';
 import { Lights } from './hud/Lights';
@@ -51,7 +51,14 @@ export default function Overlay({ hud, ui, actions, map }: IOverlayProps) {
           {DRIVING.has(phase) && view.device === 'touch' && <TouchPad hud={hud} actions={actions} />}
         </>
       )}
-      {(phase === 'finish' || phase === 'summary') && <Finish hud={hud} result={phase === 'summary' ? view.result : null} other={other} actions={actions} />}
+      {(phase === 'finish' || phase === 'summary') && (
+        <>
+          <Finish hud={hud} result={phase === 'summary' ? view.result : null} other={other} actions={actions} />
+          <div className='hud-side'>
+            <SoundButton sound={view.sound} actions={actions} />
+          </div>
+        </>
+      )}
       {phase === 'paused' && !live && <PauseMenu view={view} other={other} actions={actions} />}
       {live && <Notice notice={live} actions={actions} />}
       <p className='hud-sr' aria-live='polite'>

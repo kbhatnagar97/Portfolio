@@ -203,6 +203,7 @@ export const mount = (boot: IBoot): IRaceActions => {
     engine.hold('paused', phase === 'paused');
     if (phase === 'paused') audio.suspend();
     else audio.resume();
+    audio.music(phase === 'finish' || phase === 'summary');
     idleAfter(phase === 'summary' ? SUMMARY_IDLE_MS : null);
   });
 

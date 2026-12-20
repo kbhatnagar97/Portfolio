@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
-import { BINS, drive, HUD_KMH, type ITrackPoint } from '../drive-stage';
+import { BINS, drive, type ITrackPoint } from '../drive-stage';
 import { lapClock, seconds } from '../lap/format';
 import { useDriveFrame, useDriveMoment } from '../lap/useDrive';
 import { plainClick, scrollToHash } from '../scroll';
@@ -8,7 +8,13 @@ import DotMatrix from '../ui/DotMatrix';
 const SLOW = '#4aa8ff';
 const QUICK = '#ffc21a';
 const FLAT_OUT = '#ff3048';
+const GAINED = '#1fd16a';
+const GHOST = 'rgb(160 182 235 / 0.55)';
 const speedColor = (kmh: number) => (kmh < 160 ? SLOW : kmh < 270 ? QUICK : FLAT_OUT);
+// a stretch within this share of the best lap's time there reads as level on the line
+const LEVEL = 0.04;
+// the trace's floor and ceiling, a little past the pace's slowest apex and flat out
+const TRACE_KMH = { low: 60, top: 340 } as const;
 
 /** Sizes a canvas to its box at the screen's density and returns a context in CSS pixels. */
 const fit = (canvas: HTMLCanvasElement) => {
@@ -25,7 +31,15 @@ const fit = (canvas: HTMLCanvasElement) => {
 const a: ITrackPoint = { x: 0, y: 0, heading: 0 };
 const b: ITrackPoint = { x: 0, y: 0, heading: 0 };
 
-/** The visitor's line around the map, coloured by speed. */
+/** A stretch's colour: against the best lap's time there when there is one (green gained, red lost), by speed before that. */
+const lineColor = (i: number) => {
+  const { speed, time, ghost } = drive.telemetry;
+  if (!ghost || !ghost.time[i] || !time[i]) return speedColor(speed[i]);
+  const lost = (time[i] - ghost.time[i]) / ghost.time[i];
+  return lost < -LEVEL ? GAINED : lost > LEVEL ? FLAT_OUT : QUICK;
+};
+
+/** The visitor's line around the map, coloured by speed or against the best lap. */
 const drawLine = (canvas: HTMLCanvasElement) => {
   const { ctx, w, h } = fit(canvas);
   if (!ctx) return;
@@ -43,7 +57,7 @@ const drawLine = (canvas: HTMLCanvasElement) => {
     if (!telemetry.seen[i] || !telemetry.seen[i + 1]) continue;
     track.atLane((i + 0.5) / BINS, telemetry.lane[i], a);
     track.atLane((i + 1.5) / BINS, telemetry.lane[i + 1], b);
-    ctx.strokeStyle = speedColor(telemetry.speed[i]);
+    ctx.strokeStyle = lineColor(i);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -51,7 +65,7 @@ const drawLine = (canvas: HTMLCanvasElement) => {
   }
 };
 
-/** Speed (yellow) and steering (blue) across the lap, left to right; gaps where the car was towed. */
+/** Speed across the lap, left to right, eased over a few bins, with the best lap under it; gaps where the car was towed. */
 const drawTrace = (canvas: HTMLCanvasElement) => {
   const { ctx, w, h } = fit(canvas);
   if (!ctx) return;
@@ -65,26 +79,39 @@ const drawTrace = (canvas: HTMLCanvasElement) => {
     ctx.lineTo(w, y);
     ctx.stroke();
   }
-  const plot = (value: (i: number) => number, color: string) => {
+  const y = (kmh: number) => h - 6 - ((Math.min(TRACE_KMH.top, Math.max(TRACE_KMH.low, kmh)) - TRACE_KMH.low) / (TRACE_KMH.top - TRACE_KMH.low)) * (h - 12);
+  // a moving average over the bins either side that have a value
+  const eased = (values: Float32Array, i: number) => {
+    let [sum, count] = [0, 0];
+    for (let k = Math.max(0, i - 2); k <= Math.min(BINS - 1, i + 2); k++) {
+      if (values[k] > 0) {
+        sum += values[k];
+        count++;
+      }
+    }
+    return sum / count;
+  };
+  const plot = (values: Float32Array, has: (i: number) => boolean, color: string, width: number) => {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = width;
     ctx.lineJoin = 'round';
     ctx.beginPath();
     let pen = false;
     for (let i = 0; i < BINS; i++) {
-      if (!telemetry.seen[i]) {
+      if (!has(i)) {
         pen = false;
         continue;
       }
       const x = ((i + 0.5) / BINS) * w;
-      if (pen) ctx.lineTo(x, value(i));
-      else ctx.moveTo(x, value(i));
+      if (pen) ctx.lineTo(x, y(eased(values, i)));
+      else ctx.moveTo(x, y(eased(values, i)));
       pen = true;
     }
     ctx.stroke();
   };
-  plot((i) => h - 6 - (Math.min(HUD_KMH.top, telemetry.speed[i]) / HUD_KMH.top) * (h - 12), QUICK);
-  plot((i) => h / 2 + telemetry.lane[i] * h * 0.3, SLOW);
+  const { ghost } = telemetry;
+  if (ghost) plot(ghost.speed, (i) => ghost.speed[i] > 0, GHOST, 2);
+  plot(telemetry.speed, (i) => telemetry.seen[i] === 1 && telemetry.speed[i] > 0, QUICK, 3);
 };
 
 interface IStat {
@@ -128,6 +155,12 @@ const deltaNote = (deltaMs: number | null) => {
   return deltaMs < 0 ? `${seconds(-deltaMs)} s faster than before` : `this lap ${seconds(deltaMs)} s off`;
 };
 
+/** This start against the best on this device, for the line under the reaction. */
+const reactionNote = (ms: number | null, best: number | null) => {
+  if (ms === null || best === null) return undefined;
+  return ms <= best ? 'Your best start yet' : `Best ${seconds(best)} s, ${seconds(ms - best)} s off`;
+};
+
 /** The visitor's own lap: the numbers, the line they drove and the trace, with a button to go again. */
 const Debrief = () => {
   const line = useRef<HTMLCanvasElement>(null);
@@ -136,6 +169,8 @@ const Debrief = () => {
   const bestLap = useDriveMoment((s) => s.bestLapMs, null);
   const delta = useDriveMoment((s) => s.lapDeltaMs, null);
   const reaction = useDriveMoment((s) => s.reactionMs, null);
+  const bestReaction = useDriveMoment((s) => s.bestMs, null);
+  const compared = useDriveMoment(() => drive.telemetry.ghost !== null, false);
   const points = useDriveMoment((s) => s.points, 0);
   const bestCombo = useDriveMoment((s) => s.bestCombo, 1);
   const top = useDriveFrame((s) => Math.round(s.topSpeed), 0);
@@ -192,7 +227,7 @@ const Debrief = () => {
           unit='s'
           empty={reaction === null}
           missed={noStart ? 'No start' : undefined}
-          note={noStart ? 'Take the lights next lap to set one.' : undefined}
+          note={noStart ? 'Take the lights next lap to set one.' : reactionNote(reaction, bestReaction)}
         />
         <Stat label='Top speed' value={String(top)} unit='km/h' empty={top === 0} />
         <Stat label='Points' value={String(points)} unit='pts' empty={points === 0} />
@@ -202,13 +237,27 @@ const Debrief = () => {
         <figure className='debrief__chart'>
           <canvas ref={line} className='debrief__line' aria-hidden='true' />
           <figcaption>
-            Your line <i style={{ background: SLOW }} /> steady <i style={{ background: QUICK }} /> quick <i style={{ background: FLAT_OUT }} /> flat out
+            {compared ? (
+              <>
+                Your line against your best <i style={{ background: GAINED }} /> faster <i style={{ background: QUICK }} /> level <i style={{ background: FLAT_OUT }} /> slower
+              </>
+            ) : (
+              <>
+                Your line <i style={{ background: SLOW }} /> steady <i style={{ background: QUICK }} /> quick <i style={{ background: FLAT_OUT }} /> flat out
+              </>
+            )}
           </figcaption>
         </figure>
         <figure className='debrief__chart'>
           <canvas ref={trace} className='debrief__trace' aria-hidden='true' />
           <figcaption>
-            Across the lap <i style={{ background: QUICK }} /> speed <i style={{ background: SLOW }} /> steering
+            Speed across the lap <i style={{ background: QUICK }} /> this lap
+            {compared && (
+              <>
+                {' '}
+                <i style={{ background: GHOST }} /> your best
+              </>
+            )}
           </figcaption>
         </figure>
       </div>

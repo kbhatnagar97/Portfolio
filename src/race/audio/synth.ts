@@ -6,6 +6,8 @@ export interface ISynth {
   fade(on: boolean): void;
   update(frame: Readonly<ISoundFrame>): void;
   cue(cue: TCue, strength: number): void;
+  /** After the flag: the engine and the race layers fade out under a soft music loop; false brings them back. */
+  music(on: boolean): void;
 }
 
 const RAMP_S = 0.03; // setTargetAtTime constant for the 30 Hz updates: no zipper noise
@@ -18,6 +20,7 @@ const KERB = db(-12);
 const BOOST = db(-17);
 const TOW = db(-19);
 const NEAR = db(-15);
+const MUSIC = db(-16);
 const MAX_VOICES = 8;
 const HARMONICS = 24;
 // the two band passes keep about a quarter of the pulse train's peak, so they are lifted back before the body sine joins
@@ -193,6 +196,41 @@ export const createSynth = (ctx: AudioContext): ISynth => {
       tone(s, n, t + 0.09, to, 0.22, peak, 'triangle');
     });
 
+  // the loop after the flag: C, G, A minor and F, a bar each, a plucked arpeggio of eighths over a held chord and a bass
+  const BEAT_S = 0.24;
+  const BARS = [
+    [261.63, 329.63, 392],
+    [196, 246.94, 293.66],
+    [220, 261.63, 329.63],
+    [174.61, 220, 261.63],
+  ];
+  const PLUCK = [0, 1, 2, 1, 2, 1, 0, 1];
+  const musicLevel = gain(0);
+  musicLevel.connect(master);
+  let musicTimer = 0;
+  let nextBeat = 0;
+  let beat = 0;
+  const note = (t: number, frequency: number, length: number, peak: number, type: OscillatorType) => {
+    const source = oscillator(type, frequency);
+    const level = envelope(t, length, peak);
+    source.connect(level).connect(musicLevel);
+    source.onended = () => level.disconnect();
+    source.start(t);
+    source.stop(t + length + 0.02);
+  };
+  // a lookahead scheduler: notes are placed on the audio clock a little ahead, so a slow frame never makes them late
+  const scheduleMusic = () => {
+    while (nextBeat < ctx.currentTime + 0.6) {
+      const bar = BARS[Math.floor(beat / 8) % BARS.length];
+      const step = beat % 8;
+      note(nextBeat, bar[PLUCK[step]] * 2, 0.5, 0.3, 'triangle');
+      if (step === 0) for (const f of bar) note(nextBeat, f, BEAT_S * 8, 0.12, 'sine');
+      if (step % 4 === 0) note(nextBeat, bar[0] / 2, BEAT_S * 4, 0.35, 'sine');
+      nextBeat += BEAT_S;
+      beat++;
+    }
+  };
+
   const recipes: Record<TCue, (strength: number) => void> = {
     light: () => play((t, s, n) => tone(s, n, t, 880, 0.08, 0.25)),
     go: () => play((t, s, n) => burst(s, n, t, 0.3, 0.5, 'lowpass', 400)),
@@ -273,6 +311,23 @@ export const createSynth = (ctx: AudioContext): ISynth => {
     },
     cue(cue, strength) {
       recipes[cue](strength);
+    },
+    music(on) {
+      const t = ctx.currentTime;
+      for (const [node, to] of [
+        [drive.gain, on ? 0 : 1],
+        [musicLevel.gain, on ? MUSIC : 0],
+      ] as const) {
+        node.cancelScheduledValues(t);
+        node.setValueAtTime(node.value, t);
+        node.linearRampToValueAtTime(to, t + (on ? 1.5 : 0.3));
+      }
+      window.clearInterval(musicTimer);
+      if (!on) return;
+      nextBeat = t + 0.8;
+      beat = 0;
+      scheduleMusic();
+      musicTimer = window.setInterval(scheduleMusic, 200);
     },
   };
 };

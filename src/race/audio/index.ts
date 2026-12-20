@@ -12,6 +12,8 @@ export interface ISoundFrame extends IAudioFrame {
 
 export interface IRaceAudio extends IAudio {
   update(frame: Readonly<ISoundFrame>): void;
+  /** True from the flag to the next start: music in place of the engine. */
+  music(on: boolean): void;
 }
 
 // iPhone silent mode mutes Web Audio unless the session plays; that also pauses the visitor's music, so only while sound is on
@@ -32,6 +34,7 @@ export const createAudio = (): IRaceAudio => {
   let ctx: AudioContext | null = null;
   let synth: ISynth | null = null;
   let enabled = false;
+  let musicOn = false;
   // a moment is emitted inside the fixed step: a failing sound must never stop the race
   const unlisten = onMoment(({ kind }) => {
     const cue = MOMENT_CUES[kind];
@@ -57,7 +60,13 @@ export const createAudio = (): IRaceAudio => {
       }
       void ctx.resume();
       synth?.fade(true);
+      synth?.music(musicOn);
       enabled = true;
+    },
+    music(on: boolean) {
+      if (on === musicOn) return;
+      musicOn = on;
+      if (enabled) synth?.music(on);
     },
     disable() {
       enabled = false;
@@ -78,6 +87,7 @@ export const createAudio = (): IRaceAudio => {
     },
     dispose() {
       unlisten();
+      synth?.music(false);
       enabled = false;
       session('auto');
       void ctx?.close();

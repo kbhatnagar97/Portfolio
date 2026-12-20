@@ -63,13 +63,17 @@ const PitLane = () => (
         <h2 id='play-title' className='fin-title'>
           Pick a <em>race</em>
         </h2>
+        <p className='fin-note'>The lap above runs on your scroll. These two are the real games: you drive, brake and boost yourself.</p>
       </header>
       <ul className='games__pair'>
         {[VENUES.vegas, VENUES.monaco].map((v) => (
           <li key={v.id}>
             <a className={`game game--${v.id}`} href={v.page.path} data-track={`play_${v.id}`}>
               {v.id === 'vegas' ? <VegasGrid /> : <MonacoRun />}
-              <span className='game__mode'>{v.mode === 'compete' ? 'Compete' : 'Collect'}</span>
+              <span className='game__mode'>
+                <span className='game__real'>Real race game</span>
+                {v.mode === 'compete' ? 'Compete' : 'Collect'}
+              </span>
               <span className='game__title'>{v.title}</span>
               <span className='game__line'>{v.page.line}</span>
               <span className='game__go'>Play {v.title}</span>

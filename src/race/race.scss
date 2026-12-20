@@ -187,6 +187,14 @@ kbd {
     visibility 0s linear 0.45s;
 }
 
+// a race is pressed and held: a long press on a phone must never select the page or open its callout
+:root:has(.race-root[data-starting], .race-root[data-phase]:not([data-phase='intro'], [data-phase='summary'])) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 // Start fades the screen out while the camera dives; any phase past the hero keeps it away
 .race-root[data-starting] .race-start,
 .race-root[data-phase]:not([data-phase='intro']) .race-start {
@@ -444,6 +452,11 @@ $other: "html:not([data-venue='monaco']) .venue--monaco, html[data-venue='monaco
   .race-keys,
   .race-go kbd {
     display: none;
+  }
+
+  // without its key cap the label sits in the middle
+  .race-go {
+    padding: 0 30px;
   }
 
   .race-touch {

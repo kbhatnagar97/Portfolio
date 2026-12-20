@@ -16,13 +16,7 @@ const RING: Keyframe[] = [
   { opacity: 0, scale: '2.4' },
 ];
 
-const Chevron = ({ flip }: { flip?: boolean }) => (
-  <svg viewBox='0 0 24 24' aria-hidden='true'>
-    <path d={flip ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
-  </svg>
-);
-
-/** The road just ahead in three lanes: the skills and the gold coins coming at the car, so steering is easy to judge. */
+/** The road just ahead: the skills and the gold coins coming at the car. */
 const RoadAhead = () => {
   const strip = useRef<HTMLDivElement>(null);
   const car = useRef<HTMLSpanElement>(null);
@@ -83,24 +77,6 @@ const RoadAhead = () => {
         <span ref={car} className='road__car'>
           <i ref={ring} className='road__ring' />
         </span>
-      </div>
-      <div className='road__steer'>
-        <button type='button' className='road__btn' aria-label='Steer left' onClick={() => drive.nudge(-1)}>
-          <Chevron />
-        </button>
-        <p className='road__hint'>
-          <span className='road__keys'>
-            Steer
-            <span className='road__caps'>
-              <kbd>A</kbd>
-              <kbd>D</kbd>
-            </span>
-          </span>
-          <span className='road__touch'>Tap to steer</span>
-        </p>
-        <button type='button' className='road__btn' aria-label='Steer right' onClick={() => drive.nudge(1)}>
-          <Chevron flip />
-        </button>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@
 // the pit building, the pool, the Rascasse terrace, the green slope and the palace on the Rock, and the grandstands.
 // Generic massing only: no lettering, signs, flags or emblems anywhere.
 import { Color } from 'three';
-import { at, CASINO_S, GRANDSTANDS, HARBOUR_FRONT, PALACE, TUNNEL } from '../../track/monaco/data';
+import { at, CASINO_S, GRANDSTANDS, PALACE, TUNNEL } from '../../track/monaco/data';
 import { BAY, GROUND, STOREY, STYLE } from './facade';
 import { box, cap, circle, counterClockwise, frustum, grow, lathe, quad, rectangle, walls, type IPaint, type TPoint, type TVec3 } from './geometry';
 import { named, PAVEMENT_WIDTH, type IKit, type TSide } from './kit';
@@ -395,7 +395,7 @@ const tunnelLid = (kit: IKit) => {
   }
 };
 
-const CLUBHOUSE_S = HARBOUR_FRONT.from + 110; // on the harbour side of the quay out of the tunnel
+const CLUBHOUSE_S = TUNNEL.to + 60; // on the harbour side of the quay out of the tunnel, before the chicane
 /** The ship like clubhouse on piles over the harbour: stacked white decks stepping back, glass rails and a mast frame. */
 const clubhouse = (kit: IKit) => {
   kit.begin();

@@ -1,6 +1,6 @@
 // The journey's lap in plain TypeScript, no React and no WebGL: where the car is, how fast it goes, which lane it holds,
 // the five start lights, the skills and gold coins it catches, its points and place, and the telemetry of the visitor's
-// lap. Scroll drives it; keys, buttons and swipes steer it. The 2D map, the HUD, the cards, the debrief and a 3D view
+// lap. Scroll and the arrow keys drive it, in the middle lane. The 2D map, the HUD, the cards, the debrief and a 3D view
 // all read this one state, so the page works whether or not a 3D view ever mounts.
 import profile from '../content/profile.json';
 import { VEGAS } from '../race/track/data';
@@ -126,8 +126,7 @@ const RUNS: readonly number[] = [3, 3, 2, 3, 2, 3, 3, 2, 2, 3, 3, 3];
 const FIRST_TOKEN = 0.06;
 const LAST_TOKEN = 0.93;
 const IN_RUN = 0.022;
-// gold coins fill every other gap between two runs of skills, in an outer lane, the side alternating: one steer from
-// the middle reaches them, and nobody who skips them loses a skill
+// gold coins fill every other gap between two runs of skills, in the car's lane: the lap is scrolled, not steered
 const COIN_GAPS: readonly number[] = [1, 3, 5, 7, 9];
 const COIN_RUN = 3;
 const IN_COIN_RUN = 0.008;
@@ -148,7 +147,7 @@ const buildTokens = (): IDriveToken[] => {
     const side = COIN_GAPS.indexOf(run);
     for (let k = 0; side >= 0 && k < COIN_RUN; k++) {
       const off = (k - (COIN_RUN - 1) / 2) * IN_COIN_RUN;
-      coins.push({ skill: null, group: -1, at: at + gap / 2 + off, lane: side % 2 ? -1 : 1, points: POINTS.coin, caught: false });
+      coins.push({ skill: null, group: -1, at: at + gap / 2 + off, lane: 0, points: POINTS.coin, caught: false });
     }
     at += gap;
   });
@@ -175,10 +174,8 @@ export interface IDriveState extends IScore {
   /** km/h for the HUD: the pace's speed where the car is, while it moves. */
   speed: number;
   topSpeed: number;
-  /** The car's lateral position, -1 (left lane) to 1 (right lane), easing toward steer. */
+  /** The car's lateral position, -1 (left lane) to 1 (right lane); the scrolled lap holds the middle. */
   lane: number;
-  /** The lane the controls ask for. */
-  steer: TLane;
   /** The visitor's place in the race, from last on the grid to 1. */
   position: number;
   /** The running lap clock in ms; 0 before the lap starts. */
@@ -200,11 +197,18 @@ export interface IDriveState extends IScore {
   visible: boolean;
 }
 
-/** The visitor's lap: speed (km/h) and lane per bin, and whether the car drove through the bin. */
-export interface ITelemetry {
+/** A lap's speed (km/h) and the time it spent (ms) in each bin. */
+export interface ITrace {
   readonly speed: Float32Array;
+  readonly time: Float32Array;
+}
+
+/** The visitor's lap: speed, time and lane per bin, and whether the car drove through the bin. */
+export interface ITelemetry extends ITrace {
   readonly lane: Float32Array;
   readonly seen: Uint8Array;
+  /** The best lap before this one on this device, to compare with; null until a lap is done. */
+  ghost: ITrace | null;
 }
 
 export type TMoment = 'lights' | 'go' | 'jump' | 'launch' | 'catch' | 'combo' | 'pass' | 'nearMiss' | 'lap' | 'reset';
@@ -222,7 +226,7 @@ export interface IDriveElements {
   readonly section: HTMLElement;
   /** The scroll distance of the lap: progress runs 0 to 1 from the section's top across this element's height. */
   readonly road: HTMLElement;
-  /** The pinned stage: taps and swipes on it steer and react to the lights. */
+  /** The pinned stage: a tap on it reacts to the lights. */
   readonly stage: HTMLElement;
 }
 
@@ -242,8 +246,6 @@ export interface IDriveStage {
   arm(): void;
   /** The visitor's reaction at an event timestamp (performance.now() time base); early is a jump start. */
   react(at: number): void;
-  /** Steers one lane left (-1) or right (1). */
-  nudge(dir: -1 | 1): void;
   /** Scores a rival going by within a hand's width; only a view that draws the rivals can tell. */
   nearMiss(): void;
   /** Clears the lap, the catches, the points and the lights for another go; the best start and the best lap stay. */
@@ -257,8 +259,6 @@ const OUT_SPREAD_MS = 2000;
 const SMOOTH_S = 0.08; // the car eases toward the scroll position over about this long
 const SPEED_S = 0.15;
 const MOVING = 0.004; // progress per second from which the HUD shows the full pace; a parked car reads 0
-const LANE_OMEGA = 11; // steering spring, critically damped: a lane change takes about 0.3 s
-const COIN_REACH = 0.6; // lanes: a coin is caught once the car is most of the way into its lane
 const KEY_FWD = 0.2; // progress per second at full throttle on the keys
 const KEY_BACK = 0.1;
 const KEY_ACCEL = 0.35;
@@ -268,6 +268,10 @@ const LAUNCH_MS = 1400;
 const MIN_SEEN = 0.6; // the share of bins a lap must cover to count
 const BEST_START_KEY = 'kb-best-start';
 const BEST_LAP_KEY = 'kb-best-lap';
+const BEST_TRACE_KEY = 'kb-best-trace';
+// the trace keeps the lap's pace and eases the scroll's stops and starts, as a car lifts and gathers speed again
+const TRACE_S = 0.8;
+const TRACE_FLOOR = 0.6;
 
 const approach = (v: number, target: number, step: number) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -276,14 +280,16 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export const createDriveStage = (): IDriveStage => {
   const track = buildTrack();
   const tokens = buildTokens();
-  const telemetry: ITelemetry = { speed: new Float32Array(BINS), lane: new Float32Array(BINS), seen: new Uint8Array(BINS) };
+  const telemetry: ITelemetry = { speed: new Float32Array(BINS), time: new Float32Array(BINS), lane: new Float32Array(BINS), seen: new Uint8Array(BINS), ghost: null };
+  let bestTrace: ITrace | null = null;
+  let push = 0; // the scroll's drive, 0 to 1, eased over TRACE_S
+  let traceKmh = 0;
   const state: IDriveState = {
     progress: 0,
     velocity: 0,
     speed: 0,
     topSpeed: 0,
     lane: 0,
-    steer: 0,
     points: 0,
     combo: 1,
     chain: 0,
@@ -305,7 +311,6 @@ export const createDriveStage = (): IDriveStage => {
   const timers: number[] = [];
   const score = createScore(state);
   const passed = new Uint8Array(PLAN.length);
-  let laneVel = 0;
   let started: number | null = null;
   let goAt = 0;
 
@@ -359,7 +364,7 @@ export const createDriveStage = (): IDriveStage => {
     const hi = Math.abs(b - a) > 3 ? b : Math.max(a, b);
     for (let i = lo; i <= hi; i++) {
       telemetry.seen[i] = 1;
-      telemetry.speed[i] = state.speed;
+      telemetry.speed[i] = traceKmh;
       telemetry.lane[i] = state.lane;
     }
   };
@@ -369,7 +374,6 @@ export const createDriveStage = (): IDriveStage => {
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
       if (t.caught || t.at <= from || t.at > to) continue;
-      if (t.skill === null && Math.abs(state.lane - t.lane) > COIN_REACH) continue;
       t.caught = true;
       award('catch', t.points, HEAT.catch, i);
     }
@@ -393,9 +397,16 @@ export const createDriveStage = (): IDriveStage => {
     state.lapMs = lapMs;
     state.clockMs = lapMs;
     state.lapDeltaMs = best === null ? null : lapMs - best;
+    telemetry.ghost = bestTrace;
     if (best === null || lapMs < best) {
       state.bestLapMs = lapMs;
       saveBest(BEST_LAP_KEY, lapMs);
+      bestTrace = { speed: telemetry.speed.slice(), time: telemetry.time.slice() };
+      try {
+        localStorage.setItem(BEST_TRACE_KEY, JSON.stringify({ speed: Array.from(bestTrace.speed, Math.round), time: Array.from(bestTrace.time, Math.round) }));
+      } catch {
+        // storage blocked: the trace lives for this visit only
+      }
     }
     started = null;
     emit('lap');
@@ -409,17 +420,13 @@ export const createDriveStage = (): IDriveStage => {
     const v = dt > 0 && !towing ? (state.progress - from) / dt : 0;
     state.velocity = towing ? 0 : state.velocity + (v - state.velocity) * (1 - Math.exp(-dt / SPEED_S));
     const pace = HUD_KMH.low + (HUD_KMH.top - HUD_KMH.low) * Math.min(1, track.speedAt(state.progress) / TOP_MS);
-    state.speed = pace * Math.min(1, Math.abs(state.velocity) / MOVING);
+    const drive01 = Math.min(1, Math.abs(state.velocity) / MOVING);
+    state.speed = pace * drive01;
     if (state.speed < 0.5) state.speed = 0;
+    push += (drive01 - push) * (1 - Math.exp(-dt / TRACE_S));
+    traceKmh = pace * (TRACE_FLOOR + (1 - TRACE_FLOOR) * push);
+    if (!towing && started !== null && state.progress > from) telemetry.time[Math.min(BINS - 1, Math.floor(state.progress * BINS))] += dt * 1000;
     if (started !== null) state.clockMs = now - started;
-
-    // critically damped, so a lane change eases in and settles without overshoot
-    laneVel += (-2 * LANE_OMEGA * laneVel - LANE_OMEGA * LANE_OMEGA * (state.lane - state.steer)) * dt;
-    state.lane += laneVel * dt;
-    if (Math.abs(state.lane - state.steer) < 1e-3 && Math.abs(laneVel) < 1e-3) {
-      state.lane = state.steer;
-      laneVel = 0;
-    }
 
     state.position = positionAt(state.progress);
     score.step(state.progress);
@@ -503,13 +510,6 @@ export const createDriveStage = (): IDriveStage => {
       emit('launch');
     },
 
-    nudge(dir) {
-      const lane = Math.max(-1, Math.min(1, state.steer + dir)) as TLane;
-      if (lane === state.steer) return;
-      state.steer = lane;
-      notify();
-    },
-
     nearMiss() {
       award('nearMiss', POINTS.nearMiss, HEAT.nearMiss);
     },
@@ -522,7 +522,9 @@ export const createDriveStage = (): IDriveStage => {
       telemetry.speed.fill(0);
       telemetry.lane.fill(0);
       telemetry.seen.fill(0);
-      Object.assign(state, { clockMs: 0, lapMs: null, lapDeltaMs: null, reactionMs: null, topSpeed: 0, lights: 'idle', lit: 0, steer: 0 });
+      telemetry.time.fill(0);
+      telemetry.ghost = bestTrace;
+      Object.assign(state, { clockMs: 0, lapMs: null, lapDeltaMs: null, reactionMs: null, topSpeed: 0, lights: 'idle', lit: 0 });
       started = null;
       emit('reset');
     },
@@ -537,10 +539,18 @@ export const createDriveStage = (): IDriveStage => {
       let keyVel = 0;
       let carry = 0; // sub pixel scroll the keys still owe
       let glide: { start: number; from: number; px: number } | null = null;
-      let swipe: { x: number; y: number; t: number; id: number } | null = null;
 
       state.bestMs = savedBest(BEST_START_KEY, state.bestMs);
       state.bestLapMs = savedBest(BEST_LAP_KEY, state.bestLapMs);
+      try {
+        const saved = JSON.parse(localStorage.getItem(BEST_TRACE_KEY) ?? 'null') as { speed?: unknown; time?: unknown } | null;
+        const bins = (v: unknown) => (Array.isArray(v) && v.length === BINS ? Float32Array.from(v, Number) : null);
+        const [speed, time] = [bins(saved?.speed), bins(saved?.time)];
+        if (!bestTrace && state.bestLapMs !== null && speed && time) bestTrace = { speed, time };
+      } catch {
+        // storage blocked or an old value: no saved trace
+      }
+      telemetry.ghost = bestTrace;
       emit('lights');
 
       const measure = () => {
@@ -626,36 +636,12 @@ export const createDriveStage = (): IDriveStage => {
           e.preventDefault();
           glide = null;
           throttle = fwd ? 1 : -1;
-        } else if (!e.repeat && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
-          e.preventDefault();
-          api.nudge(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         }
       };
 
-      const interactive = (t: EventTarget | null) => t instanceof Element && !!t.closest('a, button, [data-no-steer]');
+      const interactive = (t: EventTarget | null) => t instanceof Element && !!t.closest('a, button');
       const onDown = (e: PointerEvent) => {
-        if (state.lights === 'armed' || state.lights === 'out') {
-          if (!interactive(e.target)) api.react(e.timeStamp);
-          return;
-        }
-        if (interactive(e.target) || (e.pointerType === 'mouse' && e.button !== 0)) return;
-        swipe = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
-      };
-      const onUp = (e: PointerEvent) => {
-        if (!swipe || swipe.id !== e.pointerId) return;
-        const dx = e.clientX - swipe.x;
-        const dy = e.clientY - swipe.y;
-        const quick = e.timeStamp - swipe.t < 450;
-        swipe = null;
-        // a sideways swipe steers that way; a tap steers toward its side of the stage
-        if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy) * 1.2) api.nudge(dx < 0 ? -1 : 1);
-        else if (quick && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
-          const r = stage.getBoundingClientRect();
-          api.nudge(e.clientX < r.left + r.width / 2 ? -1 : 1);
-        }
-      };
-      const onCancel = () => {
-        swipe = null;
+        if ((state.lights === 'armed' || state.lights === 'out') && !interactive(e.target)) api.react(e.timeStamp);
       };
 
       measure();
@@ -670,8 +656,6 @@ export const createDriveStage = (): IDriveStage => {
       addEventListener('touchmove', cancelGlide, { passive: true });
       document.addEventListener('visibilitychange', onVisibility);
       stage.addEventListener('pointerdown', onDown);
-      stage.addEventListener('pointerup', onUp);
-      stage.addEventListener('pointercancel', onCancel);
 
       return () => {
         run(false);
@@ -685,8 +669,6 @@ export const createDriveStage = (): IDriveStage => {
         removeEventListener('touchmove', cancelGlide);
         document.removeEventListener('visibilitychange', onVisibility);
         stage.removeEventListener('pointerdown', onDown);
-        stage.removeEventListener('pointerup', onUp);
-        stage.removeEventListener('pointercancel', onCancel);
         clearTimers();
         state.visible = false;
       };

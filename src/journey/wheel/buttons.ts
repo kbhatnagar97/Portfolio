@@ -29,7 +29,7 @@ export const WHEEL_BUTTONS: readonly IWheelButton[] = [
   { code: 'DRIVER', label: 'About', hint: 'Who is behind the wheel', href: '/about/', track: 'hero_about', color: '#f4f1ea', x: -82, y: 8, r: 6.4 },
   { code: 'PIT', label: 'Pit stop', hint: 'Skills, four tyres of them', href: '#pit', track: 'hero_pit', color: '#ff8a1f', x: 82, y: 8, r: 6.4 },
   { code: 'RADIO', label: 'Contact', hint: 'Email, LinkedIn or GitHub', href: '#contact', track: 'hero_contact', color: '#2f7dff', x: -78, y: 36, r: 6.4 },
-  { code: 'START', label: 'Las Vegas', hint: 'The race game, start last of 12', href: VENUES.vegas.page.path, track: 'hero_race', color: '#1fd16a', x: 78, y: 36, r: 7.6 },
+  { code: 'START', label: 'Las Vegas', hint: 'The real race game, start last of 12', href: VENUES.vegas.page.path, track: 'hero_race', color: '#1fd16a', x: 78, y: 36, r: 7.6 },
 ];
 
 /** The button that plays the dive into the display before it navigates. */

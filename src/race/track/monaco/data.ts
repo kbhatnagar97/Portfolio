@@ -1,5 +1,5 @@
-// The Monaco lap the game drives, about 2.9 km: the harbour (the Swimming Pool, La Rascasse, the start and Sainte Dévote),
-// Casino Square, the hairpin, Portier and the tunnel of the real lap, joined by short links. Every export is in this lap's s;
+// The Monaco lap the game drives, about 3.1 km: the harbour (the Swimming Pool, La Rascasse, the start and Sainte Dévote),
+// Casino Square, the hairpin, Portier, the tunnel and the Nouvelle Chicane of the real lap, joined by short links. Every export is in this lap's s;
 // real.ts keeps the real lap.
 import type { ITrackLandmark, ITrackSection } from '../../contracts';
 import type { ICornerRow, ILapDesign, ISideZone } from '../design';
@@ -18,14 +18,16 @@ export const PLAN: ILapPlan = {
     { id: 'harbour', from: 2480, to: 420 }, // the Swimming Pool, La Rascasse, the start, Sainte Dévote, the foot of Beau Rivage
     { id: 'casino', from: 700, to: 990 }, // Massenet and Casino Square
     { id: 'hairpin', from: 1180, to: 1300 },
-    { id: 'tunnel', from: 1380, to: 1960 }, // Portier and the tunnel
+    { id: 'tunnel', from: 1380, to: 2260 }, // Portier, the tunnel, the Nouvelle Chicane and the harbour straight to Tabac
   ],
   links: [
-    { id: 'beau-rivage', before: 10, turn: 25, radius: 260, after: 10, width: 11.5 }, // gentle enough to count as a straight
+    // gentle enough to count as a straight; its solved run closes the lap, near the real climb's 280 m, and its bend keeps
+    // the climb clear of the harbour straight below it
+    { id: 'beau-rivage', before: null, turn: 35, radius: 260, after: 10, width: 11.5 },
     { id: 'mirabeau', before: 20, turn: -120, radius: 40, after: 10, width: 10 },
     // after 30: the tunnel stays the real 50 m from the hairpin apex, so the hotel's 34 m deep wing clears the hairpin
     { id: 'lower-mirabeau', before: 10, turn: -106, radius: 35, after: 30, width: 9 },
-    { id: 'harbour-front', before: null, turn: null, radius: 60, after: null, width: 11.5 }, // stands for Tabac
+    { id: 'harbour-front', before: 10, turn: null, radius: 60, after: null, width: 11.5 }, // stands for Tabac, then the pool quay
   ],
 };
 
@@ -89,8 +91,9 @@ export const SECTIONS: readonly ITrackSection[] = [
   { id: 'descent-to-mirabeau', from: at(960), to: hairpin.from },
   { id: 'hairpin-lower-mirabeau', from: hairpin.from, to: tunnel.from },
   { id: 'portier', from: tunnel.from, to: at(1500) },
-  { id: 'tunnel', from: at(1500), to: harbourFront.from },
-  { id: 'harbour-tabac', from: harbourFront.from, to: harbour.from },
+  { id: 'tunnel', from: at(1500), to: at(real.TUNNEL.to) },
+  { id: 'tunnel-exit-chicane', from: at(real.TUNNEL.to), to: at(2160) },
+  { id: 'harbour-tabac', from: at(2160), to: harbour.from },
   { id: 'swimming-pool', from: harbour.from, to: at(2760) },
   { id: 'rascasse-noghes', from: at(2760), to: at(3020) },
 ];
@@ -122,15 +125,14 @@ export const ELEVATION = real.ELEVATION.filter(([s]) => !Number.isNaN(LAP.toLap(
   .map(([s, h]) => [LAP.toLap(s), h] as const)
   .sort((a, b) => a[0] - b[0]);
 export const LIGHT_PANELS = real.LIGHT_PANELS.filter(({ s }) => !Number.isNaN(LAP.toLap(s))).map((panel) => ({ ...panel, s: LAP.toLap(panel.s) }));
-// the tunnel piece ends at the real exit portal
-export const TUNNEL = { from: at(real.TUNNEL.from), to: tunnel.to } as const;
+export const TUNNEL = { from: at(real.TUNNEL.from), to: at(real.TUNNEL.to) } as const;
 export const CASINO_S = at(real.CASINO_S);
 export const START_GANTRY_S = at(real.START_GANTRY_S);
 export const FOOTBRIDGE_S = at(real.FOOTBRIDGE_S);
 
 // Tabac's stand, on piles over the harbour, follows the link that stands for its corner
 const STAND_INS: Readonly<Record<string, ISideZone>> = {
-  tabac: { from: harbourFront.from + 25, to: harbourFront.arcFrom - 5, side: 'left' },
+  tabac: { from: at(2200), to: harbourFront.arcFrom - 5, side: 'left' },
 };
 export const GRANDSTANDS: readonly real.IStandZone[] = real.GRANDSTANDS.flatMap((zone) => {
   const standIn = STAND_INS[zone.id];
@@ -147,13 +149,13 @@ export const PIT_LANE = {
   garages: { ...real.PIT_LANE.garages, from: garages.from, to: garages.to },
 };
 
-/** The link that stands for the chicane and Tabac: out of the tunnel along the harbour, then left onto the pool quay. */
+/** The link that stands for Tabac: the end of the harbour straight, then left onto the pool quay. */
 export const HARBOUR_FRONT = { from: harbourFront.from, arcFrom: harbourFront.arcFrom, arcTo: harbourFront.arcTo, to: harbourFront.to } as const;
 
 /** Where the shore runs along the lap: the seafront beside the tunnel, then the harbour quays to La Rascasse. */
 export const SHORE = {
   seafront: { from: at(1405), to: TUNNEL.to },
-  quay: { from: harbourFront.from, to: at(2862) },
+  quay: { from: TUNNEL.to, to: at(2862) },
 } as const;
 
 /** The real trace's ground point at real s, between its 5 m points. */
@@ -191,7 +193,7 @@ export const LANDMARKS: readonly ITrackLandmark[] = [
 const SMOOTH_RUNS: readonly { readonly from: number; readonly to: number; readonly reach: number }[] = [
   { from: at(3030), to: at(90), reach: 6 }, // reach: points either side, about 5 m apart
   { from: at(270), to: at(410), reach: 6 },
-  { from: at(1440), to: harbourFront.arcFrom - 20, reach: 20 },
+  { from: at(1440), to: at(1940), reach: 20 },
 ];
 const smoothStraights = (points: readonly TXZ[]): TXZ[] => {
   const n = points.length;
