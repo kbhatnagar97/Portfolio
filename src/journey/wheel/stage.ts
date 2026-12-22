@@ -5,7 +5,8 @@
 // Scroll takes the wheel apart through apart(): the pose, the framing and the layers then follow the scroll alone.
 import { MathUtils, Vector3 } from 'three';
 import { DIVE_CODE, type TWheelCode } from './buttons';
-import { apartAt, type IApart } from './apart';
+import { apartAt, type IApart } from '../apart/wheel-moves';
+import { createCallouts, type ICallout } from '../apart/callouts';
 import { fontsReady } from './model/fonts';
 import { CAMERA_DISTANCE, frame, REST_POSE, unitsPerPx, type IFrame, type IPose } from './model/framing';
 import { DISPLAY } from './model/layout';
@@ -23,7 +24,7 @@ export interface IStageOptions {
   /** The lit button changed, from the pointer or from light(). */
   onLight(code: TWheelCode | null): void;
   /** The take-apart's callouts, moved to their parts every drawn frame. */
-  readonly callouts: readonly { readonly part: TWheelPart; readonly el: HTMLElement }[];
+  readonly callouts: readonly ICallout[];
   /** A cap the visitor clicked or tapped has sunk; time to go. */
   onPress(code: TWheelCode): void;
 }
@@ -49,7 +50,6 @@ const PRESS_MS = 160;
 const DIVE_MS = 1100;
 const FACE_END = 0.3; // share of the dive spent turning to face the visitor
 const FLY_END = 0.84; // the screen fills the view here, as the fifth lamp lights, and holds until lights out
-const EDGE = 10; // px a callout's name keeps clear of the screen's sides
 const AXES = ['x', 'y', 'z'] as const;
 
 /** A dive in flight: where the screen's centre lands, how close the camera gets and how wide the lights stand. */
@@ -118,7 +118,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
   let steered = false; // the last press turned the wheel, so the click that follows must not press a cap
   const timers = new Set<number>();
   const screen = new Vector3();
-  const at = new Vector3();
+  const placeCallouts = createCallouts(o.callouts, (part, out) => wheel.partAt(part as TWheelPart, out), new Vector3());
 
   /** A screen held upright, or as good as: the layers then run down it. */
   const isTall = () => view.w < Math.min(view.h, innerHeight) * 1.05;
@@ -196,25 +196,6 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
     };
   };
 
-  const widths = new Map<HTMLElement, number>();
-  const nameWidth = (el: HTMLElement) => {
-    let w = widths.get(el);
-    if (w === undefined) widths.set(el, (w = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0));
-    return w;
-  };
-
-  /** Moves each callout onto its part; the page's styles decide which ones show. */
-  const placeCallouts = () => {
-    for (const { part, el } of o.callouts) {
-      wheel.partAt(part, at).project(camera);
-      const x = (at.x * 0.5 + 0.5) * view.w;
-      el.style.translate = `${Math.round(x)}px ${Math.round((0.5 - at.y * 0.5) * view.h)}px`;
-      // the name slides along its leader's foot rather than off the screen
-      const half = nameWidth(el) / 2 + EDGE;
-      el.style.setProperty('--slide', `${Math.round(MathUtils.clamp(x, half, view.w - half) - x)}px`);
-    }
-  };
-
   const apartFrame = (dt: number) => {
     apartAt(apart, isTall(), REST_POSE, show);
     const k = 1 - Math.exp(-dt * OMEGA);
@@ -224,7 +205,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
     wheel.setPose(show.pose.x + lean.x * 0.35, show.pose.y + lean.y * 0.35, show.pose.z);
     frame(camera, apartView());
     camera.updateMatrixWorld();
-    placeCallouts();
+    placeCallouts(camera, view.w, view.h);
     return Math.abs(target.x - REST_POSE.x - lean.x) + Math.abs(target.y - REST_POSE.y - lean.y) > 1e-3;
   };
 

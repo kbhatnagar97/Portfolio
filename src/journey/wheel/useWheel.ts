@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { plainClick, reducedMotion, scrollToHash } from '../scroll';
 import { DIVE_CODE, type IWheelButton, type TWheelCode } from './buttons';
-import type { TWheelPart } from './model/wheel';
 import type { IWheelStage } from './stage';
 
 const saveData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
@@ -34,10 +33,9 @@ export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTM
     let gone = false;
     // a cap press is a click on its twin link, so both share one route, one analytics event and one dive
     const press = (code: TWheelCode) => heroEl.querySelector<HTMLAnchorElement>(`a[data-wheel="${code}"]`)?.click();
-    const callouts = [...heroEl.querySelectorAll<HTMLElement>('[data-part]')].map((el) => ({ part: el.dataset.part as TWheelPart, el }));
     const stop = afterLoadAndIdle(() => {
-      import('./stage')
-        .then(({ mountWheel }) => mountWheel({ hero: heroEl, box: boxEl, calm: reducedMotion(), callouts, onLight: setLit, onPress: press }))
+      Promise.all([import('./stage'), import('../apart/callouts')])
+        .then(([{ mountWheel }, { calloutsIn }]) => mountWheel({ hero: heroEl, box: boxEl, calm: reducedMotion(), callouts: calloutsIn(heroEl), onLight: setLit, onPress: press }))
         .then((s) => {
           if (gone) s?.dispose();
           else {

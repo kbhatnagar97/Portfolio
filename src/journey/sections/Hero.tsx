@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from
 import { preload } from 'react-dom';
 import { CV_HREF, PROFILE } from '../../site/data';
 import { drive } from '../drive-stage';
-import { plainClick, reducedMotion, scrollToHash } from '../scroll';
-import { stepAt } from '../wheel/apart';
+import { usePinned } from '../apart/usePinned';
+import { stepAt } from '../apart/wheel-moves';
+import { plainClick, scrollToHash } from '../scroll';
 import { WHEEL_BUTTONS } from '../wheel/buttons';
 import { restSpot } from '../wheel/model/framing';
 import { CAP_TOP } from '../wheel/model/layout';
@@ -64,34 +65,13 @@ const Hero = () => {
     return () => resize.disconnect();
   }, []);
 
-  // the scroll through the pin, as a share, drives the take-apart; calm visitors get the steps as a plain list instead
-  useEffect(() => {
-    const track = pin.current;
-    const section = hero.current;
-    if (!track || !section || reducedMotion()) return;
-    const follow = () => {
-      const height = section.offsetHeight;
-      // a hero taller than the screen scrolls to its end first, then pins by its bottom edge
-      const over = Math.max(0, height - innerHeight);
-      section.style.setProperty('--pin-top', `${-over}px`);
-      const room = track.offsetHeight - height;
-      const p = room > 0 ? Math.min(1, Math.max(0, (-track.getBoundingClientRect().top - over) / room)) : 0;
-      if (p === share.current) return;
-      share.current = p;
-      section.style.setProperty('--apart', p.toFixed(4));
-      section.classList.toggle('is-apart', p > 0.1);
-      setStep(stepAt(p));
-      apart(p);
-    };
-    follow();
-    addEventListener('scroll', follow, { passive: true });
-    const resize = new ResizeObserver(follow);
-    resize.observe(section);
-    return () => {
-      removeEventListener('scroll', follow);
-      resize.disconnect();
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- apart only reads the stage's ref
+  // the scroll through the pin drives the take-apart; calm visitors get its steps as a plain list instead
+  usePinned(pin, hero, (p, section) => {
+    share.current = p;
+    section.classList.toggle('is-apart', p > 0.1);
+    setStep(stepAt(p));
+    apart(p);
+  });
 
   // Start race arms the lights once the page reaches the grid; the arrow only takes you there
   const toGrid = (e: MouseEvent<HTMLAnchorElement>, arm: boolean) => {

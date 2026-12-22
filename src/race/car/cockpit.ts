@@ -81,6 +81,8 @@ const createCockpit = (materials: ICarMaterials, detail: number, anisotropy: num
   wheel.add(hero.root, right, left);
 
   const helmet = new Group();
+  helmet.name = 'helmet';
+  wheel.name = 'steering wheel';
   const pivot = new Vector3(HELMET_CENTRE[0], HELMET_CENTRE[1] - 0.1, HELMET_CENTRE[2] + 0.02); // the neck
   helmet.position.copy(pivot);
   const rows = steps(detailed(32, detail, 12));

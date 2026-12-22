@@ -12,6 +12,7 @@ import Debrief from './finish/Debrief';
 import Stints from './finish/Stints';
 import Driver from './finish/Driver';
 import Garage from './finish/Garage';
+import CarApart from './car/CarApart';
 import PitLane from './finish/PitLane';
 import Footer from './finish/Footer';
 import './finish/finish.scss';
@@ -67,6 +68,7 @@ const Site = () => {
         <Stints />
         <Driver />
         <Garage onOpen={open} />
+        <CarApart />
         <PitLane />
       </main>
       <Footer />

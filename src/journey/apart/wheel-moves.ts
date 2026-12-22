@@ -1,6 +1,6 @@
 // The take-apart's choreography: for a share of the scroll, how far apart the wheel is, how it is turned and which of
 // the four steps is up. Plain numbers, so the page can read it before three.js loads.
-import type { IPose } from './model/framing';
+import type { IPose } from '../wheel/model/framing';
 
 export interface IApart {
   /** How far the layers are apart, 0 to 1. */
