@@ -2,13 +2,16 @@
 // it on touch screens), lets the visitor grab it and steer, lights and presses its buttons, and plays the dive into the
 // screen. It talks to the hero's CSS through classes: is-live once the canvas shows, is-over while the pointer is on a
 // cap, is-grab while it is on the wheel elsewhere, is-steering while the wheel is held, is-diving with --dive (0 to 1).
+// Scroll takes the wheel apart through apart(): the pose, the framing and the layers then follow the scroll alone.
 import { MathUtils, Vector3 } from 'three';
-import type { TWheelCode } from './buttons';
+import { DIVE_CODE, type TWheelCode } from './buttons';
+import { apartAt, type IApart } from './apart';
 import { fontsReady } from './model/fonts';
 import { CAMERA_DISTANCE, frame, REST_POSE, unitsPerPx, type IFrame, type IPose } from './model/framing';
 import { DISPLAY } from './model/layout';
 import { MM } from './model/shapes';
 import { createRenderer, createStudio } from './model/studio';
+import type { TWheelPart } from './model/wheel';
 
 export interface IStageOptions {
   /** Hosts the canvas and receives the pointer. */
@@ -19,6 +22,8 @@ export interface IStageOptions {
   readonly calm: boolean;
   /** The lit button changed, from the pointer or from light(). */
   onLight(code: TWheelCode | null): void;
+  /** The take-apart's callouts, moved to their parts every drawn frame. */
+  readonly callouts: readonly { readonly part: TWheelPart; readonly el: HTMLElement }[];
   /** A cap the visitor clicked or tapped has sunk; time to go. */
   onPress(code: TWheelCode): void;
 }
@@ -26,6 +31,8 @@ export interface IStageOptions {
 export interface IWheelStage {
   /** Lights a button from outside, as the legend does on hover and focus. */
   light(code: TWheelCode | null): void;
+  /** Takes the wheel apart by the scroll: 0 at rest in the hero, 1 back together at the end. */
+  apart(p: number): void;
   /** Plays the dive into the screen and resolves once the screen fills the hero; at once when calm. */
   dive(): Promise<void>;
   dispose(): void;
@@ -42,6 +49,7 @@ const PRESS_MS = 160;
 const DIVE_MS = 1100;
 const FACE_END = 0.3; // share of the dive spent turning to face the visitor
 const FLY_END = 0.84; // the screen fills the view here, as the fifth lamp lights, and holds until lights out
+const EDGE = 10; // px a callout's name keeps clear of the screen's sides
 const AXES = ['x', 'y', 'z'] as const;
 
 /** A dive in flight: where the screen's centre lands, how close the camera gets and how wide the lights stand. */
@@ -104,9 +112,16 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
   let grab: IGrab | null = null;
   let tiltZ = 0; // the roll the pointer adds as it crosses the hero
   let steer = 0; // radians the visitor has turned the wheel, positive to the right
+  let apart = 0; // the share of the take-apart scrolled
+  const show: IApart = { open: 0, glide: 0, pose: { ...REST_POSE } };
+  const lean = { x: 0, y: 0 }; // the pointer's part of the pose while the wheel is apart
   let steered = false; // the last press turned the wheel, so the click that follows must not press a cap
   const timers = new Set<number>();
   const screen = new Vector3();
+  const at = new Vector3();
+
+  /** A screen held upright, or as good as: the layers then run down it. */
+  const isTall = () => view.w < Math.min(view.h, innerHeight) * 1.05;
 
   const local = (e: MouseEvent) => {
     const r = o.hero.getBoundingClientRect();
@@ -163,12 +178,63 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
     if (t >= 1) dive.done();
   };
 
+  /** The framing while the wheel is apart: from its place in the hero to the stage's middle, small enough for every layer. */
+  const apartView = (): IFrame => {
+    const { w, h } = view;
+    // a hero taller than the screen is pinned by its bottom edge
+    const seen = Math.min(h, innerHeight);
+    const tall = isTall();
+    const cx = tall ? w * 0.5 : w * 0.645;
+    const cy = h - seen + seen * (tall ? 0.38 : 0.53);
+    const wide = tall ? Math.min(w * 0.72, seen * 0.62) : Math.min(w * 0.46, seen * 0.92);
+    return {
+      w,
+      h,
+      cx: MathUtils.lerp(view.cx, cx, show.glide),
+      cy: MathUtils.lerp(view.cy, cy, show.glide),
+      box: MathUtils.lerp(view.box, MathUtils.lerp(tall ? w * 0.98 : Math.min(w * 0.6, seen * 1.2), wide, MathUtils.smoothstep(show.open, 0, 1)), show.glide),
+    };
+  };
+
+  const widths = new Map<HTMLElement, number>();
+  const nameWidth = (el: HTMLElement) => {
+    let w = widths.get(el);
+    if (w === undefined) widths.set(el, (w = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0));
+    return w;
+  };
+
+  /** Moves each callout onto its part; the page's styles decide which ones show. */
+  const placeCallouts = () => {
+    for (const { part, el } of o.callouts) {
+      wheel.partAt(part, at).project(camera);
+      const x = (at.x * 0.5 + 0.5) * view.w;
+      el.style.translate = `${Math.round(x)}px ${Math.round((0.5 - at.y * 0.5) * view.h)}px`;
+      // the name slides along its leader's foot rather than off the screen
+      const half = nameWidth(el) / 2 + EDGE;
+      el.style.setProperty('--slide', `${Math.round(MathUtils.clamp(x, half, view.w - half) - x)}px`);
+    }
+  };
+
+  const apartFrame = (dt: number) => {
+    apartAt(apart, isTall(), REST_POSE, show);
+    const k = 1 - Math.exp(-dt * OMEGA);
+    lean.x += (target.x - REST_POSE.x - lean.x) * k;
+    lean.y += (target.y - REST_POSE.y - lean.y) * k;
+    wheel.explode(show.open);
+    wheel.setPose(show.pose.x + lean.x * 0.35, show.pose.y + lean.y * 0.35, show.pose.z);
+    frame(camera, apartView());
+    camera.updateMatrixWorld();
+    placeCallouts();
+    return Math.abs(target.x - REST_POSE.x - lean.x) + Math.abs(target.y - REST_POSE.y - lean.y) > 1e-3;
+  };
+
   const tick = (now: number) => {
     raf = 0;
     const dt = MathUtils.clamp((now - lastFrame) / 1000, 0, 0.05);
     lastFrame = now;
     let moving = false;
     if (dive) diveAt(now);
+    else if (apart > 0) moving = apartFrame(dt);
     else {
       if (sway && !grab) swayAt(now);
       moving = settle(dt);
@@ -176,7 +242,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
     }
     const busy = wheel.update(dt);
     renderer.render(scene, camera);
-    if (moving || busy || sway || (dive && now - dive.start < DIVE_MS + 100)) wake();
+    if (moving || busy || (sway && apart === 0) || (dive && now - dive.start < DIVE_MS + 100)) wake();
   };
 
   function wake() {
@@ -191,7 +257,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
     const b = o.box.getBoundingClientRect();
     view = { w: r.width, h: r.height, cx: b.left - r.left + b.width / 2, cy: b.top - r.top + b.height / 2, box: b.width };
     renderer.setSize(view.w, view.h, false);
-    if (!dive) frame(camera, view);
+    if (!dive && apart === 0) frame(camera, view);
     wake();
   };
 
@@ -200,7 +266,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
 
   const onDown = (e: PointerEvent) => {
     steered = false;
-    if (dive || e.button !== 0 || onLink(e)) return;
+    if (dive || apart > 0 || e.button !== 0 || onLink(e)) return;
     const [x, y] = local(e);
     if (!onWheel(x, y)) return;
     // a mouse drag on the wheel must not start a text selection across the name
@@ -262,6 +328,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
       if (lastPointer) wheel.rev(Math.min(1, (Math.hypot(x - lastPointer.x, y - lastPointer.y) / Math.max(1, e.timeStamp - lastPointer.t)) * 0.35));
       lastPointer = { x, y, t: e.timeStamp };
     }
+    if (apart > 0) return wake();
     // the legend links light their own button; picking under them would fight their hover
     if (!onLink(e)) setLit(wheel.pick(camera, x, y, view.w, view.h));
     o.hero.classList.toggle('is-grab', !lit && onWheel(x, y));
@@ -278,14 +345,19 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
   };
 
   const onClick = (e: MouseEvent) => {
-    if (dive || onLink(e)) return;
+    if (dive || apart > 0 || onLink(e)) return;
     if (steered) {
       steered = false;
       return;
     }
     const [x, y] = local(e);
     const code = wheel.pick(camera, x, y, view.w, view.h);
-    if (!code) return;
+    if (!code) {
+      const knob = wheel.pickKnob(camera, x, y, view.w, view.h);
+      if (!knob) return;
+      wheel.clickKnob(knob);
+      return wake();
+    }
     setLit(code);
     wheel.press(code);
     wake();
@@ -345,6 +417,31 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
 
   return {
     light: setLit,
+    apart(p) {
+      if (p === apart || dive) return;
+      const before = apart;
+      apart = p;
+      if (before === 0) {
+        // a hand on the wheel lets go as it lifts off
+        if (grab) {
+          grab = null;
+          steer = 0;
+          aimRoll();
+          wheel.steer(null);
+          o.hero.classList.remove('is-steering');
+        }
+        setLit(null);
+        o.hero.classList.remove('is-grab');
+      }
+      if (p === 0) {
+        wheel.explode(0);
+        Object.assign(pose, REST_POSE);
+        Object.assign(vel, { x: 0, y: 0, z: 0 });
+        lean.x = lean.y = 0;
+        frame(camera, view);
+      }
+      wake();
+    },
     dive() {
       if (o.calm) return Promise.resolve();
       if (dive) return dive.promise;
@@ -364,7 +461,7 @@ export const mountWheel = async (o: IStageOptions): Promise<IWheelStage | null> 
         done = resolve;
       });
       dive = { start: performance.now(), from: { ...pose }, cx: (left + right) / 2 - r.left, cy: (top + bottom) / 2 - r.top, d, span: seen * 0.8, done, promise };
-      setLit('START');
+      setLit(DIVE_CODE);
       o.hero.classList.add('is-diving');
       wake();
       return promise;

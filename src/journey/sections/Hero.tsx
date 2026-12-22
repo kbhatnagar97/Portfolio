@@ -1,18 +1,20 @@
-import { useEffect, useRef, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { preload } from 'react-dom';
 import { CV_HREF, PROFILE } from '../../site/data';
 import { drive } from '../drive-stage';
-import { plainClick, scrollToHash } from '../scroll';
+import { plainClick, reducedMotion, scrollToHash } from '../scroll';
+import { stepAt } from '../wheel/apart';
 import { WHEEL_BUTTONS } from '../wheel/buttons';
 import { restSpot } from '../wheel/model/framing';
 import { CAP_TOP } from '../wheel/model/layout';
+import TakeApart from '../wheel/TakeApart';
 import { useWheel } from '../wheel/useWheel';
 import '../wheel/hero.scss';
 
 const NAME_FONT = '/fonts/saira-black-italic-caps.woff2';
 const STILL_SRCSET = [640, 960, 1280].map((w) => `/wheel/wheel-${w}.webp ${w}w`).join(', ');
 // the box's width in each layout (hero.scss), near enough for the browser to fetch the smallest still that stays sharp
-const STILL_SIZES = '(max-width: 599px) 128vw, (max-width: 900px) 120vw, (max-aspect-ratio: 4/5) 120vw, min(66vw, 118vh)';
+const STILL_SIZES = '(max-width: 599px) 114vw, (max-width: 900px) 108vw, (max-aspect-ratio: 4/5) 108vw, min(58vw, 108vh)';
 const [FIRST_NAME, ...REST_NAME] = PROFILE.name.split(' ');
 // each line's advance in em at the face's 112.5% cut, measured in the browser; hero.scss sizes each line from it so both
 // lines run the lockup's full width. Measure again if the name changes.
@@ -39,11 +41,17 @@ const placeLabels = (section: HTMLElement) => {
   }
 };
 
-/** The landing hero: the name, role and three actions on the left, and a 3D racing wheel to steer whose buttons are the site's navigation. */
+/**
+ * The landing hero: the name, role and three actions on the left, and a 3D racing wheel to steer whose buttons are the
+ * site's navigation. It stays pinned for a few screens of scroll, which take the wheel apart and put it back together.
+ */
 const Hero = () => {
+  const pin = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const { lit, light, go } = useWheel(hero, box);
+  const share = useRef(0);
+  const [step, setStep] = useState(-1);
+  const { lit, light, go, apart } = useWheel(hero, box, share);
   preload(NAME_FONT, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
 
   useEffect(() => {
@@ -56,6 +64,35 @@ const Hero = () => {
     return () => resize.disconnect();
   }, []);
 
+  // the scroll through the pin, as a share, drives the take-apart; calm visitors get the steps as a plain list instead
+  useEffect(() => {
+    const track = pin.current;
+    const section = hero.current;
+    if (!track || !section || reducedMotion()) return;
+    const follow = () => {
+      const height = section.offsetHeight;
+      // a hero taller than the screen scrolls to its end first, then pins by its bottom edge
+      const over = Math.max(0, height - innerHeight);
+      section.style.setProperty('--pin-top', `${-over}px`);
+      const room = track.offsetHeight - height;
+      const p = room > 0 ? Math.min(1, Math.max(0, (-track.getBoundingClientRect().top - over) / room)) : 0;
+      if (p === share.current) return;
+      share.current = p;
+      section.style.setProperty('--apart', p.toFixed(4));
+      section.classList.toggle('is-apart', p > 0.1);
+      setStep(stepAt(p));
+      apart(p);
+    };
+    follow();
+    addEventListener('scroll', follow, { passive: true });
+    const resize = new ResizeObserver(follow);
+    resize.observe(section);
+    return () => {
+      removeEventListener('scroll', follow);
+      resize.disconnect();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- apart only reads the stage's ref
+
   // Start race arms the lights once the page reaches the grid; the arrow only takes you there
   const toGrid = (e: MouseEvent<HTMLAnchorElement>, arm: boolean) => {
     if (!plainClick(e)) return;
@@ -64,6 +101,7 @@ const Hero = () => {
   };
 
   return (
+    <div ref={pin} className='wheel-pin'>
     <section id='top' ref={hero} className='wheel-hero' aria-labelledby='hero-name'>
       <div className='wheel-hero__copy'>
         <h1 id='hero-name' className='wheel-hero__name'>
@@ -130,7 +168,9 @@ const Hero = () => {
           <b>{b.label}</b> {b.hint}
         </p>
       ))}
+      <TakeApart step={step} />
     </section>
+    </div>
   );
 };
 

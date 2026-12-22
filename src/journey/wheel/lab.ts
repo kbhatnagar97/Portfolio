@@ -11,7 +11,8 @@ const base64 = (bytes: Uint8Array) => {
   return btoa(bin);
 };
 
-const still = async (width: number, quality = 0.8) => {
+/** With a view, any pose and any share of the take-apart, for checking the model from every side. */
+const still = async (width: number, quality = 0.8, view?: { x: number; y: number; z: number; explode?: number }) => {
   await fontsReady();
   const height = Math.round((width * 3) / 4);
   const renderer = createRenderer(true);
@@ -19,6 +20,12 @@ const still = async (width: number, quality = 0.8) => {
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   const studio = createStudio(renderer);
+  if (view) {
+    studio.wheel.setPose(view.x, view.y, view.z);
+    studio.wheel.explode(view.explode ?? 0);
+    // the marks on the back arrive after the first draw
+    await new Promise((resolve) => setTimeout(resolve, 600));
+  }
   frame(studio.camera, { w: width, h: height, cx: width / 2, cy: height / 2, box: width });
   renderer.render(studio.scene, studio.camera);
   const blob = await new Promise<Blob | null>((resolve) => renderer.domElement.toBlob(resolve, 'image/webp', quality));

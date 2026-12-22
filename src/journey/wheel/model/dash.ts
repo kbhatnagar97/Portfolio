@@ -9,65 +9,102 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
+  Path,
   PlaneGeometry,
-  type MeshStandardMaterial,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createDisplay, type TScreen } from './display';
-import { DISPLAY, SHIFT_LIGHTS } from './layout';
-import { MM } from './shapes';
+import { DISPLAY, FLAG_LIGHTS, MM, SHIFT_LIGHTS, span, spot } from './layout';
+import type { TWheelMaterials } from './materials';
+import { bake, mirrored, rounded, slab } from './shapes';
 import { glowTexture } from './textures';
 
-const FLAG_OFF = new Color('#2a2f3a');
-const LED_OFF = new Color('#0d0f14');
+// unlit, the real lamps read as pale lenses
+const FLAG_OFF = new Color('#8d929c');
+const LED_OFF = new Color('#8d929c');
 const DARK = new Color(0);
-/** The screen's surface, mm in front of the faceplate. */
-export const SCREEN_Z = 4.05;
+/** The screen's surface, mm in front of the wheel's zero plane. */
+export const SCREEN_Z = 8.4;
 
-export const buildDash = (blackPlastic: MeshStandardMaterial, anisotropy: number) => {
+// the bezel's stepped outline, left half: wide where the marshal lights sit, stepping in to the screen's own width
+const BEZEL = mirrored(
+  (
+    [
+      [896, 62], [604, 64], [556, 72], [534, 96], [524, 132], [509, 142], [506, 252], [518, 286], [546, 306], [552, 340], [552, 560], [574, 590], [896, 592],
+    ] as const
+  ).map(([x, y]) => spot(x, y)),
+);
+const BEZEL_Z = 10.4;
+
+export const buildDash = (m: TWheelMaterials, anisotropy: number) => {
   const group = new Group();
-  const { count, y, pitch } = SHIFT_LIGHTS;
+  const { count, y, pitch, r } = SHIFT_LIGHTS;
   const x0 = -((count - 1) * pitch) / 2;
 
-  const strip = new Mesh(new RoundedBoxGeometry(122 * MM, 9 * MM, 4 * MM, 3, 1.8 * MM), blackPlastic);
-  strip.position.set(0, y * MM, 1.2 * MM);
+  const frame = rounded(BEZEL, 4);
+  const [w2, h2] = [DISPLAY.w / 2, DISPLAY.h / 2];
+  const opening = new Path();
+  opening.moveTo(-w2, DISPLAY.y - h2);
+  opening.lineTo(-w2, DISPLAY.y + h2);
+  opening.lineTo(w2, DISPLAY.y + h2);
+  opening.lineTo(w2, DISPLAY.y - h2);
+  opening.closePath();
+  frame.holes.push(opening);
+  const bezel = new Mesh(slab(frame, 7.4, 1.6, 5), m.bezel);
+  bezel.position.z = BEZEL_Z * MM;
+  const still = new Group();
+  still.add(bezel);
+  // the lamp housings: a bar over the screen and a pill each side
+  const bar = new Mesh(new RoundedBoxGeometry(span(590) * MM, span(40) * MM, 1.6 * MM, 4, 0.7 * MM), m.lampHousing);
+  bar.position.set(0, y * MM, (BEZEL_Z + 0.1) * MM);
+  still.add(bar);
+  for (const side of [-1, 1]) {
+    const pill = new Mesh(new RoundedBoxGeometry(span(38) * MM, span(116) * MM, 1.6 * MM, 4, 0.7 * MM), m.lampHousing);
+    pill.position.set(side * FLAG_LIGHTS.x * MM, FLAG_LIGHTS.ys[1] * MM, (BEZEL_Z + 0.1) * MM);
+    still.add(pill);
+  }
+  const back = new Mesh(new PlaneGeometry((DISPLAY.w + 1) * MM, (DISPLAY.h + 1) * MM).rotateY(Math.PI), m.chip);
+  back.position.set(DISPLAY.x * MM, DISPLAY.y * MM, 0.9 * MM);
+  still.add(back);
+  bake(still);
+
   const colors = Array.from({ length: count }, (_, i) => new Color(i < 5 ? '#18e05a' : i < 10 ? '#ff2234' : '#3b6bff'));
-  const leds = new InstancedMesh(new RoundedBoxGeometry(5.6 * MM, 3.6 * MM, 1.6 * MM, 2, 0.7 * MM), new MeshBasicMaterial({ toneMapped: false }), count);
+  const lamp = (radius: number) => new CylinderGeometry(radius * MM, radius * MM, 1.2 * MM, 24).rotateX(Math.PI / 2);
+  const leds = new InstancedMesh(lamp(r), new MeshBasicMaterial({ toneMapped: false }), count);
   const halos = new InstancedMesh(
     new PlaneGeometry(16 * MM, 16 * MM),
     new MeshBasicMaterial({ map: glowTexture(), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
     count,
   );
+  halos.renderOrder = 3;
   const m4 = new Matrix4();
   for (let i = 0; i < count; i++) {
-    leds.setMatrixAt(i, m4.makeTranslation((x0 + i * pitch) * MM, y * MM, 3.4 * MM));
-    halos.setMatrixAt(i, m4.makeTranslation((x0 + i * pitch) * MM, y * MM, 4.6 * MM));
+    leds.setMatrixAt(i, m4.makeTranslation((x0 + i * pitch) * MM, y * MM, (BEZEL_Z + 0.6) * MM));
+    halos.setMatrixAt(i, m4.makeTranslation((x0 + i * pitch) * MM, y * MM, (BEZEL_Z + 1.8) * MM));
     leds.setColorAt(i, LED_OFF);
     halos.setColorAt(i, DARK);
   }
 
-  const bezel = new Mesh(new RoundedBoxGeometry((DISPLAY.w + 12) * MM, (DISPLAY.h + 12) * MM, 6 * MM, 4, 3.5 * MM), blackPlastic);
-  bezel.position.set(DISPLAY.x * MM, DISPLAY.y * MM, 1 * MM);
   const display = createDisplay(anisotropy);
   const screen = new Mesh(new PlaneGeometry(DISPLAY.w * MM, DISPLAY.h * MM), new MeshBasicMaterial({ map: display.texture, toneMapped: false }));
   screen.position.set(DISPLAY.x * MM, DISPLAY.y * MM, SCREEN_Z * MM);
   // black and additive, so only the environment's reflection adds on top of the screen
   const glass = new Mesh(
-    new PlaneGeometry((DISPLAY.w + 2) * MM, (DISPLAY.h + 2) * MM),
-    new MeshPhysicalMaterial({ color: 0x000000, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, blending: AdditiveBlending, depthWrite: false, envMapIntensity: 0.55 }),
+    new PlaneGeometry(DISPLAY.w * MM, DISPLAY.h * MM),
+    new MeshPhysicalMaterial({ color: 0x000000, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, blending: AdditiveBlending, depthWrite: false, envMapIntensity: 0.45 }),
   );
-  glass.position.set(DISPLAY.x * MM, DISPLAY.y * MM, 4.3 * MM);
+  glass.position.set(DISPLAY.x * MM, DISPLAY.y * MM, (SCREEN_Z + 0.4) * MM);
 
-  // three flag lights each side of the screen, in the lit button's colour
-  const flags = new InstancedMesh(new CylinderGeometry(1.9 * MM, 1.9 * MM, 1.4 * MM, 24).rotateX(Math.PI / 2), new MeshBasicMaterial({ toneMapped: false }), 6);
+  // three marshal lights each side of the screen, in the lit button's colour
+  const flags = new InstancedMesh(lamp(FLAG_LIGHTS.r), new MeshBasicMaterial({ toneMapped: false }), 6);
   let f = 0;
   for (const side of [-1, 1]) {
-    for (let k = 0; k < 3; k++) {
-      flags.setMatrixAt(f, m4.makeTranslation(side * (DISPLAY.w / 2 + 11) * MM, (DISPLAY.y + 16 - k * 16) * MM, 1.2 * MM));
+    for (const at of FLAG_LIGHTS.ys) {
+      flags.setMatrixAt(f, m4.makeTranslation(side * FLAG_LIGHTS.x * MM, at * MM, (BEZEL_Z + 0.6) * MM));
       flags.setColorAt(f++, FLAG_OFF);
     }
   }
-  group.add(strip, leds, halos, bezel, screen, glass, flags);
+  group.add(still, leds, halos, screen, glass, flags);
 
   const level = new Float32Array(count);
   const tint = new Color();
@@ -102,7 +139,7 @@ export const buildDash = (blackPlastic: MeshStandardMaterial, anisotropy: number
         const on = want * count > i + 0.15 ? 1 : 0;
         level[i] += (on - level[i]) * k;
         if (Math.abs(on - level[i]) > 0.002) busy = true;
-        leds.setColorAt(i, tint.copy(LED_OFF).lerp(colors[i], 0.12 + level[i] * 0.88));
+        leds.setColorAt(i, tint.copy(LED_OFF).lerp(colors[i], 0.06 + level[i] * 0.94));
         halos.setColorAt(i, tint.copy(colors[i]).multiplyScalar(level[i] * 0.75));
       }
       if (leds.instanceColor) leds.instanceColor.needsUpdate = true;

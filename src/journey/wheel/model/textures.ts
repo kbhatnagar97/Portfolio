@@ -18,8 +18,9 @@ const tiled = (canvas: HTMLCanvasElement, srgb: boolean, anisotropy = 1) => {
   return t;
 };
 
-/** 2x2 twill: tows alternate horizontal and vertical along a diagonal. Albedo, roughness and anisotropy direction. */
-export const carbonTextures = (anisotropy: number) => {
+/** 2x2 twill: tows alternate horizontal and vertical along a diagonal. Albedo, roughness and anisotropy direction.
+ * flecked shows the frame's own look: bare resin catching the light, straw coloured, where the tows turn over. */
+export const carbonTextures = (anisotropy: number, flecked = false) => {
   const N = 512;
   const cells = 16; // tows per tile edge
   const s = N / cells;
@@ -36,7 +37,7 @@ export const carbonTextures = (anisotropy: number) => {
       // a tow is bright along its middle and darker where it dives under the crossing tow
       const g = horizontal ? a.createLinearGradient(x, y, x, y + s) : a.createLinearGradient(x, y, x + s, y);
       g.addColorStop(0, '#0a0b0d');
-      g.addColorStop(0.5, horizontal ? '#1e2126' : '#191c20');
+      g.addColorStop(0.5, flecked ? (horizontal ? '#3a3833' : '#1c1d20') : horizontal ? '#1e2126' : '#191c20');
       g.addColorStop(1, '#0a0b0d');
       a.fillStyle = g;
       a.fillRect(x, y, s, s);
@@ -50,6 +51,14 @@ export const carbonTextures = (anisotropy: number) => {
           a.lineTo(x + k, y + s);
         }
         a.stroke();
+      }
+      if (flecked && horizontal && (i + j) % 4 === 0) {
+        const f = a.createLinearGradient(x, y, x + s, y + s);
+        f.addColorStop(0.1, 'rgba(206,190,150,0)');
+        f.addColorStop(0.5, 'rgba(206,190,150,0.4)');
+        f.addColorStop(0.9, 'rgba(206,190,150,0)');
+        a.fillStyle = f;
+        a.fillRect(x, y + s * 0.12, s * 2, s * 0.76);
       }
       const rg = horizontal ? r.createLinearGradient(x, y, x, y + s) : r.createLinearGradient(x, y, x + s, y);
       rg.addColorStop(0, '#8a8a8a');
@@ -85,23 +94,16 @@ const normalFromHeight = (w: number, h: number, height: Float32Array, strength: 
   return tiled(canvas, false);
 };
 
-/** The grips' dimpled rubber: round dimples on a hex pitch. */
-export const dimpleNormal = () => {
-  const W = 128;
-  const H = 128;
-  const P = 16; // dimple pitch in px; odd rows shift by half a pitch
-  const hgt = new Float32Array(W * H);
-  for (let j = 0; j < H; j++) {
-    for (let i = 0; i < W; i++) {
-      const row = Math.floor(j / P);
-      const ox = row % 2 ? P / 2 : 0;
-      const cx = (Math.floor((i - ox) / P) + 0.5) * P + ox;
-      const cy = (row + 0.5) * P;
-      const dd = Math.hypot(i - cx, j - cy) / (P * 0.36);
-      hgt[j * W + i] = dd < 1 ? -Math.cos((dd * Math.PI) / 2) : 0;
-    }
+/** The grips' moulded silicone: a fine, even grain. */
+export const siliconeNormal = () => {
+  const N = 128;
+  const hgt = new Float32Array(N * N);
+  let seed = 7;
+  for (let i = 0; i < hgt.length; i++) {
+    seed = (seed * 16807) % 2147483647;
+    hgt[i] = seed / 2147483647;
   }
-  return normalFromHeight(W, H, hgt, 1.6);
+  return normalFromHeight(N, N, hgt, 0.35);
 };
 
 /** Straight knurling round the rotary knobs. */

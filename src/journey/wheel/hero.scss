@@ -2,6 +2,11 @@
 // the wheel with its button twins on the right, on a stage cut on a diagonal. Stage classes from stage.ts: is-live,
 // is-over, is-grab, is-steering, is-diving (with --dive).
 
+// the hero stays put for this much scroll while the wheel comes apart
+.wheel-pin {
+  height: calc(100svh + 420svh);
+}
+
 .wheel-hero {
   --wh-inline: var(--gutter);
   // the text column's width, which is the name lockup's: a little under half the screen, and narrow enough on a short
@@ -9,11 +14,12 @@
   --wh-name: min(46vw - var(--wh-inline), (100svh - var(--nav-h) - 300px) / 0.615);
   // the cut's width against the 112.5% cut the lines' --em are measured at (Hero.tsx): 75% here
   --wh-cut: 0.5705;
-  // the wheel's 4:3 box; the still and the live framing both follow it. Its grips span 0.13 to 0.94 of the box's width
-  // and 0.17 to 0.78 of its height, so the left grip just reaches behind the end of the name
-  --wh-box: min(66vw, 118svh);
+  // the wheel's 4:3 box; the still and the live framing both follow it. Its grips span 0.1 to 0.93 of the box's width
+  // and 0.06 to 0.88 of its height, so the left grip just reaches the end of the name and hides no button
+  --wh-box: min(58vw, 108svh);
 
-  position: relative;
+  position: sticky;
+  top: var(--pin-top, 0);
   isolation: isolate;
   display: flex;
   flex-direction: column;
@@ -245,8 +251,8 @@
 // how to play with the wheel, under it once the live wheel is in; touch screens read the swipe line instead
 .wheel-hero__hint {
   position: absolute;
-  top: 82%;
-  left: 54%;
+  top: 93%;
+  left: 51%;
   width: max-content;
   translate: -50% 0;
   font: 500 13px/1.4 var(--font-mono);
@@ -386,7 +392,7 @@
     // the screen's width, but no taller than 0.4 of a short screen such as a phone held sideways
     --wh-name: min(100vw - 2 * var(--wh-inline), 80svh);
     --wh-cut: 0.6995;
-    --wh-box: 120vw;
+    --wh-box: min(108vw, 86svh);
     padding: calc(var(--nav-h) + 12px) var(--wh-inline) calc(24px + env(safe-area-inset-bottom));
 
     &::before,
@@ -415,14 +421,14 @@
     text-wrap: balance;
   }
 
-  // in the flow under the actions; the 4:3 box carries empty sky above and below the wheel, which the margins tuck away
+  // in the flow under the actions; the 4:3 box carries a little empty sky above the wheel, which the margin tucks away
   .wheel-hero__box {
     position: relative;
     top: auto;
     right: auto;
     translate: none;
     align-self: center;
-    margin: calc(var(--wh-box) * -0.1) 0 calc(var(--wh-box) * -0.15);
+    margin: calc(var(--wh-box) * -0.01) 0 0;
   }
 }
 
@@ -432,7 +438,7 @@
   .wheel-hero {
     --wh-name: min(100vw - 2 * var(--wh-inline), 65svh);
     --wh-cut: 0.5705;
-    --wh-box: 128vw;
+    --wh-box: min(114vw, 74svh);
   }
 
   .wheel-hero__role {
@@ -465,7 +471,247 @@
   }
 }
 
+// #region the take-apart, led by --apart (0 to 1), the scrolled share of the pin
+.wheel-hero__copy,
+.wheel-hero__hint,
+.wheel-hero__box > img {
+  opacity: calc(1 - var(--apart, 0) * 11);
+}
+
+.wheel-hero__copy {
+  translate: calc(var(--apart, 0) * -480px) 0;
+}
+
+// the light and the shadow lie where the wheel lay
+.wheel-hero__box::after {
+  opacity: calc(1 - var(--apart, 0) * 8);
+}
+
+.wheel-hero.is-apart :is(.wheel-hero__copy, .wheel-hero__hint, .wheel-hero__twins, .wheel-hero__label) {
+  visibility: hidden;
+}
+
+.apart {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: var(--wh-inline);
+  display: grid;
+  align-items: center;
+  width: min(27vw, 420px);
+  height: calc(100svh - var(--nav-h));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.apart__step {
+  grid-area: 1 / 1;
+  opacity: 0;
+  translate: 0 36px;
+  visibility: hidden;
+  transition:
+    opacity 0.35s,
+    translate 0.6s var(--ease),
+    visibility 0s 0.35s;
+
+  &.is-past {
+    translate: 0 -36px;
+  }
+
+  &.is-on {
+    opacity: 1;
+    translate: 0 0;
+    visibility: visible;
+    transition:
+      opacity 0.35s 0.08s,
+      translate 0.6s 0.08s var(--ease),
+      visibility 0s;
+  }
+}
+
+.apart__layer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font: 600 14px/1.3 var(--font-mono);
+  color: var(--c);
+
+  &::before {
+    content: '';
+    width: 22px;
+    height: 3px;
+    background: currentColor;
+  }
+}
+
+.apart__title {
+  margin: 14px 0 0;
+  font: italic 900 clamp(30px, 3.5vw, 54px) / 0.98 var(--font-display);
+  font-stretch: 84%;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.apart__proof {
+  display: grid;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 16px/1.45 var(--font-sans);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.apart__dots {
+  position: absolute;
+  z-index: 2;
+  right: calc(var(--wh-inline) / 2);
+  bottom: 50svh;
+  display: grid;
+  gap: 10px;
+  translate: 0 50%;
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  i {
+    width: 4px;
+    height: 18px;
+    border-radius: 2px;
+    background: var(--line-strong);
+    transition:
+      background-color 0.3s,
+      height 0.4s var(--ease);
+
+    &.is-on {
+      height: 40px;
+      background: var(--c);
+    }
+  }
+}
+
+.wheel-hero:has(.apart__step.is-on) .apart__dots {
+  opacity: 1;
+}
+
+// a part's name on a short leader, moved onto the part by the stage
+.apart__part {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    background: var(--text);
+  }
+
+  // the dot on the part, then the leader up to the name
+  &::before {
+    top: -3px;
+    left: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  &::after {
+    bottom: 0;
+    left: -0.5px;
+    width: 1px;
+    height: 46px;
+    opacity: 0.6;
+  }
+
+  span {
+    position: absolute;
+    bottom: 46px;
+    left: 0;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: rgb(7 10 20 / 0.86);
+    font: 500 13px/1.2 var(--font-sans);
+    color: var(--text);
+    white-space: nowrap;
+    translate: calc(-50% + var(--slide, 0px)) 0;
+  }
+
+  &.is-on {
+    opacity: 1;
+  }
+}
+
+@media (width <= 900px), (aspect-ratio < 4 / 5) {
+  .apart {
+    left: var(--wh-inline);
+    align-items: end;
+    width: auto;
+    right: var(--wh-inline);
+    height: auto;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .apart__title {
+    margin-top: 8px;
+    font-size: clamp(26px, 7.4vw, 44px);
+  }
+
+  .apart__proof {
+    gap: 6px;
+    margin-top: 12px;
+    font-size: 15px;
+  }
+
+  .apart__dots {
+    right: 14px;
+    bottom: 62svh;
+  }
+}
+// #endregion
+
 @media (prefers-reduced-motion: reduce) {
+  // no pin and no take-apart: the four steps read as a list under the hero
+  .wheel-pin {
+    height: auto;
+  }
+
+  .wheel-hero {
+    position: relative;
+    top: auto;
+  }
+
+  .apart {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 32px;
+    width: auto;
+    height: auto;
+    padding-top: 48px;
+  }
+
+  .apart__step,
+  .apart__step.is-past {
+    grid-area: auto;
+    opacity: 1;
+    translate: none;
+    visibility: visible;
+  }
+
+  .apart__dots,
+  .apart__part {
+    display: none;
+  }
+
   .wheel-hero__canvas,
   .wheel-hero__btn,
   .wheel-hero__label {

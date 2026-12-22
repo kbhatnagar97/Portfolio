@@ -12,7 +12,7 @@ export const lightScene = (scene: Scene, renderer: WebGLRenderer) => {
 
   const key = new DirectionalLight(0xfff2e2, 2.4);
   key.position.set(-3, 4, 5);
-  const rim = new DirectionalLight(0x7fa6ff, 3.2);
+  const rim = new DirectionalLight(0x7fa6ff, 2.2);
   rim.position.set(4, 2.5, -4);
   const fill = new DirectionalLight(0xffc89a, 0.5);
   fill.position.set(2, -3, 3);

@@ -121,6 +121,42 @@ export const createDisplay = (anisotropy: number) => {
     x.shadowBlur = 0;
   };
 
+  // the real page as it reads in the garage: revs down the left, the gear in the middle, lap, speed and delta round it
+  const rest = () => {
+    const mono = (str: string, px: number, py: number, size: number, ink = '#ffffff', align: CanvasTextAlign = 'center') => {
+      x.fontStretch = 'normal';
+      x.font = `700 ${size}px ${INK_FONT}`;
+      x.textAlign = align;
+      x.textBaseline = 'middle';
+      x.fillStyle = ink;
+      x.fillText(str, px, py);
+    };
+    const DIM = '#8f9bb8';
+    mono('RPM', 84, 54, 34, DIM);
+    x.strokeStyle = '#aeb9d4';
+    x.lineWidth = 4;
+    x.strokeRect(46, 88, 76, 330);
+    x.fillStyle = '#cfd8ee';
+    x.fillRect(52, 340, 64, 72);
+    mono('4000', 84, 458, 36);
+    mono('1', 292, 88, 104);
+    mono('LAP', 292, 168, 32, DIM);
+    mono('0', 742, 88, 104);
+    mono('KM/H', 742, 168, 32, DIM);
+    x.textAlign = 'center';
+    x.fillStyle = '#ffffff';
+    x.fontStretch = 'semi-expanded';
+    x.font = `italic 900 250px ${DISPLAY_FONT}`;
+    x.fillText('N', W / 2, 300);
+    mono('+0.00', 292, 330, 58, '#35e07a');
+    mono('DELTA', 292, 384, 30, DIM);
+    mono('100%', 760, 330, 58, '#ffc21a');
+    mono('BATTERY', 760, 384, 30, DIM);
+    x.fillStyle = '#ffc21a';
+    x.fillRect(180, H - 84, W - 230, 62);
+    mono('PRESS A BUTTON TO GO', 180 + (W - 230) / 2, H - 51, 42, '#0b0d14');
+  };
+
   const draw = (screen: TScreen) => {
     panel();
     if (screen.kind === 'lights') {
@@ -133,12 +169,10 @@ export const createDisplay = (anisotropy: number) => {
     } else if (screen.kind === 'button') {
       const b = screen.button;
       header(b.color, inkOn(b.color), b.code, 'PRESS TO GO');
-      gauges(b.color, b.code === 'BOOST' ? 5 : 3);
+      gauges(b.color, b.code === 'REV' ? 5 : 3);
       centreLines(b.label.toUpperCase(), b.hint, 176);
     } else {
-      header('#1b2236', '#a9b8dc', 'READY', 'PICK A BUTTON');
-      gauges('#33405f', 3);
-      centreLines('N', 'Every button goes somewhere', 270);
+      rest();
     }
     texture.needsUpdate = true;
   };

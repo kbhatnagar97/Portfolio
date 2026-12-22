@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { plainClick, reducedMotion, scrollToHash } from '../scroll';
 import { DIVE_CODE, type IWheelButton, type TWheelCode } from './buttons';
+import type { TWheelPart } from './model/wheel';
 import type { IWheelStage } from './stage';
 
 const saveData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
@@ -21,7 +22,8 @@ const afterLoadAndIdle = (run: () => void) => {
   };
 };
 
-export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTMLElement | null>) => {
+/** share is the scrolled share of the take-apart, kept by the hero whether or not the live wheel has arrived. */
+export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTMLElement | null>, share: RefObject<number>) => {
   const stage = useRef<IWheelStage | null>(null);
   const [lit, setLit] = useState<TWheelCode | null>(null);
 
@@ -32,12 +34,16 @@ export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTM
     let gone = false;
     // a cap press is a click on its twin link, so both share one route, one analytics event and one dive
     const press = (code: TWheelCode) => heroEl.querySelector<HTMLAnchorElement>(`a[data-wheel="${code}"]`)?.click();
+    const callouts = [...heroEl.querySelectorAll<HTMLElement>('[data-part]')].map((el) => ({ part: el.dataset.part as TWheelPart, el }));
     const stop = afterLoadAndIdle(() => {
       import('./stage')
-        .then(({ mountWheel }) => mountWheel({ hero: heroEl, box: boxEl, calm: reducedMotion(), onLight: setLit, onPress: press }))
+        .then(({ mountWheel }) => mountWheel({ hero: heroEl, box: boxEl, calm: reducedMotion(), callouts, onLight: setLit, onPress: press }))
         .then((s) => {
           if (gone) s?.dispose();
-          else stage.current = s;
+          else {
+            stage.current = s;
+            s?.apart(share.current);
+          }
         })
         // a failed chunk or shader leaves the poster still in place, which is a complete hero on its own
         .catch((err: unknown) => {
@@ -51,7 +57,7 @@ export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTM
       stage.current?.dispose();
       stage.current = null;
     };
-  }, [hero, box]);
+  }, [hero, box, share]);
 
   // the poster still has no stage, so the twins light themselves there
   const light = (code: TWheelCode | null) => (stage.current ? stage.current.light(code) : setLit(code));
@@ -70,5 +76,7 @@ export const useWheel = (hero: RefObject<HTMLElement | null>, box: RefObject<HTM
     void live.dive().then(() => location.assign(b.href));
   };
 
-  return { lit, light, go };
+  const apart = (p: number) => stage.current?.apart(p);
+
+  return { lit, light, go, apart };
 };
