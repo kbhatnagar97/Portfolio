@@ -1,6 +1,6 @@
 // The light facts of the two games, safe to import anywhere: the journey at /race/, the content check and every game
-// page. Las Vegas: start last of 12, collect tokens and overtake. Monaco: one car collecting tokens, since the streets
-// of Monaco leave almost no room to overtake. A page names its venue in <html data-venue>.
+// page. Las Vegas: start last of 12, take the rings and overtake. Monaco: one car against the clock and a ghost, since
+// the streets of Monaco leave almost no room to overtake. A page names its venue in <html data-venue>.
 import type { ICarInfo, TVenueId, TVenueMode } from '../contracts';
 
 export type { TVenueId, TVenueMode } from '../contracts';
@@ -24,7 +24,7 @@ export const VENUES: Readonly<Record<TVenueId, IVenueInfo>> = {
     id: 'vegas',
     title: 'Las Vegas',
     mode: 'compete',
-    page: { path: '/race/vegas/', line: 'Start last of 12, collect tokens and overtake your way to the front.', short: 'Start last of 12, collect and overtake.' },
+    page: { path: '/race/vegas/', line: 'Start last of 12, take the rings for boost and pass your way to the front.', short: 'Start last of 12, take the rings and overtake.' },
   },
   monaco: {
     id: 'monaco',
@@ -32,8 +32,8 @@ export const VENUES: Readonly<Record<TVenueId, IVenueInfo>> = {
     mode: 'collect',
     page: {
       path: '/race/monaco/',
-      line: 'Monaco has almost no room to overtake, so here you drive alone and collect points.',
-      short: 'No room to pass here, drive alone and collect points.',
+      line: 'Monaco has almost no room to overtake, so here you race the clock and a ghost car.',
+      short: 'No room to pass here, so race the clock and a ghost car.',
     },
   },
 };

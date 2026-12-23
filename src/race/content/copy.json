@@ -1,7 +1,7 @@
 {
   "hud": {
     "place": "Position {n} of {field}",
-    "tokens": "Tokens {n} of {total}",
+    "tokens": "Rings {n} of {total}",
     "points": "pts",
     "combo": "x{n}",
     "kmh": "km/h",
@@ -38,7 +38,7 @@
     "time": "Time",
     "points": "Points",
     "overtakes": "Overtakes",
-    "collected": "Tokens",
+    "collected": "Rings",
     "combo": "Best combo",
     "top": "Top speed",
     "best": "Personal best",
@@ -47,7 +47,7 @@
     "gained": "{n} places gained",
     "gainedOne": "1 place gained",
     "medals": { "gold": "Gold medal", "silver": "Silver medal", "bronze": "Bronze medal" },
-    "collectedMedals": { "gold": "Tokens, gold medal", "silver": "Tokens, silver medal", "bronze": "Tokens, bronze medal" }
+    "collectedMedals": { "gold": "Rings, gold medal", "silver": "Rings, silver medal", "bronze": "Rings, bronze medal" }
   },
   "pause": {
     "title": "Paused",

@@ -6,7 +6,7 @@ export const MONACO_PAGE = {
   path: VENUES.monaco.page.path,
   name: 'Monaco race',
   title: 'Monaco race · Kshitij Bhatnagar',
-  description: 'One car on the streets of Monaco, collecting points, since Monaco has almost no room to overtake.',
+  description: 'One lap of Monaco against the clock and a ghost car, through rings of light. A fan made race on the streets of the principality.',
   image: RACE_IMAGE,
   imageAlt: RACE_IMAGE_ALT,
 } as const;
