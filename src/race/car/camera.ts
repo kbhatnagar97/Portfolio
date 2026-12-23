@@ -17,6 +17,7 @@ import type {
 import { VIEW_LAYER } from '../world/surface';
 import { clamp, lerp } from './geometry';
 import { DEG, MAX_ROAD_WHEEL } from './spec';
+import { planShots, type IShot } from './stands';
 
 const TAU = Math.PI * 2;
 const TOP_SPEED = 85; // m/s: fields of view widen by (v / 85)^1.5 toward their top speed value
@@ -67,15 +68,9 @@ const FINISH = { radius: 7.5, height: 1.45, aimUp: 1.2, turn: 5 * DEG, settleS: 
 // span is the metres the frame keeps across at the car, so a phone held upright steps back instead of cropping it.
 const CINEMATIC = { side: 6, span: 7, rise: 1 / 6, aimUp: 0.45, lead: 4, trail: -3, fov: 40, pairM: 18 };
 // The replay: television cameras stand round the lap and pan with the car through a long lens, cutting to the next as it
-// goes by; now and then the picture goes onboard. Metres along the lap between cameras, and how each one stands.
+// goes by; now and then the picture goes onboard. Metres along the lap between cameras; stands.ts finds where each one
+// sees the car over the barriers.
 const TV = { every: 165, reach: 0.62, aimUp: 0.5, fill: 9, near: 9, far: 46, onboardEvery: 4 } as const;
-const TV_POSTS = [
-  { side: 1, up: 1.1 },
-  { side: -1, up: 4.6 },
-  { side: 1, up: 2.4 },
-  { side: -1, up: 0.8 },
-  { side: 1, up: 6 },
-] as const;
 // keeps the eye this far inside the barrier faces, so no fence post or wall stands between the lens and the car
 const CORRIDOR_MARGIN = 1.6;
 
@@ -135,7 +130,7 @@ export const createCameraRig = ({ track, reducedMotion, hero: heroShot = 'grid' 
   let field: Readonly<IFieldState> | null = null;
 
   const wide = (fovDeg: number) => (portrait ? Math.max(fovDeg, PORTRAIT_FOV) : fovDeg);
-  const framing = (): TCameraMode => (shot === 'race' && cinematic.left <= 0 ? mode : shot === 'replay' && tv.onboard ? 'tcam' : 'chase');
+  const framing = (): TCameraMode => (shot === 'race' && cinematic.left <= 0 ? mode : shot === 'replay' && tv.shot?.stand === null ? 'tcam' : 'chase');
 
   /** The chase camera's fore and aft give: a spring toward a lag proportional to longitudinal acceleration. */
   const stepSurge = (accelLong: number, dt: number, snap: boolean) => {
@@ -271,20 +266,18 @@ export const createCameraRig = ({ track, reducedMotion, hero: heroShot = 'grid' 
     return fov;
   };
 
-  const tv = { post: -1, onboard: false };
+  const tv = { shot: null as IShot | null, plan: null as readonly IShot[] | null };
 
-  /** The television picture: the nearest post ahead, panning; every fourth stretch rides on the car. */
+  /** The television picture: a stand beside the road that sees the car, panning, or a ride on the car. */
   const placeReplay = (view: ICarView, snap: boolean) => {
     const { pose, anchors } = view;
-    const posts = Math.max(1, Math.round(track.length / TV.every));
-    // a post keeps the car until it is well past
-    const post = Math.floor(((pose.s / track.length) * posts + 1 - TV.reach) % posts);
-    const changed = post !== tv.post || snap;
-    if (changed) {
-      tv.post = post;
-      tv.onboard = post % TV.onboardEvery === TV.onboardEvery - 1;
-    }
-    if (tv.onboard) {
+    const plan = (tv.plan ??= planShots(track, Math.max(1, Math.round(track.length / TV.every)), TV.reach, TV.onboardEvery));
+    let now = plan[plan.length - 1]; // the lap's last shot runs on over the line
+    for (const next of plan) if (next.from <= pose.s) now = next;
+    const { stand } = now;
+    const changed = stand !== tv.shot?.stand || snap;
+    tv.shot = now;
+    if (!stand) {
       anchors.tcam.getWorldPosition(camera.position);
       anchors.tcam.getWorldQuaternion(turn);
       camera.quaternion.slerpQuaternions(pose.quaternion, turn, ROOF.body);
@@ -292,11 +285,7 @@ export const createCameraRig = ({ track, reducedMotion, hero: heroShot = 'grid' 
       if (changed) fov = wide(ROOF.fov);
       return wide(ROOF.fov);
     }
-    const stand = TV_POSTS[post % TV_POSTS.length];
-    const s = track.wrap(((post + 0.5) * track.length) / posts);
-    const i = Math.min(track.tables.count - 1, Math.floor(s));
-    const wall = stand.side > 0 ? track.tables.wallLeft[i] : track.tables.wallRight[i];
-    track.toWorld(s, stand.side * (wall - 0.7), camera.position).y += stand.up;
+    track.toWorld(stand.s, stand.d, camera.position).y += stand.up;
     look.copy(pose.position);
     look.y += TV.aimUp;
     camera.lookAt(look);

@@ -1,10 +1,13 @@
-// The race kept for the replay: every car ten times a second for the whole race, in one ring that is written once and
-// played back through the field, the way a rewind is, so the views draw a replay exactly as they drew the race.
+// The race kept for the replay: every car ten times a second for the whole race, played back through the field the way a
+// rewind is, so the views draw a replay exactly as they drew the race. The store grows with the race, about 8 KB a second
+// of it; past the longest race worth keeping whole, the oldest part makes room, so the finish is always there.
 import type { ITrack } from '../contracts';
 import { SNAPSHOT_PER_CAR, type IField } from '../sim/field';
 
 const EVERY_S = 0.1;
-const KEEP_S = 330; // five laps with room
+const FIRST_S = 90; // room for one lap
+const MOST_S = 900;
+const DROP_S = 60;
 const LEAD_IN_S = 0.4;
 const HOLD_S = 1.6; // the last frame rests before the race starts over
 
@@ -32,8 +35,23 @@ const ANGLE = 8;
 export const createReplay = (track: ITrack, field: IField): IReplay => {
   const cars = field.cars.length;
   const size = cars * SNAPSHOT_PER_CAR + 1;
-  const most = Math.ceil(KEEP_S / EVERY_S);
   let kept: Float32Array | null = null; // made at the first record: a visitor who never races never pays for it
+
+  /** Room for one more moment of the race. */
+  const makeRoom = (count: number) => {
+    if (!kept) return (kept = new Float32Array((FIRST_S / EVERY_S) * size));
+    if ((count + 1) * size <= kept.length) return kept;
+    if (count < MOST_S / EVERY_S) {
+      const wider = new Float32Array(Math.min(MOST_S / EVERY_S, count * 2) * size);
+      wider.set(kept);
+      return (kept = wider);
+    }
+    const drop = DROP_S / EVERY_S;
+    kept.copyWithin(0, drop * size, count * size);
+    t.count -= drop;
+    return kept;
+  };
+
   const blend = new Float64Array(size);
   const end = new Float64Array(size);
   const t = { count: 0, lastS: -Infinity, at: 0, playing: false };
@@ -76,11 +94,11 @@ export const createReplay = (track: ITrack, field: IField): IReplay => {
       return t.count > 1 ? Math.min(1, t.at / ((t.count - 1) * EVERY_S)) : 0;
     },
     record(raceS) {
-      if (raceS - t.lastS < EVERY_S || t.count >= most) return;
-      kept ??= new Float32Array(most * size);
+      if (raceS - t.lastS < EVERY_S - 1e-4) return; // the steps between two add up to a hair less at times
+      const store = makeRoom(t.count);
       t.lastS = raceS;
       field.capture(end, 0);
-      kept.set(end, t.count * size);
+      store.set(end, t.count * size);
       t.count++;
     },
     start() {
