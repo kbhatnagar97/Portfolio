@@ -85,6 +85,8 @@ const SLIP_SPAN = 0.3; // excess at which slip reads 1, as a share of the limit
 const IMPACT_FROM = 1; // m/s into the barrier: below this it is a scrape
 const IMPACT_LOSS = 0.06; // speed share lost per m/s of impact
 const IMPACT_KEEP = 0.6;
+const CRASH_SCRUB = { tap: 0.5, crash: 0.07 }; // Real: m/s lost along the barrier per m/s into it, and per that squared
+const CRASH_LEFT = 1.5;
 const BOUNCE = 0.25;
 const SCRAPE_DECEL = 4;
 const TRAUMA_DECAY = 1.2;
@@ -459,7 +461,10 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
         const into = Math.abs(car.vd);
         car.d = car.d > left ? left : -right;
         if (into >= IMPACT_FROM) {
-          v *= Math.max(IMPACT_KEEP, 1 - IMPACT_LOSS * into);
+          // Real: what is left runs along the barrier, less what a hit that hard takes off it: a tap costs little, a crash
+          // nearly everything, so crashing never beats braking
+          if (pedals.free) v = Math.max(CRASH_LEFT, into * BOUNCE, Math.sqrt(Math.max(0, v * v - into * into)) - (CRASH_SCRUB.tap + CRASH_SCRUB.crash * into) * into);
+          else v *= Math.max(IMPACT_KEEP, 1 - IMPACT_LOSS * into);
           car.vd = -car.vd * BOUNCE;
           car.trauma = Math.min(1, car.trauma + Math.min(0.8, Math.max(0.25, TRAUMA_IMPACT * into)));
           events.impact = into;

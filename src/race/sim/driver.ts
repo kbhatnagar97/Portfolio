@@ -4,7 +4,8 @@
 // calls inside objects, as in sim/vehicle.ts.
 import type { IInputFrame, ITrack, TAssistMode } from '../contracts';
 import { CAR_LENGTH, CAR_WIDTH } from './contact';
-import { brakeCapability, G } from './limits';
+import { handShare } from './handling';
+import { brakeCapability, G, gripLimit } from './limits';
 import type { IAssistQuery, ILine, ILinePoint } from './line';
 import { createRoomKeeper, type IRivalDriver, type IRoom, type ITraffic } from './rival';
 import { OPEN_K, REACH_MARGIN, type IPedals, type IVehicle } from './vehicle';
@@ -17,6 +18,11 @@ export const ASSIST_FACTORS: Readonly<Record<TAssistMode, readonly [number, numb
 };
 const REAL_TOUCH = 1.7; // a finger's travel to full lock, against the target steering's whole road
 const REAL_STEADY = 0.6; // Space takes this much off the hands while it brakes
+// Real: a hand on the wheel's rim. It plays what the visitor's hands ask for this far ahead, and only when that ends in a
+// barrier turns the wheel to the nearest thing that does not; when nothing does, it also comes off the power. It helps
+// hands that steer and never drives for them: with the wheel left alone it lets go after a moment
+const GUARD = { look: 0.8, step: 0.1, keep: 1.4, touch: 1.05, from: 8, tries: 8, ease: 16, lift: 0.8, brake: 0.3, handsS: 2, letGoS: 1, hand: 0.04 };
+const TURN_IN = 1 - Math.exp(-GUARD.step / 0.13); // how much of a new steering angle the car has taken up after one look step
 const KEY_RATE_SLOW = 7; // m/s the target moves under a held key, easing to the fast rate at 300 km/h
 const KEY_RATE_FAST = 5.6;
 const STEER_BUILD_S = 0.18; // keys build the target's sideways speed over this long and let it ease out as long
@@ -78,7 +84,7 @@ export interface IDriver {
 
 export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto: IRivalDriver, traffic: ITraffic, self: number): IDriver => {
   const { car, motion } = vehicle;
-  const { wallLeft, wallRight, count } = track.tables;
+  const { wallLeft, wallRight, curvature, count } = track.tables;
   const { length } = track;
   const half = length / 2;
   const pedals: IPedals = { throttle: 0, brake: 0, drive: 1, target: 0, targetRate: 0, targetAccel: 0, boost: false, offLine: false };
@@ -115,6 +121,10 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
     zeroCharge: 0,
     rate: 0, // m/s the keys move the target at, to the right
     room: Infinity, // Assisted: how far from the line the target may go here
+    guard: 0, // Real: what the barriers ahead add to the wheel, eased
+    beyond: 0, // and 1 when no steering would clear them
+    late: 0, // the same, eased
+    aloneS: 0, // Real: seconds since the visitor last held the wheel over
   };
   const ahead = { gap: 0, speed: 0, braking: 0 };
 
@@ -319,13 +329,63 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
     pedals.brake = Math.max(pedals.brake, Math.min(1, (car.speed - kiss) / KISS_SPAN));
   };
 
+  /** Real: how long the car stays off the barriers turning at `turn` m/s², left positive; Infinity past the look ahead. */
+  const lasts = (turn: number, grip: number) => {
+    let { d, vd, s, speed: v, accelLat: a } = car;
+    const slowing = Math.min(45, Math.max(0, -car.accelLong)) * GUARD.step;
+    for (let t = GUARD.step; t <= GUARD.look; t += GUARD.step) {
+      a += (turn - a) * TURN_IN;
+      // the road's own bend, no more than the tyres hold: before a corner the car will still slow for it
+      const bend = curvature[Math.min(count - 1, Math.floor(track.wrap(s)))] * v * v;
+      vd += (a - Math.min(grip, Math.max(-grip, bend))) * GUARD.step;
+      d += vd * GUARD.step;
+      s += v * GUARD.step;
+      v = Math.max(GUARD.from, v - slowing);
+      const cell = Math.min(count - 1, Math.floor(track.wrap(s)));
+      // already this close to one, it may stay there
+      if (d > Math.max(wallLeft[cell] - GUARD.keep, Math.min(wallLeft[cell] - GUARD.touch, car.d + 0.05))) return t;
+      if (d < Math.min(GUARD.keep - wallRight[cell], Math.max(GUARD.touch - wallRight[cell], car.d - 0.05))) return t;
+    }
+    return Infinity;
+  };
+
+  /** Real: the wheel the barriers leave the visitor, from the one the hands ask for. */
+  const guard = (u: number) => {
+    steer.beyond = 0;
+    if (car.speed < GUARD.from) return u;
+    const grip = gripLimit(car.speed, 1);
+    const full = handShare(car.speed) * grip;
+    const wish = -u * full;
+    let longest = lasts(wish, grip);
+    if (longest === Infinity) return u;
+    let turn = wish;
+    for (let k = 1; k <= 2 * GUARD.tries && longest < Infinity; k++)
+      for (const side of [1, -1]) {
+        const other = wish + (side * k * full) / GUARD.tries;
+        if (Math.abs(other) > full + 1e-6) continue;
+        const time = lasts(other, grip);
+        if (time <= longest) continue;
+        longest = time;
+        turn = other;
+      }
+    if (longest < Infinity) steer.beyond = 1;
+    return -turn / full;
+  };
+
   /** Real: the hands turn the front wheels; the mouse band and a finger's travel both end at full lock. */
-  const steerFreely = (frame: Readonly<IInputFrame>) => {
+  const steerFreely = (frame: Readonly<IInputFrame>, dt: number) => {
     let u = 0;
     if (frame.touchLive) u = frame.touchU * REAL_TOUCH;
     else if (frame.steerAxis !== 0) u = frame.steerAxis;
     else if (frame.pointerLive) u = Math.sign(frame.steerU) * Math.abs(frame.steerU) ** 1.35; // fine near the middle
     if (frame.steady) u *= REAL_STEADY;
+    // eased in and out, so the help is felt and not seen
+    steer.aloneS = Math.abs(u) > GUARD.hand ? 0 : steer.aloneS + dt;
+    const held = Math.min(1, Math.max(0, 1 - (steer.aloneS - GUARD.handsS) / GUARD.letGoS));
+    const help = held > 0 ? guard(u) - u : 0;
+    steer.guard += (help * held - steer.guard) * Math.min(1, GUARD.ease * dt);
+    steer.late += (steer.beyond * held - steer.late) * Math.min(1, GUARD.ease * dt);
+    u += steer.guard;
     pedals.free = true;
     pedals.wheel = Math.min(1, Math.max(-1, u));
     // what the traffic reads as the player's intent, and where the rails would pick up again
@@ -355,6 +415,9 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       steer.touching = false;
       steer.moveS = Infinity;
       steer.handMs = 0;
+      steer.guard = 0;
+      steer.late = 0;
+      steer.aloneS = 0;
       steer.takeover = 0;
       steer.blend = 1;
       steer.blendFrom = 0;
@@ -376,13 +439,15 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
         status.holding = false;
         status.stoppedS = 0;
       } else {
-        if (driver.mode === 'real') steerFreely(frame);
+        if (driver.mode === 'real') steerFreely(frame, dt);
         else {
           steerByInput(frame, dt);
           aim(dt);
         }
         pedals.brake = frame.steady ? 1 : frame.brake;
-        pedals.throttle = frame.charge * (pedals.brake > 0.05 ? 0 : 1);
+        const late = driver.mode === 'real' ? steer.late : 0;
+        pedals.brake = Math.max(pedals.brake, late > 0.5 ? GUARD.brake * late : 0);
+        pedals.throttle = frame.charge * (pedals.brake > 0.05 ? 0 : 1) * (1 - GUARD.lift * late);
         steer.zeroCharge = (steer.zeroCharge + dt) * (frame.charge > 0 ? 0 : 1);
         status.holding = factors !== null && steer.zeroCharge >= AUTO_HOLD_AFTER_S;
         if (status.holding) pedals.brake = Math.max(pedals.brake, AUTO_HOLD_DECEL / brakeCapability(car.speed));
@@ -395,7 +460,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
         }
       }
       pedals.offLine = Math.abs(pedals.target - car.d) > SWERVE_M;
-      pedals.steered = driver.autodrive || driver.mode !== 'assisted' || steer.moveS < MOVE_FOR_S;
+      pedals.steered = driver.autodrive || (driver.mode === 'real' ? steer.aloneS : steer.moveS) < MOVE_FOR_S;
       return pedals;
     },
   };

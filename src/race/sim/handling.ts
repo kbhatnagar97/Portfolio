@@ -52,6 +52,10 @@ const CATCH = 0.86; // share of a slide the front wheels steer into on their own
 const YAW_CALM = 1.6; // per second of yaw the car sheds by itself
 const YAW_ROOM = 1.02; // it may turn this much faster than its grip could hold, a slide worth catching; past that it is held
 const YAW_HOLD = 11; // per second
+// stability: a slide is fun to a point, then keys and thumbs cannot catch it. From this angle between where the car points
+// and where it goes, whatever turns it further round fades out by the second angle, and it is drawn back at this rate.
+// Not at walking pace, where a tight turn alone makes an angle like that
+const SLIDE = { from: 0.07, to: 0.2, back: 26, slow: 9, span: 9 };
 const BRAKE_LEAD = 0.1; // the brakes follow the weight forward, and lead it by this much, so the fronts go first
 const TC = 1.05; // how far past the rears' grip the power may go before it is cut
 const TC_SLIDE = 0.6; // and the share a full slide of the rears takes off it
@@ -60,6 +64,9 @@ const SLOW = 6; // m/s: under this the car simply rolls where its wheels point
 /** A tyre's side force as a share of its limit, for a slip angle. */
 const curve = (slip: number) => Math.sin(SHAPE * Math.atan(STIFF * slip));
 const over = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+/** The share of the grip full lock asks for at this speed. */
+export const handShare = (v: number) => 1 - CALM_SHARE * over((v - CALM_FROM) / CALM_SPAN);
 
 /** One step of the free car; ax and ay come back in out, m/s² in the car's frame. */
 export const stepFree = (car: IFree, ask: Readonly<IFreeAsk>, dt: number, out: { ax: number; ay: number }) => {
@@ -78,7 +85,7 @@ export const stepFree = (car: IFree, ask: Readonly<IFreeAsk>, dt: number, out: {
   const natural = Math.atan((BASE * whole) / (v * v));
   // linear in the cornering force it asks for, not in slip: a tyre gives most of its grip in the first few degrees, so a
   // straight mapping would twitch; and at speed a hand's full travel asks for less
-  const reach = Math.abs(ask.wheel) * (1 - CALM_SHARE * over((v - CALM_FROM) / CALM_SPAN));
+  const reach = Math.abs(ask.wheel) * handShare(v);
   const slip = Math.tan(Math.asin(Math.min(0.985, reach)) / SHAPE) / STIFF + (reach > 0.985 ? PEAK * (REACH - 0.9) : 0);
   const hand = -Math.sign(ask.wheel) * (slip + reach * natural * (1 - CATCH));
   const wanted = Math.min(LOCK, Math.max(-LOCK, hand + CATCH * toFront));
@@ -114,7 +121,11 @@ export const stepFree = (car: IFree, ask: Readonly<IFreeAsk>, dt: number, out: {
   const slow = over((SLOW - v) / SLOW);
   car.vx = Math.max(0, car.vx + (ax + car.vy * car.yaw) * dt);
   car.vy += (ay - car.vx * car.yaw) * dt;
-  car.yaw += turn * dt;
+  const slide = Math.atan2(car.vy, v);
+  const loose = over((Math.abs(slide) - SLIDE.from) / (SLIDE.to - SLIDE.from)) * over((v - SLIDE.slow) / SLIDE.span);
+  // a nose turning left of where the car goes slides it to its right: that is the turn that makes the slide bigger
+  car.yaw += turn * (turn * slide < 0 ? 1 - loose : 1) * dt;
+  car.yaw += Math.sign(slide) * loose * SLIDE.back * dt;
   car.yaw -= car.yaw * YAW_CALM * dt * (1 - over(Math.abs(ask.wheel)) * 0.6);
   const most = (whole * YAW_ROOM) / v + 0.06;
   if (Math.abs(car.yaw) > most) car.yaw -= (car.yaw - Math.sign(car.yaw) * most) * Math.min(1, YAW_HOLD * dt);
