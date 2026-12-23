@@ -1,13 +1,14 @@
 // The handles of gdd 13.2 and car-realism 4.4: the steering wheel, which is the journey hero wheel (src/journey/wheel)
-// with its 3D buttons, rotaries and shift lights, carrying the car's live display on its screen; the shift paddles; the helmet.
-// The hands stay out of frame. Steering wheel space: origin at the hub, x right, y up, z toward the driver.
-import { Color, Group, Mesh, PlaneGeometry, Vector3 } from 'three';
+// with its 3D buttons, rotaries and shift lights, carrying the car's live display on its screen; the shift paddles; the
+// driver's gloves and sleeves; the helmet. Steering wheel space: origin at the hub, x right, y up, z toward the driver.
+import { AdditiveBlending, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, SrcAlphaFactor, Vector3, ZeroFactor } from 'three';
 import type { BufferGeometry, Material } from 'three';
 import { SCREEN_Z } from '../../journey/wheel/model/dash';
 import { DISPLAY, MM } from '../../journey/wheel/model/layout';
 import { buildWheel } from '../../journey/wheel/model/wheel';
 import type { IBuildJob } from '../contracts';
 import { detailed, lerp, plate, se, setConst, steps, surface, toIndexed } from './geometry';
+import { createHands } from './hands';
 import { CAR_MASK } from './materials';
 import type { ICarMaterials } from './materials';
 import { keep } from './parts';
@@ -54,20 +55,35 @@ const helmetRing = (offset: number, lon0: number, lon1: number) => (t: number) =
   };
 };
 
-/** The hero wheel brings its own materials: they leave the car's mask behind them like every other part of it. */
+/** Leaves the car's mask behind a material that brings its own shader, so the motion blur never smears it. */
+const masked = (material: Material) => {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${CAR_MASK}`);
+  };
+  material.customProgramCacheKey = () => 'cockpit-wheel';
+};
+
+/** Glass, glows and printed labels lie over masked parts: they blend as before and leave the mask under them alone. */
+const overMask = (material: Material) => {
+  const adds = material.blending === AdditiveBlending;
+  material.blending = CustomBlending;
+  material.blendSrc = SrcAlphaFactor;
+  material.blendDst = adds ? OneFactor : OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha = ZeroFactor;
+  material.blendDstAlpha = OneFactor;
+};
+
+/** The hero wheel brings its own materials. */
 const maskCar = (root: Group) =>
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const material = o.material as Material;
-    if (material.transparent) return;
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${CAR_MASK}`);
-    };
-    material.customProgramCacheKey = () => 'cockpit-wheel';
+    (material.transparent ? overMask : masked)(material);
   });
 
 export interface ICockpit {
   readonly wheel: Group; // in body space; tcam and cockpit views only
+  readonly arms: Group; // in body space, seen with the wheel
   readonly helmet: Group; // in body space; hidden in the cockpit view, where the eye is inside it
   /** Wheel angle (positive turns left), shift paddle pulls 0..1, helmet lean and look angles. */
   pose(wheelAngle: number, upshift: number, downshift: number, lean: number, look: number): void;
@@ -84,6 +100,7 @@ const createCockpit = (materials: ICarMaterials, detail: number, anisotropy: num
   hero.root.scale.setScalar(HERO_SCALE);
   maskCar(hero.root);
   const displayGeometry = new PlaneGeometry(DISPLAY.w * MM, DISPLAY.h * MM).translate(DISPLAY.x * MM, DISPLAY.y * MM, (SCREEN_Z + SCREEN_LIFT_MM) * MM);
+  masked(materials.display);
   const screen = new Mesh(displayGeometry, materials.display);
   hero.root.add(screen);
   const paddleGeometry = paddle();
@@ -92,7 +109,8 @@ const createCockpit = (materials: ICarMaterials, detail: number, anisotropy: num
   right.position.fromArray(PADDLE_HINGE);
   left.position.set(-PADDLE_HINGE[0], PADDLE_HINGE[1], PADDLE_HINGE[2]);
   left.scale.x = -1;
-  wheel.add(hero.root, right, left);
+  const hands = createHands(materials.trim, detail);
+  wheel.add(hero.root, right, left, hands.gloves);
 
   const helmet = new Group();
   helmet.name = 'helmet';
@@ -112,9 +130,12 @@ const createCockpit = (materials: ICarMaterials, detail: number, anisotropy: num
 
   return {
     wheel,
+    arms: hands.arms,
     helmet,
     pose(wheelAngle, upshift, downshift, lean, look) {
       wheel.rotation.z = wheelAngle;
+      wheel.updateMatrix();
+      hands.follow(wheel.matrix, wheelAngle);
       right.rotation.y = -PADDLE_TRAVEL * upshift;
       left.rotation.y = PADDLE_TRAVEL * downshift;
       helmet.rotation.set(0, look, lean);
@@ -125,6 +146,7 @@ const createCockpit = (materials: ICarMaterials, detail: number, anisotropy: num
     },
     dispose() {
       for (const geometry of [paddleGeometry, shellGeometry, visorGeometry, displayGeometry]) geometry.dispose();
+      hands.dispose();
       hero.root.remove(screen); // the car owns the display's material
       hero.dispose();
     },

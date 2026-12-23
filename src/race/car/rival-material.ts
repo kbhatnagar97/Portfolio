@@ -117,6 +117,7 @@ Finish rivalFinish() {
 	// every texture read and derivative before the branch, as in livery()
 	float lowerBand = min( floor( vBlur ), 1.0 );
 	vec3 printed = mix( atlas( lowerBand ), atlas( lowerBand + 1.0 ), vBlur - lowerBand );
+	float treadPx = fwidth( vWheel.y );
 	Finish paint = livery();
 	vec3 weave = carbonWeave( vCarPos, normalize( vCarNormal ) );
 	vec3 rel = vCarPos - vec3( ${HELMET_CENTRE.map(f).join(', ')} );
@@ -132,7 +133,7 @@ Finish rivalFinish() {
 	if ( kind == ${KIND.amber} ) return Finish( ${linear(0x3a2400)}, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0 );
 	if ( kind == ${KIND.exhaust} ) return Finish( ${linear(0x8d9096)}, 0.32, 1.0, 0.0, 0.0, 0.0, 0.0 );
 	if ( kind == ${KIND.helmet} ) return finishMix( Finish( vAccent, 0.3, 0.1, 1.0, 0.0, 0.0, 0.0 ), Finish( vec3( 0.01 ), 0.05, 0.0, 1.0, 0.0, 0.0, 0.0 ), visor );
-	return wheelFinish( kind - ${KIND.wheel}, printed, lip, vCompound, step( 0.5, vWheel.y ) );
+	return wheelFinish( kind - ${KIND.wheel}, printed, lip, vCompound, vWheel, treadPx );
 }`;
 
 export interface IRivalTextures {

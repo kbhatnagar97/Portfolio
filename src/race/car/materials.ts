@@ -400,13 +400,27 @@ ${markedLiveryGlsl('carDecals( p, n )')}`;
 
 /**
  * GLSL: one wheel surface, printed from the atlas, with the lip ring in the car's own colour and the nut faintly lit.
- * The sidewall's marks are white in the atlas and take the compound's colour here.
+ * The sidewall's marks are white in the atlas and take the compound's colour here. The tread is a slick at work, grey
+ * and not black: the road scrubs its middle pale and dull, the shoulders stay darker with a sheen, and the rings it combs
+ * round the tyre hold still as the tyre turns. at is the atlas place, px how much of it one pixel covers, read before any
+ * branch.
  */
 export const WHEEL_GLSL = /* glsl */ `
-Finish wheelFinish( int tag, vec3 printed, vec3 lip, vec3 compound, float tread ) {
+float treadRing( float x ) {
+	float cell = floor( x );
+	float t = fract( x );
+	vec2 h = fract( sin( vec2( cell, cell + 1.0 ) * 91.7 ) * 4375.5 );
+	return mix( h.x, h.y, t * t * ( 3.0 - 2.0 * t ) );
+}
+Finish wheelFinish( int tag, vec3 printed, vec3 lip, vec3 compound, vec2 at, float px ) {
 	if ( tag == ${SURFACE.rubber} ) {
-		float ink = ( 1.0 - tread ) * smoothstep( 0.04, 0.6, printed.g );
-		return Finish( mix( printed, compound, ink ), mix( 0.8, 0.7, tread ), 0.0, 0.0, 0.0, 0.0, 0.0 );
+		if ( at.y < 0.5 ) return Finish( mix( printed, compound, smoothstep( 0.04, 0.6, printed.g ) ), 0.72, 0.0, 0.0, 0.0, 0.0, 0.0 );
+		float across = abs( at.y * 4.0 - 3.0 );
+		float scrub = 1.0 - smoothstep( 0.5, 0.92, across + 0.12 * treadRing( at.y * 22.0 ) );
+		// rings finer than a pixel would crawl: they fade to their mean
+		float rings = mix( 0.5, treadRing( at.y * 26.0 ) * 0.6 + treadRing( at.y * 71.0 ) * 0.4, 1.0 - smoothstep( 0.004, 0.014, px ) );
+		vec3 rubber = printed * mix( 0.8, 1.75, scrub ) * ( 0.66 + 0.68 * rings );
+		return Finish( rubber, mix( 0.5, 0.74, scrub ) - 0.12 * rings, 0.0, 0.0, 0.0, 0.0, 0.0 );
 	}
 	if ( tag == ${SURFACE.rim} ) return Finish( lip, 0.3, 0.0, 1.0, 0.0, 0.0, 0.0 );
 	if ( tag == ${SURFACE.cover} ) return Finish( printed, 0.55, 0.1, 0.0, 0.0, 0.0, 0.0 );
@@ -566,8 +580,9 @@ export const createMaterials = (textures: ICarTextures, decals: ICarDecals): ICa
         'color_fragment',
         `float lowerBand = min( floor( uBlur ), 1.0 );
 vec3 printed = mix( atlas( lowerBand ), atlas( lowerBand + 1.0 ), uBlur - lowerBand );
+float treadPx = fwidth( vWheel.y );
 int wheelTag = int( vTag + 0.5 );
-Finish wheel = wheelFinish( wheelTag, printed, ${linear(COLOURS.lip)}, ${linear(COMPOUNDS.soft)}, step( 0.5, vWheel.y ) );
+Finish wheel = wheelFinish( wheelTag, printed, ${linear(COLOURS.lip)}, ${linear(COMPOUNDS.soft)}, vWheel, treadPx );
 float brakeGap = float( wheelTag == ${SURFACE.hub} ) * ( 1.0 - smoothstep( 0.005, 0.02, printed.g ) );
 diffuseColor.rgb = wheel.colour;`,
       ],

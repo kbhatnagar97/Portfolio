@@ -142,6 +142,8 @@ export const mountCar = async ({ host, callouts, share }: IOptions): Promise<ICa
   car.update(state, props, 0);
   const helmetY = split.helmet?.position.y ?? 0;
   if (split.helmet) split.helmet.visible = true;
+  // the driver rises out of the car: no gloves stay behind on the wheel
+  for (const name of ['driver hands', 'driver arms']) car.root.getObjectByName(name)?.traverse((o) => (o.visible = false));
 
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 60);
   const shot: ICarShot = { open: 0, turn: 0, rise: 0, span: 6, y: 0, z: 0 };

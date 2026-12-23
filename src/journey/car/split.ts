@@ -209,6 +209,9 @@ export interface ISplitCar {
   readonly shadows: readonly Object3D[]; // what lies on the ground under the assembled car
 }
 
+/** Scene objects of their own, which no component carries. */
+const APART = ['helmet', 'steering wheel', 'driver hands', 'driver arms'];
+
 /** Runs once after the car's build jobs and before its materials compile. */
 export const splitCar = (root: Group | Object3D): ISplitCar => {
   const offsets: IUniform<Vector3[]> = { value: COMPONENTS.map(() => new Vector3()) };
@@ -224,7 +227,7 @@ export const splitCar = (root: Group | Object3D): ISplitCar => {
     if (!(o instanceof Mesh)) return;
     const mesh = o as Mesh<BufferGeometry, Material>;
     for (let up: Object3D | null = o.parent; up; up = up.parent) {
-      if (up.name !== 'helmet' && up.name !== 'steering wheel') continue;
+      if (!APART.includes(up.name)) continue;
       for (const material of [mesh.material].flat()) solid(material);
       return;
     }

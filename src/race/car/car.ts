@@ -62,6 +62,7 @@ const COOLING = 0.18;
 const GLOW_FROM_C = 525;
 const GLOW_SPAN_C = 475;
 
+const WHEEL_EASE = 2; // radians
 const PULSE_HZ = 2; // rain light while harvesting: under the three flashes a second of WCAG 2.3.1
 const AMBER_BELOW_KMH = 20;
 
@@ -265,7 +266,7 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
           () => need(materials, 'materials'),
           (built) => {
             cockpit = built;
-            body.add(built.wheel, built.helmet);
+            body.add(built.wheel, built.arms, built.helmet);
           },
         ),
         {
@@ -360,10 +361,12 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       const ease = dt > 0 ? 1 - Math.exp(-dt / HEAD_SMOOTHING_S) : 1;
       lean += (clamp((-LEAN_PER_G * state.accelLat) / G, -LEAN_MAX, LEAN_MAX) * (props.calm ? 0.5 : 1) - lean) * ease;
       look += (clamp(pose.steer / MAX_ROAD_WHEEL, -1, 1) * LOOK_MAX - look) * ease;
-      const wheelAngle = clamp(STEERING_RATIO * pose.steer, -MAX_STEERING_WHEEL, MAX_STEERING_WHEEL);
+      // true near the centre and easing off toward lock: at a hairpin's half turn an arm would cross the whole view
+      const asked = clamp(STEERING_RATIO * pose.steer, -MAX_STEERING_WHEEL, MAX_STEERING_WHEEL);
+      const wheelAngle = Math.sign(asked) * WHEEL_EASE * (1 - Math.exp(-Math.abs(asked) / WHEEL_EASE));
       driver.pose(wheelAngle, shift > 0 ? pull : 0, shift < 0 ? pull : 0, lean, look);
       const onboard = props.camera !== 'chase';
-      driver.wheel.visible = onboard;
+      driver.wheel.visible = driver.arms.visible = onboard;
       driver.helmet.visible = props.camera !== 'cockpit';
       if (onboard && (dt === 0 || (displayAge += dt) >= DISPLAY_S)) {
         displayAge = 0;

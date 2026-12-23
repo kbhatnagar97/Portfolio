@@ -48,10 +48,10 @@ const bandY = (b: number, v: number, height: number) =>
 
 /** Specks of tread graining: colour and strength. */
 const GRAIN = [
-  ['#ffffff', 0.025],
-  ['#ffffff', 0.045],
-  ['#000000', 0.025],
-  ['#000000', 0.045],
+  ['#ffffff', 0.05],
+  ['#ffffff', 0.09],
+  ['#000000', 0.12],
+  ['#000000', 0.2],
 ] as const;
 
 // Pirelli's 2026 sidewall (replica spec b, refs/pirelli-2026-medium-slick.jpg), clockwise: P ZERO, dashes growing into
@@ -122,18 +122,18 @@ const drawWheelFace = (ctx: CanvasRenderingContext2D, w: number, h: number, side
     ctx.fillRect(u0 * w, y(r1), (u1 - u0) * w, y(r0) - y(r1));
   };
   const top = bandY(0, 1, h);
-  ctx.fillStyle = '#17181b';
+  ctx.fillStyle = '#2a2b2e';
   ctx.fillRect(0, top, w, bandY(0, 0, h) - top);
   // tread: worn slick rubber with faint graining, light and dark specks at two strengths, one path each
   for (const [colour, alpha] of GRAIN) {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = colour;
     ctx.beginPath();
-    for (let i = 0; i < 350; i++) ctx.rect(Math.random() * w, bandY(0, 0.5 + Math.random() * 0.5, h), 2 + Math.random() * 8, 1);
+    for (let i = 0; i < 700; i++) ctx.rect(Math.random() * w, bandY(0, 0.5 + Math.random() * 0.5, h), 2 + Math.random() * 14, 1);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  fill('#1b1c1f', 0.25, FACE_RADIUS);
+  fill('#222326', 0.25, FACE_RADIUS);
   if (sidewall) drawSidewall(ctx, w, h);
   fill(NAVY, 0.235, 0.25); // lip ring; the shader paints it in the car's own colour
   fill('#111214', 0.095, 0.235); // the black annular cover
