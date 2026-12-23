@@ -221,13 +221,13 @@ const edgeA = new Vector3();
 const edgeB = new Vector3();
 const faceNormal = new Vector3();
 
-/** A flat four cornered face, wound to face along the given normal; uv stays 0, for vertex coloured parts. */
-export const quad = (builder: IBuilder, corners: readonly [TVec3, TVec3, TVec3, TVec3], normal: TVec3, paint: IPaint) => {
+/** A flat four cornered face, wound to face along the given normal; uv stays 0 unless given, for vertex coloured parts. */
+export const quad = (builder: IBuilder, corners: readonly [TVec3, TVec3, TVec3, TVec3], normal: TVec3, paint: IPaint, uv?: readonly [TPoint, TPoint, TPoint, TPoint]) => {
   const [a, b, c] = corners;
   edgeA.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   edgeB.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
   const facing = faceNormal.crossVectors(edgeA, edgeB).dot(edgeA.set(normal[0], normal[1], normal[2])) > 0;
-  const [i, j, k, l] = corners.map(([x, y, z]) => builder.vertex(x, y, z, normal[0], normal[1], normal[2], 0, 0, paint));
+  const [i, j, k, l] = corners.map(([x, y, z], n) => builder.vertex(x, y, z, normal[0], normal[1], normal[2], uv?.[n][0] ?? 0, uv?.[n][1] ?? 0, paint));
   if (facing) {
     builder.triangle(i, j, k);
     builder.triangle(i, k, l);

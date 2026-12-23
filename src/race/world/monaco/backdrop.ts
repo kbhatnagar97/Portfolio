@@ -89,20 +89,30 @@ float terrainOctave( vec2 p, vec2 cell, float blur ) {
 }
 vec3 cliffSurface( vec2 across, float blur, float green ) {
   float farness = smoothstep( 1.5, 8.0, blur );
+  // beside the road the face is metres away: grain, cracks and leaves no bigger than a hand, gone before a pixel spans them
+  float close = 1.0 - smoothstep( 0.05, 0.3, blur );
   // beds about 2.4 m thick, each its own tone, wandering a little along the face, with a shadow line under each
-  float bedAt = across.y / 2.4 + 0.3 * terrainOctave( across, vec2( 14.0, 60.0 ), blur );
+  float bedAt = across.y / 2.4 + 0.3 * terrainOctave( across, vec2( 14.0, 60.0 ), blur ) + close * ( 0.34 * terrainOctave( across, vec2( 2.6, 5.0 ), blur ) + 0.1 * terrainOctave( across, vec2( 0.7, 1.4 ), blur ) );
   float inBed = fract( bedAt );
   float tone = mix( terrainHash( vec2( floor( bedAt ), 3.7 ) ), 0.5, farness );
   float ledge = ( 1.0 - smoothstep( 0.0, 0.1 + 0.2 * blur, inBed ) ) * ( 1.0 - farness );
   // weathering streaks: narrow across, tall down the face
   float streak = max( 0.0, terrainOctave( across, vec2( 1.4, 30.0 ), blur ) + terrainOctave( across, vec2( 4.5, 90.0 ), blur ) );
   vec3 rock = mix( ${glslColour(CLIFF_CREAM)}, ${glslColour(CLIFF_GREY)}, tone ) * ( 1.0 - 0.5 * ledge ) * ( 1.0 - 0.8 * streak );
+  if ( close > 0.0 ) {
+    float grain = terrainOctave( across, vec2( 0.9, 0.5 ), blur ) + 0.8 * terrainOctave( across, vec2( 0.3, 0.17 ), blur );
+    float crack = 1.0 - smoothstep( 0.0, 0.05 + blur, abs( terrainOctave( across + 7.0, vec2( 1.7, 3.4 ), blur ) + 0.4 * terrainOctave( across, vec2( 0.6, 0.9 ), blur ) ) );
+    float layer = 1.0 - smoothstep( 0.0, 0.12, fract( bedAt * 4.0 + 0.6 * grain ) );
+    rock *= 1.0 + close * ( 0.75 * grain - 0.38 * crack - 0.16 * layer );
+  }
   // shrubs: low wide tufts rooted just above each ledge; a steady share once they are smaller than a pixel
   float tuft = terrainOctave( across, vec2( 2.2, 0.9 ), blur ) + 0.5 * terrainOctave( across, vec2( 6.0, 2.5 ), blur );
+  tuft += close * ( 0.42 * terrainOctave( across, vec2( 0.45, 0.35 ), blur ) + 0.3 * terrainOctave( across, vec2( 0.16, 0.13 ), blur ) );
   float foothold = 0.3 * ( 1.0 - smoothstep( 0.05, 0.35, inBed ) ) + 0.25 * green;
   float edge = clamp( blur / 6.0, 0.05, 0.3 );
   float cover = mix( smoothstep( 0.4 - edge, 0.4 + edge, tuft + foothold ), 0.18 + 0.3 * green, farness );
-  return mix( rock, ${glslColour(BUSH)}, cover );
+  float leaf = 1.0 + close * ( 1.5 * terrainOctave( across + 3.0, vec2( 0.2, 0.16 ), blur ) + 0.9 * terrainOctave( across, vec2( 0.8, 0.6 ), blur ) );
+  return mix( rock, ${glslColour(BUSH)} * mix( 1.0, 1.5, close ) * leaf, cover );
 }
 vec3 terrainSurface( vec3 albedo ) {
   vec3 n = normalize( vTerrainNormal );

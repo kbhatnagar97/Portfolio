@@ -574,6 +574,7 @@ interface IStand {
 
 const SECTION = 4; // metres of stand between cross sections
 const BACK_WALL = 0.6; // metres deep, as the shade sees it
+const END_BANNER = { from: 1.6, inset: 0.7, proud: 0.05 }; // metres: up from the road, in from the wall's edges, off its face
 const SECTIONS_PER_JOB = 12;
 
 /** Sections k0 to k1 of a grandstand on the driver's left: rows of seats stepping up from a front wall, spectators on
@@ -651,6 +652,15 @@ const standSections = (kit: IKit, stand: IStand, k0: number, k1: number) => {
     const outward: TVec3 = s === from ? [Math.sin(h), 0, Math.cos(h)] : [-Math.sin(h), 0, -Math.cos(h)];
     const floor = floorAt(s);
     quad(kit.matte, [at(s, 0, floor), at(s, depth, floor), at(s, depth, top), at(s, 0, top)], outward, grey);
+    // dressed for the week in the principality's red and white
+    const middle = (END_BANNER.from + top - END_BANNER.inset) / 2;
+    for (const [low, high, colour] of [[middle, top - END_BANNER.inset, '#c8142b'], [END_BANNER.from, middle, '#efece4']] as const) {
+      const hung = (d: number, lift: number): TVec3 => {
+        const [x, y, z] = at(s, d, lift);
+        return [x + outward[0] * END_BANNER.proud, y, z + outward[2] * END_BANNER.proud];
+      };
+      quad(kit.matte, [hung(END_BANNER.inset, low), hung(depth - END_BANNER.inset, low), hung(depth - END_BANNER.inset, high), hung(END_BANNER.inset, high)], outward, kit.paint(colour));
+    }
   }
   if (k1 === steps) {
     const near = kit.wall((from + to) / 2, 1) + STAND_GAP;

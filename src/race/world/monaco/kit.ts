@@ -11,6 +11,7 @@ import { counterClockwise, createBuilder, type IBuilder, type IPaint, type TPoin
 import type { IPropPlacer } from './props';
 import type { IShade } from './shade';
 import { CITY_BOUNDS, rasterize, type IGrid, type ISite } from './site';
+import { MASONRY } from './masonry';
 
 export type TSide = 1 | -1; // 1 the driver's left, -1 the right
 
@@ -108,7 +109,7 @@ export const createKit = (deps: IKitDeps): IKitSet => {
       { name: 'aFacade', size: 4 },
       { name: 'aBounds', size: 4 },
     ]),
-    matte: createBuilder([{ name: 'sunVisibility', size: 1 }]),
+    matte: createBuilder([{ name: 'sunVisibility', size: 1 }, MASONRY]),
     gloss: createBuilder([{ name: 'sunVisibility', size: 1 }]),
   };
   const starts: number[] = [];

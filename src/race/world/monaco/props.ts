@@ -41,6 +41,7 @@ export interface IPropsDeps {
   readonly chunks: IChunkSet;
   readonly reach: { value: number };
   readonly anisotropy: number;
+  readonly maxTexture: number;
 }
 
 interface IKind {
@@ -59,50 +60,150 @@ interface IPending {
 }
 
 const SKINS = ['#f1c9a5', '#e0ac85', '#c68863', '#8d5a3b', '#f5d6bc', '#b07650'];
-const SHIRTS = ['#f4f2ec', '#1f2f52', '#b5282f', '#7fb3de', '#e9c84a', '#232323', '#e58fa6', '#3f7d4f', '#e07b2d', '#9aa3ad', '#f4f2ec', '#2b4c9a'];
+const SHIRTS = ['#f4f2ec', '#1f2f52', '#b5282f', '#7fb3de', '#d8b84a', '#2a2a2c', '#d98a9f', '#3f7d4f', '#d8702b', '#9aa3ad', '#e9e4d6', '#2b4c9a', '#c9352c', '#17264f'];
 const HAIR = ['#2a1d16', '#4a3222', '#8a6a3a', '#c9a86a', '#9a9a9a', '#151515'];
+const HATS = ['#f2ead6', '#d9c7a0', '#1b2a52', '#c23028', '#f4f2ec', '#1c1c1e'];
+const FLAGS = ['#c8102e', '#f4f2ec', '#1b2a52', '#e8b923'];
 
-/** Rows of seated spectators, five to a cell: shirts, heads, hair, hats and sunglasses, on a clear background. */
+/** Rows of seated spectators, five to a cell and no two alike: they turn, lean, point, clap, film and wave, on a clear background. */
 const paintCrowd = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
   const random = createRandom(4242);
   const pick = (list: readonly string[]) => list[Math.floor(random() * list.length)];
   const cellW = width / CROWD_COLUMNS;
   const cellH = height / CROWD_ROWS;
+  const unit = cellH / 1.1; // pixels per metre: a card is 1.1 m tall
   ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  /** An arm: shoulder, elbow, hand, in metres from the person's middle and up from the seat; the sleeve ends at the elbow. */
+  const arm = (points: readonly (readonly [number, number])[], sleeve: string, skin: string) => {
+    const [a, b, c] = points.map(([x, y]) => [x * unit, -y * unit] as const);
+    for (const [from, to, colour, wide] of [[b, c, skin, 0.058], [a, b, sleeve, 0.085]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = wide * unit;
+      ctx.beginPath();
+      ctx.moveTo(from[0], from[1]);
+      ctx.lineTo(to[0], to[1]);
+      ctx.stroke();
+    }
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(c[0], c[1], 0.036 * unit, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const person = (cx: number, seat: number) => {
+    const size = 0.9 + random() * 0.18;
+    const lean = (random() - 0.5) * 0.16;
+    const look = (random() - 0.5) * 0.07; // the head turned toward the cars
+    const shirt = pick(SHIRTS);
+    const skin = pick(SKINS);
+    const hair = pick(HAIR);
+    ctx.save();
+    ctx.translate(cx, seat);
+    ctx.rotate(lean);
+    ctx.scale(size, size);
+    const s = (x: number) => x * unit;
+    // hair that falls to the shoulders goes behind them
+    const long = random() < 0.35;
+    if (long) {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.roundRect(s(-0.115 + look), s(-0.8), s(0.23), s(0.32), s(0.09));
+      ctx.fill();
+    }
+    // the trunk: neck, sloping shoulders, narrowing to the lap
+    ctx.fillStyle = skin;
+    ctx.fillRect(s(-0.045), s(-0.64), s(0.09), s(0.12));
+    ctx.fillStyle = shirt;
+    ctx.beginPath();
+    ctx.moveTo(s(-0.06), s(-0.585));
+    ctx.bezierCurveTo(s(-0.17), s(-0.56), s(-0.215), s(-0.53), s(-0.215), s(-0.44));
+    ctx.lineTo(s(-0.175), s(0.02));
+    ctx.lineTo(s(0.175), s(0.02));
+    ctx.lineTo(s(0.215), s(-0.44));
+    ctx.bezierCurveTo(s(0.215), s(-0.53), s(0.17), s(-0.56), s(0.06), s(-0.585));
+    ctx.quadraticCurveTo(0, s(-0.52), s(-0.06), s(-0.585));
+    ctx.fill();
+    // a darker lap and folds, so a shirt is not one flat patch
+    const fold = ctx.createLinearGradient(0, s(-0.55), 0, 0);
+    fold.addColorStop(0, 'rgba(0,0,0,0)');
+    fold.addColorStop(0.55, 'rgba(0,0,0,0.12)');
+    fold.addColorStop(1, 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = fold;
+    ctx.fill();
+    if (random() < 0.3) {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; // a team shirt's print
+      ctx.fillRect(s(-0.07), s(-0.4), s(0.14), s(0.05));
+    }
+    // the head, its shaded side, hair or a hat
+    const hx = look;
+    const hy = -0.735;
+    const ball = (x: number, y: number, rx: number, ry: number, from = 0, to = Math.PI * 2) => {
+      ctx.beginPath();
+      ctx.ellipse(s(x), s(y), s(rx), s(ry), 0, from, to);
+      ctx.fill();
+    };
+    ctx.fillStyle = skin;
+    ball(hx, hy, 0.088, 0.112);
+    ctx.fillStyle = 'rgba(60,20,10,0.22)';
+    ball(hx + 0.045, hy + 0.01, 0.045, 0.1);
+    const hat = random();
+    ctx.fillStyle = hat < 0.42 ? pick(HATS) : hair;
+    ball(hx, hy - 0.03, 0.098, 0.098, Math.PI, Math.PI * 2);
+    if (hat < 0.3) ball(hx + look * 1.4, hy - 0.028, 0.115, 0.026); // a cap's peak
+    else if (hat < 0.42) ball(hx, hy - 0.03, 0.185, 0.034); // a sun hat's brim
+    if (random() < 0.5) {
+      ctx.fillStyle = '#131315';
+      ctx.beginPath();
+      ctx.roundRect(s(hx - 0.074 + look * 0.3), s(hy - 0.012), s(0.148), s(0.04), s(0.016)); // sunglasses
+      ctx.fill();
+    }
+    // what the hands do
+    const does = random();
+    const side = random() < 0.5 ? 1 : -1;
+    const rest = (k: number) => arm([[0.185 * k, 0.5], [0.225 * k, 0.24], [0.07 * k, 0.12]], shirt, skin);
+    const upward = (k: number, x: number, y: number) => arm([[0.185 * k, 0.5], [0.27 * k, 0.6], [x * k, y]], shirt, skin);
+    if (does < 0.16) {
+      upward(1, 0.2, 0.92);
+      upward(-1, 0.22, 0.9); // both arms up
+    } else if (does < 0.34) {
+      rest(-side);
+      upward(side, 0.25, 0.93);
+      if (does < 0.27) {
+        ctx.fillStyle = pick(FLAGS);
+        ctx.beginPath();
+        ctx.moveTo(s(0.25 * side), s(-0.98));
+        ctx.quadraticCurveTo(s(0.36 * side), s(-1.08), s(0.5 * side), s(-0.99));
+        ctx.lineTo(s(0.5 * side), s(-0.84));
+        ctx.quadraticCurveTo(s(0.36 * side), s(-0.92), s(0.25 * side), s(-0.82));
+        ctx.fill();
+      }
+    } else if (does < 0.5) {
+      // filming on a phone held out before the face
+      arm([[0.185, 0.5], [0.2, 0.42], [0.075, 0.62]], shirt, skin);
+      arm([[-0.185, 0.5], [-0.2, 0.42], [-0.075, 0.62]], shirt, skin);
+      ctx.fillStyle = '#0c0c0e';
+      ctx.fillRect(s(-0.085), s(-0.67), s(0.17), s(0.085));
+    } else if (does < 0.64) {
+      arm([[0.185, 0.5], [0.22, 0.32], [0.02, 0.4]], shirt, skin);
+      arm([[-0.185, 0.5], [-0.22, 0.32], [-0.02, 0.4]], shirt, skin); // clapping
+    } else {
+      rest(1);
+      rest(-1);
+    }
+    ctx.restore();
+  };
   for (let row = 0; row < CROWD_ROWS; row++) {
     for (let col = 0; col < CROWD_COLUMNS; col++) {
       // uv row 0 is the bottom of the texture: canvas rows count from the top
       const ox = col * cellW;
       const bottom = (CROWD_ROWS - row) * cellH;
-      const unit = cellH / 1.1; // pixels per metre: a card is 1.1 m tall
-      for (let p = 0; p < 5; p++) {
-        const cx = ox + (p + 0.5 + (random() - 0.5) * 0.3) * (cellW / 5);
-        const lift = (random() < 0.2 ? 0.18 : 0) + random() * 0.06;
-        const shoulders = bottom - (0.55 + lift) * unit;
-        ctx.fillStyle = pick(SHIRTS);
-        ctx.beginPath();
-        ctx.roundRect(cx - 0.22 * unit, shoulders, 0.44 * unit, bottom - shoulders, 0.1 * unit);
-        ctx.fill();
-        const headY = shoulders - 0.13 * unit;
-        ctx.fillStyle = pick(SKINS);
-        ctx.beginPath();
-        ctx.ellipse(cx, headY, 0.095 * unit, 0.115 * unit, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const hat = random();
-        ctx.fillStyle = hat < 0.25 ? pick(['#f2ead6', '#d9c7a0', '#1f2f52', '#f4f2ec']) : pick(HAIR);
-        ctx.beginPath();
-        if (hat < 0.15) ctx.ellipse(cx, headY - 0.07 * unit, 0.17 * unit, 0.04 * unit, 0, 0, Math.PI * 2); // sun hat brim
-        ctx.ellipse(cx, headY - 0.06 * unit, 0.1 * unit, 0.07 * unit, 0, Math.PI, Math.PI * 2);
-        ctx.fill();
-        if (random() < 0.4) {
-          ctx.fillStyle = '#141414';
-          ctx.fillRect(cx - 0.08 * unit, headY - 0.02 * unit, 0.16 * unit, 0.035 * unit); // sunglasses
-        }
-        if (random() < 0.25) {
-          ctx.fillStyle = pick(SKINS);
-          ctx.fillRect(cx + 0.16 * unit, shoulders - 0.2 * unit, 0.06 * unit, 0.3 * unit); // a raised arm
-        }
-      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, bottom - cellH, cellW, cellH);
+      ctx.clip();
+      for (let p = 0; p < 5; p++) person(ox + (p + 0.5 + (random() - 0.5) * 0.3) * (cellW / 5), bottom - random() * 0.05 * unit);
+      ctx.restore();
     }
   }
 };
@@ -183,7 +284,7 @@ export const createProps = (deps: IPropsDeps): IProps => {
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${LEAF_NORMAL}`);
     },
   });
-  const atlas = createCanvasTexture({ width: 1024, height: 256, srgb: true, anisotropy: deps.anisotropy, draw: paintCrowd, label: 'crowd' });
+  const atlas = createCanvasTexture({ width: deps.maxTexture, height: deps.maxTexture / 4, srgb: true, anisotropy: deps.anisotropy, draw: paintCrowd, label: 'crowd' });
   const crowdMaterial = withSunVisibility(new MeshStandardMaterial({ map: atlas.texture, alphaTest: 0.5, roughness: 0.9, metalness: 0 }), 'crowd', {
     reach,
     atlas: [CROWD_COLUMNS, CROWD_ROWS],

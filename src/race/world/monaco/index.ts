@@ -84,7 +84,7 @@ export const createMonacoWorld: TCreateWorld = (deps) => {
   const facades = createFacades(load.anisotropy, band);
   const sky = createSky({ renderer, load, scene });
   const sun = createSun(tier);
-  const landmarks = createLandmarks({ track, site, shade, facades, chunks, reach, band, anisotropy: load.anisotropy });
+  const landmarks = createLandmarks({ track, site, shade, facades, chunks, reach, band, anisotropy: load.anisotropy, maxTexture: load.maxTexture });
   const land = createBackdrop({ site, shade, load, renderer, band, isGarden: landmarks.isGarden });
   const city = createCity({ track, site, shade, facades, chunks, reach, band, isReserved: landmarks.isReserved });
   const road = createRoad(deps);

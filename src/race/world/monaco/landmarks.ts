@@ -13,6 +13,7 @@ import { slicedJobs } from '../jobs';
 import { HEROES } from './heroes';
 import { createKit, type IKit } from './kit';
 import { PLANTING } from './planting';
+import { layMasonry } from './masonry';
 import { RETAINING } from './retaining';
 import { createProps } from './props';
 import type { IShade } from './shade';
@@ -28,6 +29,7 @@ export interface ILandmarksDeps {
   readonly reach: { value: number };
   readonly band: IFarBand;
   readonly anisotropy: number;
+  readonly maxTexture: number;
 }
 
 export interface ILandmarks {
@@ -61,13 +63,13 @@ const SUN_PROBE_OFFSET = 0.3; // metres off the surface, so a wall does not shad
 export const createLandmarks = (deps: ILandmarksDeps): ILandmarks => {
   const { site, shade, facades, chunks, reach, band } = deps;
   const root = new Group();
-  const props = createProps({ site, shade, chunks, reach, anisotropy: deps.anisotropy });
+  const props = createProps({ site, shade, chunks, reach, anisotropy: deps.anisotropy, maxTexture: deps.maxTexture });
   root.add(props.root);
   const { kit, builders, starts, isReserved, isGarden } = createKit({ track: deps.track, site, shade, props });
 
   // finished geometry and meshes
   const materials = {
-    matte: withSunVisibility(new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), 'landmark-matte', { reach }),
+    matte: withSunVisibility(new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), 'landmark-matte', { reach, then: layMasonry }),
     gloss: withSunVisibility(new MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0 }), 'landmark-gloss', { reach }),
   };
   type TPart = keyof typeof builders;

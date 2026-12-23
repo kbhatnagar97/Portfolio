@@ -84,15 +84,17 @@ if ( uMirrorOn > 0.0 && roadPolish > 0.01 && vMirror.w > 0.0 ) {
   vec2 at = vMirror.xy / vMirror.w;
   vec2 rough2 = ( normal.xy - nonPerturbedNormal.xy ) * ( 0.02 + 0.05 * roadWater );
   at += rough2 + roadRipple * 0.006;
+  // a rough road draws what it mirrors out toward the eye: the duller, the longer and softer the streak, and the dimmer
+  // a lamp spread along it; only water shows one as bright as it is
   float dull = 1.0 - roadPolish;
-  float lod = dull * 4.2;
-  float reach = dull * 0.05 + 0.004;
+  float lod = dull * 5.6;
+  float reach = dull * 0.085 + 0.004;
+  vec3 most = vec3( mix( 1.6, 6.0, smoothstep( 0.6, 0.95, roadPolish ) ) );
+  // each pixel looks at its own places along the streak, so no light shows twice
+  float own = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
   vec3 image = vec3( 0.0 );
-  for ( int i = 0; i < 5; i++ ) {
-    float k = float( i ) - 1.5;
-    image += min( textureLod( uMirror, at + vec2( 0.0, k * reach ), lod ).rgb, vec3( 6.0 ) );
-  }
-  image *= 0.2;
+  for ( int i = 0; i < 6; i++ ) image += min( textureLod( uMirror, at + vec2( 0.0, ( float( i ) + own - 2.4 ) * reach ), lod ).rgb, most );
+  image /= 6.0;
   float weight = fresnel * flatness * mix( 0.1, 1.0, roadPolish );
   reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, image, weight * step( 0.0, at.x ) * step( at.x, 1.0 ) );
   reflectedLight.directDiffuse *= 1.0 - 0.6 * weight * roadWater;

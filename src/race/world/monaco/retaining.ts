@@ -1,8 +1,8 @@
 // Stone retaining walls under the pavements' outer edges wherever the ground falls away below them: the climb above
 // the pool, the descent above the hairpin's exit, the harbour quays. The road ends its pavements 0.3 m down; these
-// carry the face on down to the terrain the backdrop draws, so no road floats.
+// carry the face on down to the terrain the backdrop draws, so no road floats. masonry.ts lays their stones.
 import { terrainFloor } from './backdrop';
-import { quad, type TVec3 } from './geometry';
+import { quad, type IPaint, type TPoint, type TVec3 } from './geometry';
 import { named, PAVEMENT_WIDTH, type IKit, type TSide } from './kit';
 import { noise2 } from './noise';
 import { WATER_Y } from './site';
@@ -39,11 +39,14 @@ const retainingWall = (side: TSide, part: number) => (kit: IKit) => {
       const courses = Math.max(1, Math.ceil(Math.max(a.top.y - a.bottom, b.top.y - b.bottom) / COURSE));
       const normal: TVec3 = [(a.outward.x + b.outward.x) / 2, 0, (a.outward.z + b.outward.z) / 2];
       const at = (c: typeof a, k: number): TVec3 => [c.top.x, c.bottom + ((c.top.y - c.bottom) * k) / courses, c.top.z];
+      // metres along the wall and down from its top, where masonry.ts lays the stones
+      const laid = (c: typeof a, along: number, k: number): TPoint => [along, ((c.top.y - c.bottom) * (courses - k)) / courses];
       for (let k = 0; k < courses; k++) {
         // one stone tone drifting slowly along the wall, the lower courses darkened by damp and grime
-        const paint = kit.paint(STONE);
+        const paint: IPaint = { colour: kit.paint(STONE).colour, extras: [1, 1] };
         paint.colour.multiplyScalar((0.92 + 0.12 * noise2(s / 24, side * 13)) * (0.78 + (0.22 * (k + 1)) / courses));
-        quad(kit.matte, [at(a, k), at(b, k), at(b, k + 1), at(a, k + 1)], normal, paint);
+        const from = s - STEP;
+        quad(kit.matte, [at(a, k), at(b, k), at(b, k + 1), at(a, k + 1)], normal, paint, [laid(a, from, k), laid(b, s, k), laid(b, s, k + 1), laid(a, from, k + 1)]);
       }
     }
     a = b;
