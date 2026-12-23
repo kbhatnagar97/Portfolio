@@ -320,7 +320,7 @@ export const createRules = ({ track, field, tokens, state, events, notes, crash 
     bank() {
       // alone the lap itself pays the collect bank; in a field the place pays, and gold's share of the tokens adds it
       const place = rivals === 0 ? 0 : FINISH_POINTS[Math.min(FINISH_POINTS.length, state.position) - 1];
-      const gold = medalFor(state.collected, tokens.tokens.length) === 'gold';
+      const gold = medalFor(state.collected, tokens.tokens.length * tokens.laps) === 'gold';
       const points = place + (rivals === 0 || gold ? POINTS.collectFinish : 0);
       score.bank(points);
       return points;

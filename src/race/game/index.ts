@@ -2,11 +2,13 @@
 // the field and the rules; rewind, the crash slow motion, the saved progress (race:v3:<venue>), the presenter and the
 // confetti. The integration calls step at 120 Hz of game time, frame every frame and publishHud at 10 Hz. Per step
 // numbers live on preallocated objects; text and objects are built at 10 Hz or at the finish, never per step.
-import type { IFinishView, IGame, IInputFrame, ISavedRace, TAssistMode, TCreateGame, TPhase } from '../contracts';
+import type { IFinishView, IGame, IInputFrame, ISavedRace, TAssistMode, TCreateGame, TLaps, TPhase } from '../contracts';
+import { setWeather, weather } from '../fx/weather';
 import { createInput } from '../input';
 import { createAutopilot } from '../sim/autopilot';
 import { createDriver } from '../sim/driver';
 import { createField, PLAYER } from '../sim/field';
+import { setSurfaceGrip } from '../sim/limits';
 import { RPM_IDLE } from '../sim/gearbox';
 import { createLine, type ILinePoint } from '../sim/line';
 import { PLAYER_CAR } from '../venues';
@@ -15,6 +17,8 @@ import { createEvents } from './events';
 import { finishView } from './finish';
 import { lapTime } from './format';
 import { emitMoment } from './moments';
+import { createLapClock } from './laps';
+import { createReplay } from './replay';
 import { clearNotes, createNotes, note, NOTE } from './notes';
 import { createPresenter, type IStatus } from './presenter';
 import { createRewind } from './rewind';
@@ -98,6 +102,11 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
   const state: TGameStateWritable = {
     phase: 'intro',
     assist: 'assisted',
+    laps: 1,
+    weather: 'dry',
+    lap: 1,
+    lapMs: 0,
+    bestLapMs: NaN,
     autodrive: false,
     races: 0,
     raceMs: 0,
@@ -119,6 +128,9 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     races: 0,
     lights: 0,
     assist: 'assisted',
+    laps: 1,
+    weather: 'dry',
+    replay: false,
     autodrive: false,
     calm: reducedMotion,
     clockMs: 0,
@@ -153,28 +165,41 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     parkOffset: 0,
     parkWanted: 0,
     dirty: false,
+    lapRecord: false,
     viewId: 1,
     shotId: 1,
   };
 
-  /** A hard hit: slow motion and the cinematic camera's shot, the car always racing on; calm keeps it all plain. */
+  /** A hard hit: slow motion and the cinematic camera's shot, the car always racing on; calm keeps it all plain, and in Real
+   * the view and the clock stay the driver's. */
   const crash = (other: number) => {
     note(notes, NOTE.crash, 0, 0);
     emitMoment('crash', car.s, other);
-    if (status.calm) return;
+    if (status.calm || state.assist === 'real') return;
     setSlowMo(CRASH_SLOW.seconds, CRASH_SLOW.scale);
     ui.set({ shot: { id: t.shotId++, kind: 'crash', car: PLAYER, other, seconds: CRASH_SLOW.seconds } });
   };
 
   const rules = createRules({ track, field, tokens, state, events, notes, crash });
   const rewinder = createRewind(track, field, rules);
-  const presenter = createPresenter({ venue, mode, track, hud, ui, field, info: field.state.info, state, rules, tokens, notes, input, status });
+  const laps = createLapClock(track, line, field.cars[PLAYER], venue, mode === 'collect');
+  const replay = createReplay(track, field);
+  const presenter = createPresenter({ laps, venue, mode, track, hud, ui, field, info: field.state.info, state, rules, tokens, notes, input, status });
   const confetti = createConfetti(car);
   const linePoint: ILinePoint = { s: 0, d: 0, slope: 0, bend: 0 };
 
   // the visitor's progress, written to race:v3:<venue> at the finish, on a pause, at 10 Hz when it changed, on pagehide
   const saved = loadSave(venue);
-  const progress = { races: saved.races, best: saved.best, history: [...saved.history], calm: saved.calm, camera: saved.camera };
+  const progress = {
+    races: saved.races,
+    // by laps: a longer race scores more, so each length keeps its own best
+    best: { 1: saved.best, 3: saved.long?.[3] ?? null, 5: saved.long?.[5] ?? null } as Record<TLaps, ISavedRace | null>,
+    history: [...saved.history],
+    calm: saved.calm,
+    camera: saved.camera,
+    laps: saved.laps ?? 1,
+    weather: saved.weather ?? 'dry',
+  };
   let shownFinish: IFinishView | null = null;
 
   const lineD = (s: number) => {
@@ -184,7 +209,19 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
 
   const persist = () => {
     t.dirty = false;
-    writeSave({ v: 3, venue, races: progress.races, best: progress.best, history: progress.history, assist: state.assist, camera: progress.camera, calm: progress.calm });
+    writeSave({
+      v: 3,
+      venue,
+      races: progress.races,
+      best: progress.best[1],
+      long: { 3: progress.best[3], 5: progress.best[5] },
+      history: progress.history,
+      assist: state.assist,
+      camera: progress.camera,
+      calm: progress.calm,
+      laps: progress.laps,
+      weather: progress.weather,
+    });
   };
 
   const setPhase = (phase: TPhase) => {
@@ -197,16 +234,38 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     state.assist = assist;
     status.assist = assist;
     driver.mode = assist;
-    input.setTouchBrake(assist === 'pro');
+    input.setTouchBrake(assist === 'real' ? 'pedals' : assist === 'pro' ? 'brake' : 'off');
+  };
+
+  /** The race the visitor chose, from here on: its length, and the road and grip its weather leaves. */
+  const applyRace = () => {
+    state.laps = progress.laps;
+    field.laps = progress.laps;
+    tokens.laps = progress.laps;
+    if (state.weather !== progress.weather || weather.kind !== progress.weather) {
+      state.weather = progress.weather;
+      setWeather(progress.weather);
+      setSurfaceGrip(weather.grip);
+      line.regrip();
+    }
   };
 
   /** Every car on the grid for a new race, with a new seed for the rivals' reactions and corner variation. */
   const toGrid = () => {
+    if (replay.playing) replay.stop();
+    replay.clear();
+    status.replay = false;
+    applyRace();
     field.grid(lightsTest ? 1 + state.races : 1 + Math.floor(Math.random() * 0x7ffffffe));
     driver.autodrive = state.autodrive;
     driver.launch = 1;
     driver.reset();
     rules.reset();
+    laps.reset(state.weather, state.laps);
+    state.lap = 1;
+    state.lapMs = 0;
+    state.bestLapMs = NaN;
+    t.lapRecord = false;
     rewinder.clear();
     resetTime();
     car.charge = 0;
@@ -316,11 +375,16 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       if (!rewinder.play(dt)) return;
       driver.reset();
       state.raceMs = field.clock.raceS * 1000;
+      laps.rewind(field.clock.raceS);
+      replay.cut(field.clock.raceS);
       return;
     }
     if (t.waitReaction && frame.forward) reaction();
     if (frame.steerTouched) status.steered = true;
-    if (driver.autodrive) t.autodriveRace = true;
+    if (driver.autodrive && !t.autodriveRace) {
+      t.autodriveRace = true;
+      laps.aided();
+    }
     driver.launch = 1 - (1 - SLOW_DRIVE) * (status.clockMs < t.slowUntilMs ? 1 : 0);
     // a rewind can take tokens back, so only a count above the last one is a new ring
     if (state.collected > t.rings) {
@@ -338,6 +402,19 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       status.boosted = true;
       t.boostAtMs = status.clockMs;
     }
+    replay.record(field.clock.raceS);
+    const lapped = laps.step(field.clock.raceS, dt);
+    state.lap = laps.lap;
+    state.lapMs = laps.lapS * 1000;
+    if (lapped) {
+      state.bestLapMs = laps.bestS * 1000;
+      if (lapped.record) t.lapRecord = true;
+      of.lap.lap = lapped.lap;
+      of.lap.ms = lapped.s * 1000;
+      of.lap.best = lapped.record;
+      events.emit('lap');
+      if (state.laps > 1) note(notes, lapped.lap === state.laps - 1 ? NOTE.lastLap : NOTE.lap, lapped.lap, lapped.s * 1000);
+    }
     if (rules.step(dt)) finish();
     else rewinder.record(field.clock);
   };
@@ -354,6 +431,9 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
   /** Past the flag the car rolls to a stop at the side of the road while the rivals finish and cool down. */
   const afterStep = (dt: number) => {
     status.clockMs += dt * 1000;
+    if (replay.playing) return replay.play(dt);
+    // the field drives on past the flag for a moment, so a replay ends with the car rolling out
+    if (state.phase === 'finish') replay.record(field.clock.raceS);
     t.parkCap = Math.max(0, t.parkCap - t.parkDecel * dt);
     const most = PARK_SHIFT * dt;
     t.parkOffset += Math.min(most, Math.max(-most, t.parkWanted - t.parkOffset));
@@ -382,11 +462,11 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       topKmh: Math.round(rules.log.topSpeed * 3.6),
       day: today(),
     };
-    const bestPoints = progress.best?.points ?? null;
-    const isBest = counted && betterRace(race, progress.best);
+    const bestPoints = progress.best[state.laps]?.points ?? null;
+    const isBest = counted && betterRace(race, progress.best[state.laps]);
     if (!t.seeked) progress.races++;
     if (counted) {
-      if (isBest) progress.best = race;
+      if (isBest) progress.best[state.laps] = race;
       progress.history = [race, ...progress.history].slice(0, HISTORY);
     }
     persist();
@@ -404,9 +484,13 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       bestPoints,
       overtakes: state.overtakes,
       collected: state.collected,
-      tokens: tokens.tokens.length,
+      tokens: tokens.tokens.length * state.laps,
       bestCombo: state.bestCombo,
       topKmh: race.topKmh,
+      laps: state.laps,
+      weather: state.weather,
+      bestLapMs: laps.bestS * 1000,
+      lapRecord: t.lapRecord && counted,
       autodrive,
     });
     input.setEnabled(false);
@@ -447,6 +531,9 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
   });
 
   setAssistMode(saved.assist);
+  status.laps = progress.laps;
+  status.weather = progress.weather;
+  applyRace();
   status.calm = progress.calm ?? reducedMotion;
   confetti.setCalm(status.calm);
   field.grid(1);
@@ -459,6 +546,10 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     prev,
     field: field.state,
     tokens,
+    ghost: laps.pose,
+    get replaying() {
+      return replay.playing;
+    },
     input,
     view: confetti.root,
     jobs: () => [],
@@ -488,7 +579,7 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       out.rpm01 = Math.min(1, Math.max(0, (car.rpm - RPM_IDLE) / (RPM_TOP - RPM_IDLE)));
       out.throttle = car.throttle;
       out.speed01 = car.speed / SPEED_FULL;
-      out.slip01 = car.slip;
+      out.slip01 = Math.max(car.slip, car.tyres[0], car.tyres[1], car.tyres[2], car.tyres[3]);
       out.kerb = car.onKerb;
       out.boost01 = Math.min(1, Math.max(0, 1 - (status.clockMs - t.boostAtMs) / BOOST_FADE_MS));
       const half = track.length / 2;
@@ -565,6 +656,27 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       t.dirty = true;
       presenter.phase();
     },
+    setRace(lapCount, kind) {
+      progress.laps = lapCount;
+      progress.weather = kind;
+      status.laps = lapCount;
+      status.weather = kind;
+      t.dirty = true;
+      if (state.phase === 'intro' || state.phase === 'grid') {
+        applyRace();
+        laps.reset(state.weather, state.laps);
+        rules.reset();
+      }
+      presenter.phase();
+    },
+    setReplay(on) {
+      if (state.phase !== 'summary' || on === replay.playing) return replay.playing;
+      if (on) replay.start();
+      else replay.stop();
+      status.replay = replay.playing;
+      presenter.phase();
+      return replay.playing;
+    },
     setAutodrive(on) {
       if (state.autodrive === on) return;
       state.autodrive = on;
@@ -590,8 +702,9 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     },
     clearProgress() {
       clearSave(venue);
+      laps.clear();
       progress.races = 0;
-      progress.best = null;
+      progress.best = { 1: null, 3: null, 5: null };
       progress.history = [];
       t.dirty = false;
       presenter.phase();
@@ -601,6 +714,8 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       field.seek(at, lineD(at), speedKmh / 3.6);
       // a seeked race finishes like any other but is never saved as a best
       t.seeked = true;
+      laps.reset(state.weather, state.laps);
+      laps.aided();
       driver.reset();
       rules.reset();
       rewinder.clear();

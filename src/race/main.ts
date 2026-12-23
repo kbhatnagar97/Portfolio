@@ -121,7 +121,7 @@ const boot = async () => {
   card.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const act = target?.closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act === 'start' || (!act && ready && !target?.closest('a'))) actions?.start();
+    if (act === 'start' || (!act && ready && !target?.closest('a, [data-setup]'))) actions?.start();
     else if (act === 'load') {
       // remembered, so the software notice stays away on later visits
       prefs.setPoster(false);

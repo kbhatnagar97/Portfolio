@@ -1,7 +1,9 @@
 // createMonacoWorld: Monaco around the short lap on a bright evening. Composes the sky, sun, land and sea, the city, the
 // landmarks and the road into the one scene the integration draws (the far band first through its own projection,
 // then a depth reset, then the track world in haze), plus the race's token gates and fireworks over the harbour.
-import { FogExp2, Scene, Vector2, Vector3 } from 'three';
+import { Color, FogExp2, Scene, Vector2, Vector3 } from 'three';
+import { GRADE } from '../surface';
+import { createOvercast, type IOvercastLook } from '../overcast';
 import type { ILightProbe, ITokenField, IWorld, TCreateWorld } from '../../contracts';
 import { onMoment, type IMoment } from '../../game/moments';
 import { TUNNEL } from '../../track/monaco/data';
@@ -63,6 +65,10 @@ const MEDAL_COLOURS: Readonly<Record<TMedal, readonly (typeof SHELLS)[keyof type
   silver: [SHELLS.cyan, SHELLS.blue, SHELLS.magenta],
   bronze: [SHELLS.red, SHELLS.gold, SHELLS.magenta],
 };
+// a grey sea sky, a little cool, with the light spread over all of it
+const OVERCAST: IOvercastLook = { haze: new Color(0.36, 0.4, 0.45), cloud: new Color(0.42, 0.45, 0.5), shade: new Color(0.15, 0.17, 0.21), density: 7 };
+const WARM = new Vector3(1.12, 1.04, 0.94);
+const COOL = new Vector3(1.02, 1.03, 1.04);
 const CROSSING_M = 40; // a step longer than this is a cut or a rewind, not driving past
 
 export const createMonacoWorld: TCreateWorld = (deps) => {
@@ -159,6 +165,14 @@ export const createMonacoWorld: TCreateWorld = (deps) => {
     },
   ];
 
+  const balance = new Vector3();
+  const overcast = createOvercast(scene, OVERCAST, (wet) => {
+    sun.dim(wet ? 0.14 : 1, wet ? 1.5 : 1);
+    sky.light = wet ? 0.7 : 1;
+    balance.copy(wet ? COOL : WARM);
+    GRADE.uRich.value = wet ? 0.95 : 1.14;
+  });
+
   const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
   const drawing = new Vector2();
   const showChunks = (force: boolean) => {
@@ -193,6 +207,8 @@ export const createMonacoWorld: TCreateWorld = (deps) => {
     update(camera, pose, timeS) {
       time.value = timeS;
       shade.lightAt(pose.s, pose.d, probe);
+      // the eye opens up in the tunnel
+      GRADE.uGrade.value.copy(balance).multiplyScalar(1 + 0.45 * probe.tunnel);
       band.follow(camera);
       sun.follow(pose.position);
       sky.setTunnel(probe.tunnel, headingAt(pose.s), pose.s);
@@ -229,6 +245,7 @@ export const createMonacoWorld: TCreateWorld = (deps) => {
     },
     dispose() {
       unsubscribe();
+      overcast.dispose();
       gates.dispose();
       fireworks.dispose();
       road.dispose();

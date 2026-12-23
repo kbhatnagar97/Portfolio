@@ -9,9 +9,12 @@ export interface IInputDeps {
   readonly stage: HTMLElement; // #race-stage: pointer, press and touch listeners
 }
 
-/** The game's own handle on the input: the touch slide brakes only in Pro (gdd 4.6). */
+/** What a finger sliding down does: nothing, brake in Pro (gdd 4.6), or in Real lift off and then brake. */
+export type TTouchBrake = 'off' | 'brake' | 'pedals';
+
+/** The game's own handle on the input. */
 export interface IGameInput extends IInput {
-  setTouchBrake(on: boolean): void;
+  setTouchBrake(kind: TTouchBrake): void;
 }
 
 const LINE_PX = 100 / 3; // three lines are one Chrome notch on Windows
@@ -32,6 +35,9 @@ const TAP_TRAVEL_PX = 10;
 const TAP_CREDIT = 0.25;
 const SLIDE_BRAKE_FROM_PX = 60;
 const SLIDE_BRAKE_FULL_PX = 140;
+const PEDAL_LIFT_PX = 22; // Real: this far below its highest point a finger is off the power
+const PEDAL_BRAKE_PX = 40; // here the brakes begin
+const PEDAL_FULL_PX = 120;
 const PAD_DEAD = 0.12;
 const PAD_THROTTLE = 7;
 const PAD_BRAKE = 6;
@@ -69,6 +75,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     touchTravel: 0,
     touchU: 0,
     slideBrake: 0,
+    touchPower: 1,
     nudge: 0,
     padThrottle: 0,
     padBrake: 0,
@@ -80,7 +87,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     press: -1, // pointer id of the held primary button, -1 when none
     touch: -1, // pointer id of the tracked finger
     touchSteers: false,
-    slideBrakes: false,
+    slideBrakes: 'off' as TTouchBrake,
     forward: false,
     steerTouched: false,
     pad: -1,
@@ -130,8 +137,16 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       raw.touchU = clamp1(dx / (TOUCH_SPAN_SHARE * innerWidth));
       if (raw.touchTravel >= TAP_TRAVEL_PX) flags.steerTouched = true;
     }
+    if (flags.slideBrakes === 'pedals') {
+      // the finger's highest point is full power, so it never runs out of screen
+      if (dy < 0) raw.touchY0 = event.clientY;
+      const down = Math.max(0, dy);
+      raw.touchPower = down < PEDAL_LIFT_PX ? 1 : 0;
+      raw.slideBrake = Math.min(1, Math.max(0, (down - PEDAL_BRAKE_PX) / (PEDAL_FULL_PX - PEDAL_BRAKE_PX)));
+      return;
+    }
     const slide =
-      flags.slideBrakes && dy > 2 * Math.abs(dx) ? (dy - SLIDE_BRAKE_FROM_PX) / (SLIDE_BRAKE_FULL_PX - SLIDE_BRAKE_FROM_PX) : 0;
+      flags.slideBrakes === 'brake' && dy > 2 * Math.abs(dx) ? (dy - SLIDE_BRAKE_FROM_PX) / (SLIDE_BRAKE_FULL_PX - SLIDE_BRAKE_FROM_PX) : 0;
     raw.slideBrake = slide < 0 ? 0 : slide > 1 ? 1 : slide;
   };
 
@@ -159,6 +174,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       raw.touchTravel = 0;
       raw.touchU = 0;
       raw.slideBrake = 0;
+      raw.touchPower = 1;
       flags.touchSteers = event.clientX >= TOUCH_EDGE_PX && innerWidth - event.clientX >= TOUCH_EDGE_PX;
       flags.forward = true;
       noteSource('touch');
@@ -288,9 +304,10 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       flags.keysSteer = false;
       if (!on) releaseAll();
     },
-    setTouchBrake(on) {
-      flags.slideBrakes = on;
-      if (!on) raw.slideBrake = 0;
+    setTouchBrake(kind) {
+      flags.slideBrakes = kind;
+      raw.slideBrake = 0;
+      raw.touchPower = 1;
     },
     key(name, down) {
       const index = KEY_INDEX[name];
@@ -315,7 +332,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     sample(out: IInputFrame, dt: number) {
       if (flags.pad !== -1 && flags.enabled) pollPad();
       const keyThrottle = keys[0] === 1;
-      const held = flags.press !== -1 || flags.touch !== -1;
+      const held = flags.press !== -1 || (flags.touch !== -1 && raw.touchPower > 0);
       const padThrottle = raw.padThrottle > PAD_DEAD ? raw.padThrottle : 0;
       const throttle = keyThrottle || held ? 1 : padThrottle;
       const throttleTau = held && !keyThrottle ? HOLD_THROTTLE_TAU_S : KEY_THROTTLE_TAU_S;

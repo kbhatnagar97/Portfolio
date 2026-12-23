@@ -2,10 +2,12 @@
 // tab's or a hand edit, so every field is checked on the way in and anything odd falls back to the empty save. The
 // earlier games' saves (race:v2, race:v1) are never read; they go only when the visitor clears their progress, as the
 // privacy page says. Storage that throws (private mode, a full quota) keeps the race playable for this visit only.
-import type { ISavedRace, ISaveV3, TAssistMode, TCameraMode, TVenueId } from '../contracts';
+import type { ISavedRace, ISaveV3, TAssistMode, TCameraMode, TLaps, TVenueId, TWeather } from '../contracts';
 
 const LEGACY_KEYS = ['race:v2', 'race:v1'] as const;
-const ASSISTS: readonly TAssistMode[] = ['assisted', 'pro'];
+const ASSISTS: readonly TAssistMode[] = ['assisted', 'pro', 'real'];
+const LAPS: readonly TLaps[] = [1, 3, 5];
+const WEATHERS: readonly TWeather[] = ['dry', 'wet'];
 const CAMERAS: readonly TCameraMode[] = ['chase', 'tcam', 'cockpit'];
 const MAX_CHARS = 50_000;
 export const HISTORY = 10;
@@ -21,6 +23,8 @@ export const emptySave = (venue: TVenueId): ISaveV3 => ({
   assist: 'assisted',
   camera: 'chase',
   calm: null,
+  laps: 1,
+  weather: 'dry',
 });
 
 type TRecord = Record<string, unknown>;
@@ -75,6 +79,9 @@ export const loadSave = (venue: TVenueId): ISaveV3 => {
     assist: oneOf(value.assist, ASSISTS, 'assisted'),
     camera: oneOf(value.camera, CAMERAS, 'chase'),
     calm: typeof value.calm === 'boolean' ? value.calm : null,
+    laps: LAPS.find((laps) => laps === value.laps) ?? 1,
+    weather: oneOf(value.weather, WEATHERS, 'dry'),
+    long: Object.fromEntries(([3, 5] as const).map((laps) => [laps, isRecord(value.long) ? savedRace(value.long[laps]) : null])),
   };
 };
 

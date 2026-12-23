@@ -35,6 +35,8 @@ export interface ILine {
   sample(point: ILinePoint): ILinePoint;
   /** gdd 5.4: every corner ahead at factor times its limit, reached with 80 percent of the brakes; into query.assist. */
   assistSpeed(query: IAssistQuery): void;
+  /** The road's grip changed (rain): every metre's limit again. */
+  regrip(): void;
 }
 
 const smooth = (raw: Float64Array, sigma: number, taps: number) => {
@@ -85,16 +87,20 @@ export const createLine = (track: ITrack): ILine => {
   const slope = new Float32Array(n);
   const bendRaw = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    limit[i] = cornerSpeed(kLine[i], tables.grip[i]);
     slope[i] = (line[(i + 1) % n] - line[(i - 1 + n) % n]) / 2;
     bendRaw[i] = line[(i + 1) % n] - 2 * line[i] + line[(i - 1 + n) % n];
   }
   const bend = smooth(bendRaw, 1, 3);
+  const regrip = () => {
+    for (let i = 0; i < n; i++) limit[i] = cornerSpeed(kLine[i], tables.grip[i]);
+  };
+  regrip();
   const lastCell = length - (n - 1); // the last table cell is shorter than a metre
 
   return {
     kLine,
     limit,
+    regrip,
     sample(point) {
       const s = point.s;
       const i = Math.min(n - 1, Math.floor(s));

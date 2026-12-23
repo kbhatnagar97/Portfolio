@@ -13,6 +13,8 @@ import type {
   ITrack,
   IUiSnapshot,
   TAssistMode,
+  TLaps,
+  TWeather,
   TPauseReason,
   TPhase,
   TVenueId,
@@ -21,10 +23,11 @@ import type {
 import { PLAYER, type IField } from '../sim/field';
 import { brakeCapability } from '../sim/limits';
 import { GAME_COPY as C } from './copy';
-import { towerGap } from './format';
+import { lapTime, towerGap } from './format';
 import { NOTE, type INotes } from './notes';
 import type { IRules, TGameStateWritable } from './rules';
 import { CHAIN_S } from './score';
+import type { ILapClock } from './laps';
 import type { ITokens } from './tokens';
 
 const ANNOUNCE_GAP_MS = 2000;
@@ -71,6 +74,9 @@ export interface IStatus {
   races: number;
   lights: number;
   assist: TAssistMode;
+  laps: TLaps; // chosen for the next race
+  weather: TWeather;
+  replay: boolean;
   autodrive: boolean;
   calm: boolean;
   clockMs: number; // game time, stopped while paused
@@ -96,6 +102,7 @@ export interface IPresenterDeps {
   readonly state: Readonly<TGameStateWritable>;
   readonly rules: IRules;
   readonly tokens: ITokens;
+  readonly laps: ILapClock;
   readonly notes: INotes;
   readonly input: IInput;
   readonly status: IStatus;
@@ -113,7 +120,7 @@ export interface IPresenter {
 }
 
 export const createPresenter = (deps: IPresenterDeps): IPresenter => {
-  const { venue, mode, track, hud, ui, field, info, state, rules, tokens, notes, input, status } = deps;
+  const { laps, venue, mode, track, hud, ui, field, info, state, rules, tokens, notes, input, status } = deps;
   const car = field.cars[PLAYER];
   const { curvature, straight, count } = track.tables;
   const fieldSize = () => (field.state.enabled ? field.cars.length : 1);
@@ -189,6 +196,12 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
         case NOTE.rewind:
           say('rewind', C.rewind(a));
           break;
+        case NOTE.lap:
+          say('info', C.lap(lapTime(b)));
+          break;
+        case NOTE.lastLap:
+          say('info', C.lastLap);
+          break;
         case NOTE.crash:
           status.setback = true;
           break;
@@ -213,7 +226,8 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     if (phase === 'running' && !status.autodrive) {
       if (!status.steered && since < HINT_CONTROLS_MS) {
         const source = input.lastSource;
-        text = status.assist === 'pro' ? C.hintBrake : source === 'keys' ? C.hintKeys : source === 'touch' ? C.hintTouch : C.hintDesktop;
+        const real = source === 'keys' ? C.hintRealKeys : touch ? C.hintRealTouch : C.hintRealPointer;
+        text = status.assist === 'real' ? real : status.assist === 'pro' ? (touch ? C.hintBrakeTouch : C.hintBrake) : source === 'keys' ? C.hintKeys : source === 'touch' ? C.hintTouch : C.hintDesktop;
       }
       if (!status.boosted && shown.boostFromMs < 0 && since >= HINT_CONTROLS_MS && straight[cell(car.s)] === 1) shown.boostFromMs = clockMs;
       if (!status.boosted && shown.boostFromMs >= 0 && clockMs - shown.boostFromMs < HINT_BOOST_MS) text = touch ? C.hintBoostTouch : C.hintBoostDesktop;
@@ -293,8 +307,12 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       towing: car.tow01 > TOW_SHOWN,
       rewinds: state.rewinds,
       collected: state.collected,
-      tokens: tokens.tokens.length,
-      progress: Math.round(Math.min(1, Math.max(0, field.progress[PLAYER] / track.length)) * 1000) / 1000,
+      tokens: tokens.tokens.length * tokens.laps,
+      progress: Math.round((Math.max(0, field.progress[PLAYER]) / track.length) * 1000) / 1000 % 1,
+      lap: state.lap,
+      laps: state.laps,
+      lapMs: finished ? Math.round(state.lapMs) : Math.floor(state.lapMs / 100) * 100,
+      delta: Number.isNaN(laps.delta) || status.phase !== 'running' ? null : Math.round(laps.delta * 20) / 20,
       corner,
     });
   };
@@ -320,6 +338,9 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
         races: status.races,
         lights: status.lights,
         assist: status.assist,
+        laps: status.laps,
+        weather: status.weather,
+        replay: status.replay,
         autodrive: status.autodrive,
         calm: status.calm,
       });

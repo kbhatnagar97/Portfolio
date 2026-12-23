@@ -3,6 +3,7 @@ import { brand } from '../../brands';
 import { COPY, fill } from '../../content';
 import type { IHudSnapshot, IStore } from '../../contracts';
 import { points } from './format';
+import { Lap } from './Lap';
 import { useStoreValue } from './useStore';
 
 const F1 = brand('f1');
@@ -59,6 +60,7 @@ export const Standing = ({ hud }: { readonly hud: IStore<IHudSnapshot> }) => {
           </span>
         )}
       </p>
+      <Lap hud={hud} />
     </div>
   );
 };

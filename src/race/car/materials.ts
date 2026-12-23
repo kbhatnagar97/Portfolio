@@ -74,7 +74,9 @@ const DIRECT = 'getDirectionalLightInfo( directionalLight, directLight );';
 const SUN_LIGHTS = ShaderChunk.lights_fragment_begin.replace(DIRECT, `${DIRECT}\n\t\tdirectLight.color *= uSun;`);
 // sky light here is ambient plus hemisphere; reflections follow the environment map, which the world swaps in the tunnel
 const SKY_LIGHT = '#if defined( RE_IndirectDiffuse )\n\tirradiance *= uSky;\n#endif\n#include <lights_fragment_end>';
-const LIGHT_KEY = 'car-light-v1';
+const LIGHT_KEY = 'car-light-v2';
+/** The cars leave alpha 0 behind them: the post pipeline's motion blur keeps those pixels sharp. */
+export const CAR_MASK = 'gl_FragColor.a = 0.0;';
 
 // a three upgrade that moves an anchor would silently drop a patch; development stops on it instead
 const anchorIn = (source: string, include: string) => {
@@ -101,6 +103,7 @@ export const patch = <T extends Material>(material: T, name: string, light: ILig
     for (const [include, code] of [...(p.vertex ?? [])].reverse()) vertex = after(vertex, include, code);
     let fragment = after(shader.fragmentShader, 'common', `uniform float uSun;\nuniform float uSky;\n${p.fragmentHead ?? ''}`);
     for (const [include, code] of [...(p.fragment ?? [])].reverse()) fragment = after(fragment, include, code);
+    fragment = after(fragment, 'dithering_fragment', CAR_MASK);
     fragment = swap(fragment, 'lights_fragment_begin', SUN_LIGHTS);
     shader.vertexShader = vertex;
     shader.fragmentShader = swap(fragment, 'lights_fragment_end', SKY_LIGHT);

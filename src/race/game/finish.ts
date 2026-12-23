@@ -1,6 +1,6 @@
 // The short, celebratory finish (contracts IFinishView): a handful of numbers and one line to share, built once at the
 // line. Compete titles the place; collect, where the player drives alone, titles the points. Both count the tokens.
-import type { IFinishView, TVenueId, TVenueMode } from '../contracts';
+import type { IFinishView, TVenueId, TVenueMode, TWeather } from '../contracts';
 import { VENUES } from '../venues';
 import { GAME_COPY as C } from './copy';
 import { lapTime } from './format';
@@ -21,6 +21,10 @@ export interface IFinishFacts {
   readonly tokens: number;
   readonly bestCombo: number;
   readonly topKmh: number;
+  readonly laps: number;
+  readonly weather: TWeather;
+  readonly bestLapMs: number;
+  readonly lapRecord: boolean;
   readonly autodrive: boolean;
 }
 
@@ -46,6 +50,10 @@ export const finishView = (facts: IFinishFacts): IFinishView => {
     tokens: facts.tokens,
     bestCombo: facts.bestCombo,
     topKmh: facts.topKmh,
+    laps: facts.laps,
+    weather: facts.weather,
+    bestLap: lapTime(facts.bestLapMs),
+    lapRecord: facts.lapRecord,
     autodrive: facts.autodrive,
     share: C.share(raced ? C.place(position, fieldSize) : 'Finished', VENUES[venue].title, raceTime, points, url),
   };

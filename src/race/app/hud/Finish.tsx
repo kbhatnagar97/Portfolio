@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { COPY, fill } from '../../content';
-import type { IFinishView, IHudSnapshot, IRaceActions, IStore } from '../../contracts';
+import type { IFinishView, IHudSnapshot, IRaceActions, IStore, IUiSnapshot } from '../../contracts';
 import { GAME_COPY } from '../../game/copy';
 import { VENUES, type IVenueInfo } from '../../venues';
 import { medalFor, type TMedal } from '../../game/medal';
 import { Button } from './Button';
 import { points, tokensLabel } from './format';
+import { Setup } from './Setup';
 import { drawShareCard } from './shareCard';
 import { useStoreValue } from './useStore';
 
@@ -15,6 +16,7 @@ const ICONS = {
   overtake: <path d='M4 17l6-5-6-5M12 17l6-5-6-5' />,
   token: <path d='M12 3l7 9-7 9-7-9z' />,
   combo: <path d='M13 3L5 14h6l-1 7 8-11h-6z' />,
+  lap: <path d='M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 13V9M10 2h4' />,
   speed: <path d='M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-5' />,
 };
 
@@ -48,13 +50,14 @@ const Banner = ({ hud }: { readonly hud: IStore<IHudSnapshot> }) => {
 };
 
 /** After the celebration: the result in a handful of numbers and the three ways on, Race again first. */
-const Result = ({ result, other, actions }: { readonly result: IFinishView; readonly other: IVenueInfo; readonly actions: IRaceActions }) => {
+const Result = ({ view, result, other, actions }: { readonly view: IUiSnapshot; readonly result: IFinishView; readonly other: IVenueInfo; readonly actions: IRaceActions }) => {
   const id = useId();
   const again = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
   const raced = result.mode === 'compete' && result.fieldSize > 1;
   const gained = raced && result.gained > 0 ? (result.gained === 1 ? COPY.finish.gainedOne : fill(COPY.finish.gained, { n: result.gained })) : null;
   const best = result.best && !result.autodrive;
+  const fastest = result.lapRecord && !result.autodrive && !(best && result.laps === 1);
   const medal = medalFor(result.collected, result.tokens);
   // alone the tokens are the result, so the medal sits under the headline; in a field the place is the headline and
   // the medal stays with the tokens, where it can never contradict a win or a loss
@@ -89,10 +92,10 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
     <section className='hud-result' data-gold={!raced || result.position === 1 || undefined} aria-labelledby={id}>
       <i className='hud-flag' aria-hidden='true' />
       <p className='hud-result__venue'>{VENUES[result.venue].title}</p>
-      <h2 id={id} className='hud-result__title'>
+      <h2 id={id} className='hud-result__title' data-long={result.title.length > 6 || undefined}>
         {result.title}
       </h2>
-      {(underTitle || gained || best) && (
+      {(underTitle || gained || best || fastest) && (
         <p className='hud-result__tags'>
           {underTitle && (
             <span className='is-medal' data-medal={underTitle}>
@@ -101,6 +104,7 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
           )}
           {gained && <span>{gained}</span>}
           {best && <span className='is-best'>{COPY.finish.best}</span>}
+          {fastest && <span className='is-best'>{COPY.finish.lapRecord}</span>}
         </p>
       )}
       <dl className='hud-result__main'>
@@ -118,9 +122,11 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
       <ul className='hud-result__stats'>
         {raced && <Stat icon='overtake' value={String(result.overtakes)} label={COPY.finish.overtakes} />}
         <Stat icon='token' value={`${result.collected}/${result.tokens}`} label={tokensLabel(onTokens)} medal={onTokens} />
-        <Stat icon='combo' value={fill(COPY.hud.combo, { n: result.bestCombo })} label={COPY.finish.combo} />
-        {!raced && <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />}
+        {result.laps > 1 && <Stat icon='lap' value={result.bestLap} label={COPY.finish.bestLap} />}
+        {(result.laps === 1 || !raced) && <Stat icon='combo' value={fill(COPY.hud.combo, { n: result.bestCombo })} label={COPY.finish.combo} />}
+        {!raced && result.laps === 1 && <Stat icon='speed' value={String(result.topKmh)} label={COPY.finish.top} />}
       </ul>
+      <Setup view={view} actions={actions} />
       <div className='hud-result__actions'>
         <Button ref={again} className='hud-button hud-button--go' onClick={actions.restart}>
           {COPY.finish.again}
@@ -128,6 +134,7 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
         <a className='hud-button' href={other.page.path} data-hud>
           {fill(COPY.finish.play, { venue: other.title })}
         </a>
+        <Button onClick={() => actions.setReplay(true)}>{COPY.replay.watch}</Button>
         <Button onClick={share} aria-live='polite'>
           {copied ? COPY.finish.copied : COPY.finish.share}
         </Button>
@@ -139,6 +146,36 @@ const Result = ({ result, other, actions }: { readonly result: IFinishView; read
   );
 };
 
+/** Over a replay: what the picture is, and the way back to the result. */
+const Replay = ({ actions }: { readonly actions: IRaceActions }) => {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => close.current?.focus({ preventScroll: true }), []);
+  return (
+    <>
+      <p className='hud-replay'>{COPY.replay.label}</p>
+      <Button
+        ref={close}
+        className='hud-button hud-replay__close'
+        onClick={() => actions.setReplay(false)}
+        onKeyDown={(event) => event.key === 'Escape' && actions.setReplay(false)}
+      >
+        {COPY.replay.close}
+      </Button>
+    </>
+  );
+};
+
+interface IFinishProps {
+  readonly hud: IStore<IHudSnapshot>;
+  readonly view: IUiSnapshot;
+  readonly other: IVenueInfo;
+  readonly actions: IRaceActions;
+}
+
 /** Every finish is celebrated: the banner during the finish timeline, then the result once the game fills it. */
-export const Finish = ({ hud, result, other, actions }: { readonly hud: IStore<IHudSnapshot>; readonly result: IFinishView | null; readonly other: IVenueInfo; readonly actions: IRaceActions }) =>
-  result ? <Result key={result.id} result={result} other={other} actions={actions} /> : <Banner hud={hud} />;
+export const Finish = ({ hud, view, other, actions }: IFinishProps) => {
+  const result = view.phase === 'summary' ? view.result : null;
+  if (!result) return <Banner hud={hud} />;
+  if (view.replay) return <Replay actions={actions} />;
+  return <Result key={result.id} view={view} result={result} other={other} actions={actions} />;
+};

@@ -166,6 +166,35 @@ $touch: '(pointer: coarse)';
 }
 // #endregion
 
+// #region The lap: its number in a longer race, its time and the gap to the ghost when alone
+.hud-lap {
+  @extend %tile;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  font: 600 15px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.hud-lap__n span {
+  color: var(--muted);
+}
+
+.hud-lap__delta {
+  color: #ff7a6b;
+
+  &[data-up] {
+    color: #4be38f;
+  }
+}
+// #endregion
+
 // #region Pause, sound and the map, top right
 .hud-side {
   position: absolute;
@@ -590,6 +619,68 @@ $touch: '(pointer: coarse)';
   gap: 10px;
 }
 
+// the next race's three picks: on the game card, in the pause menu and under the result
+.hud-setup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hud-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: auto;
+
+  select {
+    min-height: 40px;
+    padding: 0 32px 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.07);
+    color: var(--text);
+    font: 500 14px/1 var(--sans);
+    cursor: pointer;
+    appearance: none;
+
+    &:hover {
+      background: rgb(255 255 255 / 0.13);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--sun);
+      outline-offset: 2px;
+    }
+  }
+
+  option {
+    background: #10131f;
+    color: #fff;
+  }
+
+  svg {
+    position: absolute;
+    right: 12px;
+    pointer-events: none;
+  }
+
+  @media (width < 400px) {
+    select {
+      padding: 0 26px 0 11px;
+      font-size: 13px;
+    }
+
+    svg {
+      right: 9px;
+    }
+  }
+}
+
+.hud-pause__next {
+  display: grid;
+  gap: 8px;
+}
+
 .hud-switch {
   gap: 12px;
   padding: 0 14px 0 18px;
@@ -824,6 +915,12 @@ $touch: '(pointer: coarse)';
   font: italic 900 clamp(64px, 11vw, 112px) / 0.94 var(--display); // the comma in 3,650 POINTS dips below the baseline
   text-transform: uppercase;
 
+  // a score with its word fits one line of the card
+  &[data-long] {
+    font-size: clamp(32px, 9.2vw, 62px);
+    white-space: nowrap;
+  }
+
   [data-gold] > & {
     color: var(--sun);
   }
@@ -927,6 +1024,40 @@ $touch: '(pointer: coarse)';
   }
 }
 
+// a replay: the label where television puts it, the way back at the foot
+.hud-replay {
+  @extend %tile;
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  font: italic 800 20px/1 var(--display);
+  text-transform: uppercase;
+
+  &::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ff3048;
+  }
+}
+
+.hud-replay__close {
+  position: absolute;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 40px); // over the footer's line
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(8 11 22 / 0.82);
+}
+
+.hud-result .hud-setup {
+  justify-content: center;
+}
+
 .hud-result__actions {
   display: flex;
   flex-wrap: wrap;
@@ -958,8 +1089,13 @@ $touch: '(pointer: coarse)';
     display: none;
   }
 
+  // one line between the car and the speed
   .hud-hint {
-    bottom: 150px;
+    bottom: calc(max(22px, env(safe-area-inset-bottom)) + 88px);
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 8px 14px;
+    font-size: 13px;
   }
 }
 

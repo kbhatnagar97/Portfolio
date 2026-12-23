@@ -14,7 +14,20 @@
     "map": "Track map",
     "lights": "Lights {n} of 5",
     "ready": "Ready",
-    "brakeNow": "Brake"
+    "brakeNow": "Brake",
+    "lap": "Lap {n}"
+  },
+  "setup": {
+    "length": "Race length",
+    "lap": "1 lap",
+    "laps": "{n} laps",
+    "weather": "Weather",
+    "weathers": { "dry": "Dry", "wet": "Rain" }
+  },
+  "replay": {
+    "watch": "Watch replay",
+    "close": "Back to result",
+    "label": "Replay"
   },
   "finish": {
     "again": "Race again",
@@ -29,6 +42,8 @@
     "combo": "Best combo",
     "top": "Top speed",
     "best": "Personal best",
+    "bestLap": "Best lap",
+    "lapRecord": "New best lap",
     "gained": "{n} places gained",
     "gainedOne": "1 place gained",
     "medals": { "gold": "Gold medal", "silver": "Silver medal", "bronze": "Bronze medal" },
@@ -41,6 +56,7 @@
     "play": "Play {venue}",
     "home": "Portfolio home",
     "driving": "Driving",
+    "next": "Next race",
     "camera": "Camera",
     "cameras": {
       "chase": "Chase",
@@ -70,6 +86,10 @@
     "pro": {
       "name": "Pro",
       "note": "You brake too: Space, S or the down arrow."
+    },
+    "real": {
+      "name": "Real",
+      "note": "No help. The tyres slide, the brakes lock and the walls are close."
     }
   },
   "notice": {

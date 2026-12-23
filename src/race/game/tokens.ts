@@ -57,6 +57,7 @@ export const layTokens = (track: ITrack): IToken[] => {
 };
 
 export interface ITokens extends ITokenField {
+  laps: number; // of the race: its tokens are a lap's, this many times
   /** A new race, or the car moved: every token stands again and the next one is the first ahead of the car. */
   restart(car: Readonly<IRivalState>): void;
   /** A rewind to the race time on clock: tokens taken later stand again, and the next one is the first ahead of the car. */
@@ -74,14 +75,17 @@ export const createTokens = (track: ITrack): ITokens => {
   const takenAt = new Float64Array(count).fill(NaN);
   const cursor = { next: 0 };
 
-  // race distance is s on the lap from the line on, and negative on the grid: every token lies ahead of the grid
+  // race distance is s from the line on, negative on the grid; every lap lays the same tokens again. next counts them
+  // over the whole race, so its lap and its place in the lap both come out of it
+  const at = (k: number) => tokenS[k % count] + Math.floor(k / count) * track.length;
   const firstAhead = (car: Readonly<IRivalState>) => {
-    let i = 0;
-    while (i < count && tokenS[i] <= car.progress) i++;
-    cursor.next = i;
+    let k = Math.max(0, Math.floor(car.progress / track.length)) * count;
+    while (at(k) <= car.progress) k++;
+    cursor.next = k;
   };
 
   return {
+    laps: 1,
     tokens,
     taken,
     restart(car) {
@@ -98,8 +102,10 @@ export const createTokens = (track: ITrack): ITokens => {
       firstAhead(car);
     },
     reach(car, clock) {
-      while (cursor.next < count && tokenS[cursor.next] <= car.progress) {
-        const i = cursor.next++;
+      while (count > 0 && at(cursor.next) <= car.progress) {
+        const i = cursor.next++ % count;
+        // the first gate of a lap stands every other one up again behind the car
+        if (i === 0 && cursor.next > count) taken.fill(0);
         if (Math.abs(tokenD[i] - car.d) > CATCH_M) continue;
         taken[i] = 1;
         takenAt[i] = clock.raceS;

@@ -13,6 +13,8 @@ export const NOTE = {
   crash: 10,
   light: 11, // a: lamps lit
   go: 12,
+  lap: 13, // a: the lap completed, b: its time in ms
+  lastLap: 14, // as lap: one more to go
 } as const;
 
 const SIZE = 64;

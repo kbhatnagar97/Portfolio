@@ -13,7 +13,10 @@ import { REACH_MARGIN, type IPedals, type IVehicle } from './vehicle';
 export const ASSIST_FACTORS: Readonly<Record<TAssistMode, readonly [number, number] | null>> = {
   assisted: [0.96, 0.98],
   pro: null,
+  real: null,
 };
+const REAL_TOUCH = 1.7; // a finger's travel to full lock, against the target steering's whole road
+const REAL_STEADY = 0.6; // Space takes this much off the hands while it brakes
 const KEY_RATE_SLOW = 5; // m/s the target moves under a held key, easing to the fast rate at 300 km/h
 const KEY_RATE_FAST = 3;
 const STEER_BUILD_S = 0.25; // keys build the target's sideways speed over this long and let it ease out as long
@@ -154,7 +157,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       steer.locked = false;
     } else {
       steer.sinceSteer += dt;
-      if (driver.mode !== 'pro') release(dt);
+      if (driver.mode === 'assisted') release(dt);
     }
     if (steer.locked) steer.target = lp.d + steer.offset;
     else steer.offset = steer.target - lp.d;
@@ -239,6 +242,23 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
     pedals.brake = Math.max(pedals.brake, Math.min(1, (car.speed - kiss) / KISS_SPAN));
   };
 
+  /** Real: the hands turn the front wheels; the mouse band and a finger's travel both end at full lock. */
+  const steerFreely = (frame: Readonly<IInputFrame>) => {
+    let u = 0;
+    if (frame.touchLive) u = frame.touchU * REAL_TOUCH;
+    else if (frame.steerAxis !== 0) u = frame.steerAxis;
+    else if (frame.pointerLive) u = Math.sign(frame.steerU) * Math.abs(frame.steerU) ** 1.35; // fine near the middle
+    if (frame.steady) u *= REAL_STEADY;
+    pedals.free = true;
+    pedals.wheel = Math.min(1, Math.max(-1, u));
+    // what the traffic reads as the player's intent, and where the rails would pick up again
+    steer.target = car.d + car.vd * 0.4;
+    steer.offset = steer.target - lp.d;
+    pedals.target = steer.target;
+    pedals.targetRate = 0;
+    pedals.targetAccel = 0;
+  };
+
   const driver: IDriver = {
     mode: 'assisted',
     autodrive: false,
@@ -250,7 +270,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       line.sample(lp);
       steer.target = car.d;
       steer.offset = car.d - lp.d;
-      steer.locked = driver.mode !== 'pro';
+      steer.locked = driver.mode === 'assisted';
       steer.live = false;
       steer.kind = 'none';
       steer.sinceSteer = 0;
@@ -269,14 +289,18 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       follow();
       pedals.drive = driver.launch;
       pedals.boost = frame.boost;
+      pedals.free = false;
       if (driver.autodrive) {
         autodrive(frame, dt);
         status.pushing = false;
         status.holding = false;
         status.stoppedS = 0;
       } else {
-        steerByInput(frame, dt);
-        aim();
+        if (driver.mode === 'real') steerFreely(frame);
+        else {
+          steerByInput(frame, dt);
+          aim();
+        }
         pedals.brake = frame.steady ? 1 : frame.brake;
         pedals.throttle = frame.charge * (pedals.brake > 0.05 ? 0 : 1);
         steer.zeroCharge = (steer.zeroCharge + dt) * (frame.charge > 0 ? 0 : 1);

@@ -124,6 +124,7 @@ const carState = (): ICarState => ({
   throttle: 0,
   brake: 0,
   charge: 0,
+  tyres: new Float32Array(4),
   slip: 0,
   pushing: false,
   onKerb: false,
@@ -201,7 +202,7 @@ export default async (stage: HTMLElement) => {
   const field: IFieldState = { info: RIVALS, rivals: states, prev: states, order: new Uint8Array(12), playerProgress: 0, enabled: true };
   // place: the race position the wheel's display shows, until ICarRigProps carries it
   const props: ICarRigProps & { place: number } = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: 'chase', calm: false, effects: true, place: 0 };
-  const postFrame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
+  const postFrame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), ground: new Vector3(), turned: new Quaternion(), dt: 0, timeS: 0, calm: false };
   const point = new Vector3();
 
   const place = (state: ICarState, s: number, d: number, kmh: number) => {

@@ -1,6 +1,7 @@
 import { createAudio } from '../audio';
-import { createCameraRig, createCar, createRivals } from '../car';
+import { createCameraRig, createCar, createGhost, createRivals } from '../car';
 import type { TDriveKey, TRaceTestHooks } from '../contracts';
+import { createFx } from '../fx';
 import { createGame } from '../game';
 import { probeWebgl2 } from '../probe';
 import { hud, ui } from '../store';
@@ -54,6 +55,8 @@ export default async (stage: HTMLElement) => {
     rig,
     game,
     audio: engine.own(createAudio()),
+    fx: engine.own(createFx(venue.id)),
+    ghost: venue.mode === 'collect' ? engine.own(createGhost()) : null,
   };
   engine.watch({ lost: () => {}, restored: () => {}, failed: () => console.error('[race lab] the WebGL context did not come back') });
   await engine.prepare(parts, () => {});
@@ -105,6 +108,8 @@ export default async (stage: HTMLElement) => {
     },
     setTier: (name) => engine.governor.lock(name),
     setAssist: (mode) => game.setAssist(mode),
+    setRace: (laps, weather) => game.setRace(laps, weather),
+    setReplay: (on) => void game.setReplay(on),
     setField: (on) => game.setField(on),
     setIntro,
     autopilot: (on) => game.setAutodrive(on),

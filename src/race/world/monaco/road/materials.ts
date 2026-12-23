@@ -4,6 +4,7 @@
 import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, Vector2, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { GRID, TUNNEL } from '../../../track/monaco/data';
 import { shadedLights } from '../sun';
+import { SURFACE_PARS, SURFACE_REFLECTION, SURFACE_UNIFORMS, SURFACE_VERTEX, SURFACE_VERTEX_PARS } from '../../surface';
 import { PATTERN, RAIL, SURFACE, TUNNEL_SHELL } from './layout';
 import { GROUND, GROUND_COLUMNS, groundBands } from './shade';
 import { ASPHALT_MEAN, type TRoadTextures } from '../../road/textures';
@@ -168,6 +169,9 @@ const ROAD_PAINT = /* glsl */ `
 float roadRough = 0.86;
 float roadBump = 1.0;
 float roadSun = 1.0;
+float roadPolish = 0.0;
+float roadWater = 0.0;
+vec2 roadRipple = vec2( 0.0 );
 {
   float s = vTrack.x;
   float d = vTrack.y;
@@ -192,6 +196,12 @@ float roadSun = 1.0;
     rubber *= 0.75 + 0.25 * roadNoise( vec2( s * 0.2, d * 3.0 ) );
     paint *= 1.0 - 0.3 * rubber;
     roadRough -= 0.16 * rubber;
+    // tar seams between paving runs, and the dark streaks cars drag into the braking zones
+    float seam = roadInside( abs( d + 0.2 ), 0.0, 0.018, aaD ) + roadInside( abs( fract( s / 38.0 + 0.3 ) - 0.5 ) * 38.0, 0.0, 0.02, aaS );
+    paint *= 1.0 - 0.35 * clamp( seam, 0.0, 1.0 );
+    float drag = roadNoise( vec2( s * 0.018, d * 5.5 ) ) * roadNoise( vec2( s * 0.07 + 4.0, d * 1.7 ) );
+    paint *= 1.0 - 0.3 * smoothstep( 0.32, 0.6, drag ) * ( 1.0 - smoothstep( edge - 1.2, edge - 0.2, out_ ) );
+    roadPolish = 0.12 + 0.1 * patches + 0.12 * rubber;
     // red and white kerbs inside the edge line; their contrast fades with speed so the stripes never strobe
     float kerb = step( 0.5, d >= 0.0 ? vKerbs.x : vKerbs.y ) * roadInside( out_, edge - 0.9, edge, aaD );
     float contrast = 1.0 - 0.75 * smoothstep( 20.0, 50.0, uSpeed );
@@ -219,6 +229,14 @@ float roadSun = 1.0;
     paint = mix( paint, lines, white );
     roadRough = mix( roadRough, 0.5, white );
     roadBump = mix( roadBump, 0.4, white );
+    // wet: the film darkens the stone and shines, standing water drowns its grain; the tunnel stays dry
+    float wet = uWet * ( 1.0 - tunnelCover( s, 18.0 ) );
+    roadWater = roadPuddle( s, d, edge ) * ( 1.0 - 0.6 * max( white, kerb ) ) * ( 1.0 - tunnelCover( s, 18.0 ) );
+    paint *= 1.0 - wet * mix( 0.34, 0.1, max( white, kerb ) );
+    roadPolish = mix( mix( roadPolish, 0.7, wet ), 0.98, roadWater );
+    roadRough = mix( mix( roadRough, 0.32, wet ), 0.06, roadWater );
+    roadBump *= mix( 1.0 - 0.45 * wet, 0.04, roadWater );
+    if ( uRain > 0.0 && length( vViewPosition ) < 34.0 ) roadRipple = uRain * wet * ( 0.25 + roadWater ) * ( roadRings( vRoadAt.xz * 2.6 ) + roadRings( vRoadAt.zx * 1.9 + 5.0 ) );
   } else if ( surface < ${f(SURFACE.pitLane - 0.5)} ) {
     // pavement slabs with mortar joints, each slab its own tone
     vec2 slab = vec2( s / 0.6, d / 0.4 );
@@ -319,18 +337,19 @@ export const createRoadMaterials = (textures: TRoadTextures, shade: Texture, lap
   const share = (shader: WebGLProgramParametersWithUniforms) => Object.assign(shader.uniforms, uniforms);
 
   const road = new MeshStandardMaterial({ map: textures.asphalt, normalMap: textures.asphaltNormal, normalScale: new Vector2(0.55, 0.55), roughness: 1, metalness: 0 });
-  patch(road, 'road-surface', (shader) => {
+  patch(road, 'road-surface-v2', (shader) => {
     share(shader);
+    Object.assign(shader.uniforms, SURFACE_UNIFORMS);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_COMMON}\nattribute vec4 aEdges;\nattribute vec2 aKerbs;\nvarying vec4 vEdges;\nvarying vec2 vKerbs;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_ASSIGN}\nvEdges = aEdges;\nvKerbs = aKerbs;`);
+      .replace('#include <common>', `#include <common>\n${VERTEX_COMMON}\n${SURFACE_VERTEX_PARS}\nattribute vec4 aEdges;\nattribute vec2 aKerbs;\nvarying vec4 vEdges;\nvarying vec2 vKerbs;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_ASSIGN}\n${SURFACE_VERTEX}\nvEdges = aEdges;\nvKerbs = aKerbs;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${ROAD_FRAGMENT_PARS}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACE_PARS}\n${ROAD_FRAGMENT_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${ROAD_PAINT}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roadRough, 0.04, 1.0 );')
       .replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * roadBump;'))
       .replace('#include <lights_fragment_begin>', shadedLights('roadSun'))
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${tunnelLight('vTrack.y', '0.0')}`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SURFACE_REFLECTION}\n${tunnelLight('vTrack.y', '0.0')}`);
   });
 
   const solid = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide });

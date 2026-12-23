@@ -44,7 +44,8 @@ const isSavedRace = (race: unknown): race is ISavedRace => {
 };
 
 export const prefs = {
-  sound: () => read('race-sound') === 'on',
+  // on unless turned off: it starts with the press on Start, beside a toggle that stays on screen
+  sound: () => read('race-sound') !== 'off',
   setSound: (on: boolean) => write('race-sound', on ? 'on' : 'off'),
 
   // the tier the governor settled on last visit: the next visit starts there and skips calibration

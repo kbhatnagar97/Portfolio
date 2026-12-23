@@ -16,6 +16,11 @@ const GRIP_G = 2.4; // a touch over the real cars: short, quick laps
 const GRIP_AERO_G = 0.0005; // g per (m/s)²
 const GRIP_CAP_G = 4;
 const AERO_CAP_V2 = (GRIP_CAP_G - GRIP_G) / GRIP_AERO_G; // v² where grip reaches its cap
+/** What the road leaves of the tyres' grip: 1 dry, less in the rain. An array, so reading it boxes nothing. */
+const surface = Float64Array.of(1);
+export const setSurfaceGrip = (share: number) => {
+  surface[0] = share;
+};
 export const TOP_SPEED = 120; // m/s, faster than any corner allows
 
 /**
@@ -29,14 +34,19 @@ export const accel = (v: number, throttle: number, brake: number, drive: number,
   ENGINE_BRAKE * (1 - throttle) -
   brake * brakeCapability(v);
 
+/** What the engine alone can push at speed v, and what the air and the drivetrain hold back, m/s². */
+export const driveAt = (v: number, power: number) => Math.min(DRIVE_CAP, power / Math.max(v, 1));
+export const dragAt = (v: number, throttle: number, drag: number) => drag * v * v + ROLLING * Math.min(1, v) + ENGINE_BRAKE * (1 - throttle) * Math.min(1, v);
+
 /** Deceleration of the brakes alone at full pedal, m/s² at speed v. */
-export const brakeCapability = (v: number) => Math.min(BRAKE_CAP_G, BRAKE_G + BRAKE_AERO_G * v * v) * G;
+export const brakeCapability = (v: number) => surface[0] * Math.min(BRAKE_CAP_G, BRAKE_G + BRAKE_AERO_G * v * v) * G;
 
 /** Lateral grip in m/s² at speed v under a corner's grip scale. */
-export const gripLimit = (v: number, grip: number) => grip * G * Math.min(GRIP_CAP_G, GRIP_G + GRIP_AERO_G * v * v);
+export const gripLimit = (v: number, grip: number) => surface[0] * grip * G * Math.min(GRIP_CAP_G, GRIP_G + GRIP_AERO_G * v * v);
 
 /** Highest speed at which a path of curvature k (1/m) holds under a grip scale: v² |k| = gripLimit(v). */
-export const cornerSpeed = (k: number, grip: number) => {
+export const cornerSpeed = (k: number, dryGrip: number) => {
+  const grip = dryGrip * surface[0];
   const a = Math.abs(k);
   if (a < 1e-6) return TOP_SPEED;
   const den = a - G * grip * GRIP_AERO_G;

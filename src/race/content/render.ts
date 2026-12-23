@@ -48,6 +48,7 @@ const venueCard = (venue: IVenueInfo) =>
     '<div class="venue__go">',
     `<a class="venue__play" href="${esc(venue.page.path)}">${esc(fill(page.play, { venue: venue.title }))}</a>`,
     '<div class="venue__slot" data-start-slot></div>',
+    '<div class="venue__setup" data-race-setup></div>',
     '</div>',
     '</li>',
   ].join('');

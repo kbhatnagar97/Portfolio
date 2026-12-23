@@ -20,8 +20,8 @@ export const DUEL = DUEL_RIVAL + 1; // its car id
 const DUEL_POWER = 0.92;
 export const AUTODRIVE_FACTOR = 0.95;
 const TEAM_EDGE = 1.02; // the player's team mate is this much quicker than the rest, as the player's own car
-/** Numbers per car in a field snapshot: s, d, speed, vd, energy, distance, tow, gear. */
-export const SNAPSHOT_PER_CAR = 8;
+/** Numbers per car in a field snapshot: s, d, speed, vd, energy, distance, tow, gear, yaw off the road's heading. */
+export const SNAPSHOT_PER_CAR = 9;
 const AUTODRIVE_REACTION_S = 0.2;
 const REACTION_MIN_S = 0.18;
 const REACTION_SPAN_S = 0.14;
@@ -54,6 +54,7 @@ export interface IField {
   readonly contacts: IContacts;
   readonly progress: Float64Array; // by car id, metres of race distance from the start line
   readonly finishS: Float64Array; // by car id, seconds from lights out, NaN until the line
+  laps: number; // of the race; set before grid()
   /** Every car on its grid slot, the drivers reset with this race's seed. */
   grid(seed: number): void;
   /** Tests: the player's car at s on the line at speed, the rivals ahead in grid order at the same speed. */
@@ -222,12 +223,13 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
     }
   };
 
-  /** The line crossed after one lap: the finish time inside the step, and the cool down for a rival. */
+  /** The line crossed after the last lap: the finish time inside the step, and the cool down for a rival. */
   const finish = (id: number, dt: number) => {
     const car = cars[id];
     const after = progress[id];
-    if (!Number.isNaN(finishS[id]) || after < length) return;
-    finishS[id] = clock.raceS - (dt * (after - length)) / Math.max(1e-6, after - lastProgress[id]);
+    const line = length * field.laps;
+    if (!Number.isNaN(finishS[id]) || after < line) return;
+    finishS[id] = clock.raceS - (dt * (after - line)) / Math.max(1e-6, after - lastProgress[id]);
     car.finished = true;
     car.finishMs = finishS[id] * 1000;
     if (id === PLAYER) return;
@@ -238,6 +240,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
   };
 
   const field: IField = {
+    laps: 1,
     state,
     cars,
     vehicles,
@@ -263,7 +266,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
       }
       lanes();
       resetRace();
-      pace.reset(startAt);
+      pace.reset(startAt, field.laps);
       for (let p = 0; p < count; p++) order[p] = (p + 1) % count;
       sort();
       state.playerProgress = progress[PLAYER];
@@ -283,7 +286,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
         cars[id].progress = progress[id];
         drivers[id].reset(id + 1, 0);
       }
-      pace.reset(startAt);
+      pace.reset(startAt, field.laps);
       sort();
       state.playerProgress = progress[PLAYER];
     },
@@ -344,6 +347,8 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
         out[k + 5] = car.distance;
         out[k + 6] = car.tow01;
         out[k + 7] = car.gear;
+        const off = car.yaw - trackTables.heading[Math.min(trackTables.count - 1, Math.floor(car.s))];
+        out[k + 8] = off - 2 * Math.PI * Math.round(off / (2 * Math.PI));
       }
       out[at + count * SNAPSHOT_PER_CAR] = clock.raceS;
     },
@@ -356,7 +361,10 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
         progress[id] = startAt[id] + car.distance;
         lastProgress[id] = progress[id];
         car.progress = progress[id];
-        if (!full) continue;
+        if (!full) {
+          vehicles[id].turn(from[k + 8]);
+          continue;
+        }
         car.vd = from[k + 3];
         car.energy01 = from[k + 4];
         car.tow01 = from[k + 6];

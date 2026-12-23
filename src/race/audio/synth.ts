@@ -1,4 +1,5 @@
 import type { TCue } from '../contracts';
+import { weather } from '../fx/weather';
 import type { ISoundFrame } from './index';
 import { db, reap, seeded } from './util';
 
@@ -13,7 +14,8 @@ export interface ISynth {
 const RAMP_S = 0.03; // setTargetAtTime constant for the 30 Hz updates: no zipper noise
 const MASTER = db(-6);
 const ENGINE = db(-10);
-const TYRES = db(-8);
+const TYRES = db(-10);
+const SQUEAL = db(-16);
 const WIND = db(-14);
 const KERB = db(-12);
 // the race layers stay under the engine: they colour it, never cover it (brief 13)
@@ -22,7 +24,10 @@ const TOW = db(-19);
 const NEAR = db(-15);
 const MUSIC = db(-16);
 const MAX_VOICES = 8;
-const HARMONICS = 24;
+const RIVAL = db(-15);
+const RAIN = db(-25);
+const CYCLE = 6; // a V6 fires six times a cycle, over two turns of the crank
+const HARMONICS = CYCLE * 22;
 // the two band passes keep about a quarter of the pulse train's peak, so they are lifted back before the body sine joins
 const FORMANT_LIFT = 4;
 
@@ -89,13 +94,22 @@ export const createSynth = (ctx: AudioContext): ISynth => {
     return node;
   };
 
-  // engine: a pulse train at the firing frequency f0 = rpm / 20 reads as firing strokes, where stacked saws read as a
-  // synth pad; two formants, a body sine an octave down, a soft clip, then a low pass the throttle opens
+  // engine: one turn of the wave is a whole engine cycle, six firing pulses of slightly different strength, so the
+  // pitch is the firing frequency f0 = rpm / 20 and the rasp under it is the two banks and the uneven cylinders, as in
+  // a real V6. Two formants for the exhaust, a body sine an octave down, combustion noise gated by the pulses, a soft
+  // clip, then a low pass the throttle opens.
   const firing = ctx.createOscillator();
-  // equal cosine harmonics sum to a band limited impulse train
-  const harmonics = new Float32Array(HARMONICS + 1).fill(1);
-  harmonics[0] = 0;
-  firing.setPeriodicWave(ctx.createPeriodicWave(harmonics, new Float32Array(HARMONICS + 1)));
+  const uneven = seeded(33);
+  const harmonics = new Float32Array(HARMONICS + 1);
+  const phases = new Float32Array(HARMONICS + 1);
+  for (let k = 1; k <= HARMONICS; k++) {
+    const order = k % CYCLE === 0 ? 1 : k % (CYCLE / 2) === 0 ? 0.42 : 0.07 + 0.13 * uneven();
+    const roll = 1 / (1 + (k / (CYCLE * 9)) ** 2);
+    harmonics[k] = order * roll;
+    if (k % CYCLE) phases[k] = order * roll * (uneven() - 0.5);
+  }
+  const cycleWave = ctx.createPeriodicWave(harmonics, phases);
+  firing.setPeriodicWave(cycleWave);
   const body = oscillator('sine', 100);
   const formants = gain(FORMANT_LIFT);
   const shaper = ctx.createWaveShaper();
@@ -109,10 +123,52 @@ export const createSynth = (ctx: AudioContext): ISynth => {
   formants.connect(shaper);
   body.connect(gain(db(-12))).connect(shaper);
   shaper.connect(engineTone).connect(engineLevel).connect(shiftDip).connect(drive);
+  const combustion = loop();
+  const gate = gain(0);
+  firing.connect(gain(0.9)).connect(gate.gain);
+  combustion.connect(filter('bandpass', 1700, 0.8)).connect(gate).connect(formants);
+  // the turbine: a thin whistle that follows the revs and the throttle
+  const turbo = oscillator('sine', 5200);
+  const turboLevel = gain(0);
+  turbo.connect(turboLevel).connect(shiftDip);
+
+  // the car nearest by: the same engine through the air, its pitch bent by how fast the gap closes
+  const other = ctx.createOscillator();
+  other.setPeriodicWave(cycleWave);
+  const otherLevel = gain(0);
+  const otherTone = filter('lowpass', 1200);
+  other.connect(filter('bandpass', 900, 0.9)).connect(otherTone).connect(otherLevel).connect(drive);
+
+  // under cover the walls throw it all back: a second of dense echoes that close down as they fade
+  const echo = ctx.createConvolver();
+  const tail = ctx.createBuffer(2, Math.round(ctx.sampleRate * 1.1), ctx.sampleRate);
+  for (let side = 0; side < 2; side++) {
+    const data = tail.getChannelData(side);
+    const random = seeded(11 + side);
+    let soft = 0;
+    for (let i = 0; i < data.length; i++) {
+      const at = i / data.length;
+      soft += (random() * 2 - 1 - soft) * (0.7 - 0.55 * at);
+      data[i] = soft * (1 - at) ** 3;
+    }
+  }
+  echo.buffer = tail;
+  const echoLevel = gain(0);
+  drive.connect(echoLevel).connect(echo).connect(master);
+
+  const rain = loop();
+  const rainLevel = gain(0);
+  rain.connect(filter('highpass', 2600, 0.5)).connect(rainLevel).connect(master);
 
   const tyres = loop();
   const tyreLevel = gain(0);
   tyres.connect(filter('bandpass', 1100, 1.5)).connect(tyreLevel).connect(drive);
+  // the squeal: rubber sticking and letting go, two rough tones close together that rise as the slide grows
+  const squeal = [oscillator('sawtooth', 780), oscillator('sawtooth', 823)];
+  const squealTone = filter('bandpass', 1500, 2.2);
+  const squealLevel = gain(0);
+  for (const voice of squeal) voice.connect(squealTone);
+  squealTone.connect(squealLevel).connect(drive);
 
   const wind = loop();
   const windTone = filter('lowpass', 300);
@@ -144,7 +200,9 @@ export const createSynth = (ctx: AudioContext): ISynth => {
   nearAir.connect(nearTone).connect(nearLevel).connect(drive);
 
   const start = ctx.currentTime;
-  for (const source of [firing, body, kerb, whine]) source.start(start);
+  for (const source of [firing, body, kerb, whine, turbo, other, ...squeal]) source.start(start);
+  combustion.start(start, 0.6);
+  rain.start(start, 0.1);
   tyres.start(start);
   wind.start(start, 0.5);
   boostAir.start(start, 0.25);
@@ -231,6 +289,32 @@ export const createSynth = (ctx: AudioContext): ISynth => {
     }
   };
 
+  /** The stands at the flag: a crowd's roar, swelling and dying away. */
+  const cheer = (peak: number) =>
+    play((t, s, n) => {
+      for (const [frequency, q] of [[620, 0.9], [1150, 1.4]] as const) {
+        const source = loop();
+        const band = filter('bandpass', frequency, q);
+        const level = gain(0);
+        level.gain.setValueAtTime(0, t);
+        level.gain.linearRampToValueAtTime(peak, t + 0.7);
+        level.gain.setTargetAtTime(0, t + 1.6, 1.1);
+        source.connect(band).connect(level).connect(cues);
+        source.start(t, Math.random());
+        source.stop(t + 6);
+        s.push(source);
+        n.push(source, band, level);
+      }
+    });
+  /** Unburnt fuel lighting in the exhaust as the throttle shuts: a few short cracks. */
+  const crackle = () =>
+    play((t, s, n) => {
+      const count = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < count; i++) burst(s, n, t + i * 0.045 + Math.random() * 0.03, 0.035, 0.1 + Math.random() * 0.12, 'bandpass', 500 + Math.random() * 700, undefined, 1.4);
+    });
+  let throttle = 0;
+  let near = 0;
+
   const recipes: Record<TCue, (strength: number) => void> = {
     light: () => play((t, s, n) => tone(s, n, t, 880, 0.08, 0.25)),
     go: () => play((t, s, n) => burst(s, n, t, 0.3, 0.5, 'lowpass', 400)),
@@ -271,8 +355,14 @@ export const createSynth = (ctx: AudioContext): ISynth => {
         tone(s, n, t, 440, 0.4, 0.06, 'sawtooth');
       }),
     best: () => chord([523.25, 659.25, 784, 1046.5], 0.03, 0.6, 0.1),
-    finish: () => chord([523.25, 784], 0.04, 0.5, 0.1),
-    win: () => chord([523.25, 659.25, 784, 1046.5, 1318.5], 0.07, 1.2, 0.09),
+    finish: () => {
+      chord([523.25, 784], 0.04, 0.5, 0.1);
+      cheer(0.16);
+    },
+    win: () => {
+      chord([523.25, 659.25, 784, 1046.5, 1318.5], 0.07, 1.2, 0.09);
+      cheer(0.3);
+    },
     shift: () => {
       const t = ctx.currentTime;
       shiftDip.gain.cancelScheduledValues(t);
@@ -294,7 +384,23 @@ export const createSynth = (ctx: AudioContext): ISynth => {
       const t = ctx.currentTime;
       const f0 = (4000 + frame.rpm01 * 8000) / 20;
       const speed01 = Math.min(1, frame.speed01);
-      firing.frequency.setTargetAtTime(f0, t, RAMP_S);
+      firing.frequency.setTargetAtTime(f0 / CYCLE, t, RAMP_S);
+      turbo.frequency.setTargetAtTime(3000 + 4200 * frame.rpm01, t, RAMP_S * 3);
+      turboLevel.gain.setTargetAtTime(0.012 * frame.throttle * frame.rpm01, t, RAMP_S * 3);
+      if (throttle > 0.6 && frame.throttle < 0.25 && frame.rpm01 > 0.45) crackle();
+      throttle = frame.throttle;
+      const slide = Math.min(1, Math.max(0, (frame.slip01 - 0.25) / 0.6)) * (1 - 0.8 * weather.wet);
+      squeal[0].frequency.setTargetAtTime(700 + 260 * slide + 40 * Math.sin(t * 9), t, RAMP_S);
+      squeal[1].frequency.setTargetAtTime(742 + 275 * slide + 40 * Math.sin(t * 7.3), t, RAMP_S);
+      squealLevel.gain.setTargetAtTime(SQUEAL * slide * Math.min(1, speed01 * 4), t, RAMP_S);
+      // closing raises its note and leaving drops it, as a passing car's does
+      const doppler = 1 + Math.max(-0.12, Math.min(0.12, (frame.near01 - near) * 3));
+      near = frame.near01;
+      other.frequency.setTargetAtTime((f0 / CYCLE) * 0.94 * doppler, t, 0.08);
+      otherTone.frequency.setTargetAtTime(500 + 2600 * frame.near01, t, RAMP_S);
+      otherLevel.gain.setTargetAtTime(RIVAL * frame.near01, t, 0.06);
+      rainLevel.gain.setTargetAtTime(frame.enclosed ? 0 : RAIN * weather.rain, t, 0.2);
+      echoLevel.gain.setTargetAtTime(frame.enclosed ? 0.55 : 0, t, 0.12);
       body.frequency.setTargetAtTime(f0 / 2, t, RAMP_S);
       engineTone.frequency.setTargetAtTime(900 + 3600 * frame.throttle, t, RAMP_S);
       engineLevel.gain.setTargetAtTime(ENGINE * (0.3 + 0.7 * frame.throttle), t, RAMP_S);

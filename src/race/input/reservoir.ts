@@ -8,6 +8,7 @@ const MOMENTUM_SHARE = 0.5; // inertia after the finger lifts is not the visitor
 const CHARGE_HOLD_S = 0.25;
 const CHARGE_TAU_S = 1.2;
 const BRAKE_HOLD_S = 0.1;
+const BRAKE_DROP_TAU_S = 0.04;
 const BRAKE_TAU_S = 0.35;
 const EMPTY = 0.01;
 const PUSH_LEVEL = 0.95;
@@ -76,7 +77,8 @@ export const createReservoirs = (): IReservoirs => {
       if (brake > 0) {
         state.brake += (brake - state.brake) * (1 - Math.exp(-dt / brakeTau));
         state.lastBack = now;
-      } else if (now - state.lastBack > BRAKE_HOLD_S) state.brake *= Math.exp(-dt / BRAKE_TAU_S);
+      } else if (throttle > 0) state.brake *= Math.exp(-dt / BRAKE_DROP_TAU_S); // power asked for: the foot is off the brake
+      else if (now - state.lastBack > BRAKE_HOLD_S) state.brake *= Math.exp(-dt / BRAKE_TAU_S);
       if (state.brake < EMPTY) state.brake = 0;
 
       if (state.charge < PUSH_LEVEL) state.fullSince = -1;

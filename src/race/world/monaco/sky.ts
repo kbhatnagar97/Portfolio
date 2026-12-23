@@ -27,9 +27,9 @@ import type { IBuildJob, IGpuResident, ILoadQuality } from '../../contracts';
 import { createRandom } from '../random';
 import { GROUND_FILL, SKY_FILL, SUN_COLOR, SUN_DIRECTION, SUN_INTENSITY } from './sun';
 
-// Preetham sky tuned for golden hour: deep blue overhead, warm haze and a bright glow round the low sun.
-const TURBIDITY = 8;
-const RAYLEIGH = 2.2;
+// Preetham sky tuned for late afternoon: blue overhead, a pale warm haze and a glow round the sun.
+const TURBIDITY = 4;
+const RAYLEIGH = 1.5;
 const MIE_COEFFICIENT = 0.005;
 const MIE_G = 0.88;
 const SKY_SCALE = 3000; // the cube camera's far plane must reach the corners of this box
@@ -46,6 +46,7 @@ const ENV_FLOOR = 0.08; // reflections at the swap, half way through each portal
 const OPEN_ENV = 0.5;
 
 export interface ISky extends IGpuResident {
+  light: number; // share of the open sky's reflections: rain cloud takes some of it
   readonly horizon: Color; // linear radiance just above the horizon, averaged round the compass: the fog colour
   jobs(): IBuildJob[];
   /** Crossfades city and tunnel reflections through a dark midpoint and slides the tunnel lamps past the car. */
@@ -160,11 +161,11 @@ const createCityReflection = () => {
 
 // GDD 15.1: a dim shell with floodlights high on the right, warm and cool in turn, and a fainter row on the left.
 const createTunnelReflection = () => {
-  const warm = new Color(2.6, 1.7, 0.85);
-  const cool = new Color(1.5, 1.8, 2.3);
-  const faint = new Color(0.35, 0.38, 0.42);
+  const warm = new Color(6, 4.3, 2.6);
+  const cool = new Color(3.6, 4, 4.8);
+  const faint = new Color(1, 0.95, 0.85);
   // mirrored so its inside faces the camera, as the city scene's faces do, and both share one program
-  const parts = [painted(new SphereGeometry(30, 24, 12).scale(-1, 1, 1), flat(new Color(0.05, 0.045, 0.04)))];
+  const parts = [painted(new SphereGeometry(30, 24, 12).scale(-1, 1, 1), flat(new Color(0.16, 0.14, 0.115)))];
   for (let i = 0; i < LAMPS; i++) {
     const angle = i * LAMP_STEP;
     for (const [x, colour] of [[3.5, i % 2 ? warm : cool], [-4.5, faint]] as const) {
@@ -291,14 +292,21 @@ export const createSky = (deps: ISkyDeps): ISky => {
     ];
   };
 
+  let light = 1;
   return {
+    get light() {
+      return light;
+    },
+    set light(share) {
+      light = share;
+    },
     horizon,
     jobs: () => captureJobs(deps.renderer),
     setTunnel(tunnel01, heading, s) {
       const inside = tunnel01 >= 0.5;
       const target = inside ? tunnel : city;
       if (target) scene.environment = target.texture;
-      scene.environmentIntensity = inside ? ENV_FLOOR + (1 - ENV_FLOOR) * (2 * tunnel01 - 1) : OPEN_ENV - (OPEN_ENV - ENV_FLOOR) * 2 * tunnel01;
+      scene.environmentIntensity = inside ? ENV_FLOOR + (1 - ENV_FLOOR) * (2 * tunnel01 - 1) : light * OPEN_ENV - (light * OPEN_ENV - ENV_FLOOR) * 2 * tunnel01;
       // tilt the lamp ring back as the car moves, then turn the tube onto the road's heading
       if (inside) scene.environmentRotation.set((((s % (2 * LAMP_SPACING)) / (2 * LAMP_SPACING)) * 2 * LAMP_STEP), heading, 0, 'XYZ');
       else scene.environmentRotation.set(0, 0, 0);

@@ -4,7 +4,7 @@
 // fireworks, the race's token gates and the track builder's road into the one scene the integration draws: the far
 // band first through its own 9 km projection, then a depth reset and the depth twins, then the track world under the
 // tier's far plane and the haze. The race's moments set the fireworks off.
-import { FogExp2, Quaternion, Scene, Vector2, Vector3 } from 'three';
+import { Color, FogExp2, Quaternion, Scene, Vector2, Vector3 } from 'three';
 import type { IWorld, IWorldDeps } from '../contracts';
 import { onMoment, type IMoment } from '../game/moments';
 import { createBackdrop, HAZE } from './backdrop';
@@ -16,6 +16,7 @@ import { createFlags } from './flags';
 import { createFloodlights } from './floodlights';
 import { createFountains } from './fountains';
 import { createNeon } from './neon';
+import { createOvercast, type IOvercastLook } from './overcast';
 import { createPlace, type TSide } from './place';
 import { createRoad } from './road';
 import { createSkylights } from './skylights';
@@ -56,6 +57,9 @@ const CROSSING_M = 40; // a step longer than this is a cut or a rewind, not driv
 const CAR_KEY_FLOOR = 0.6;
 // and the banks of lamps on both sides fill the cars far more than the dark sky fills the street
 const CAR_FILL = 4;
+
+// low cloud over the Strip, lit from below by it
+const OVERCAST: IOvercastLook = { haze: new Color(0.034, 0.028, 0.034), cloud: new Color(0.05, 0.036, 0.042), shade: new Color(0.008, 0.008, 0.013), density: 7 };
 
 /** The world as the contract has it, plus where the Sphere stands, for the lab's shots. */
 export interface IWorldWithLandmarks extends IWorld {
@@ -98,6 +102,11 @@ export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
   scene.fog.color.copy(sky.horizon);
   scene.add(backdrop.mesh, city.mesh, sphere.mesh, neon.mesh, fountains.lake, fountains.jets, skylights.mesh, fireworks.points, band.reset, city.twin, sphere.twin);
   scene.add(sun.root, structures.mesh, flags.mesh, trackside.mesh, gates.mesh, road.root);
+
+  const overcast = createOvercast(scene, OVERCAST, (wet) => {
+    sky.clear(!wet);
+    sun.dim(wet ? 0.72 : 1, 1);
+  });
 
   // The fireworks' planned places, worked out once the lap is laid out; written in place, so firing allocates nothing.
   const at = new Vector3();
@@ -230,6 +239,7 @@ export const createWorld = (deps: IWorldDeps): IWorldWithLandmarks => {
     },
     dispose() {
       unsubscribe();
+      overcast.dispose();
       road.dispose();
       fireworks.dispose();
       skylights.dispose();

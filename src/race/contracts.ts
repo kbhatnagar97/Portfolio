@@ -22,8 +22,12 @@ import type { TBrandId } from './brands';
 export type TTierName = 'high' | 'medium' | 'low';
 export type TQuality = TTierName | 'auto';
 export type TCameraMode = 'chase' | 'tcam' | 'cockpit';
-export type TCameraShot = 'intro' | 'race' | 'finish';
-export type TAssistMode = 'assisted' | 'pro'; // assisted: the car brakes for corners; pro: the visitor brakes
+export type TCameraShot = 'intro' | 'race' | 'finish' | 'replay'; // replay: the television cameras round the lap
+/** assisted: the car brakes for corners and holds the line; pro: the visitor brakes; real: no line at all, the visitor
+ * turns the front wheels and the tyres decide (sim/handling.ts). */
+export type TAssistMode = 'assisted' | 'pro' | 'real';
+export type TWeather = 'dry' | 'wet';
+export type TLaps = 1 | 3 | 5;
 export type TPhase = 'intro' | 'grid' | 'lights' | 'running' | 'paused' | 'finish' | 'summary';
 export type TPauseReason = 'menu' | 'hidden' | 'lost';
 export type TRenderMode = 'loading' | '3d' | 'poster';
@@ -225,6 +229,7 @@ export interface ICarState extends ICarSnapshot {
   brake: number; // applied after assists, 0..1
   charge: number; // throttle reservoir from input, 0..1 (rivals: their throttle)
   slip: number; // grip excess, 0..1: the car slides wide and scrubs speed
+  readonly tyres: Float32Array; // FL FR RL RR: how hard each one slides on the road, 0..1; the smoke and the marks it leaves
   pushing: boolean;
   onKerb: boolean;
   kerbSide: number; // 1 left, -1 right, 0 none
@@ -466,6 +471,24 @@ export interface ISaveV3 {
   readonly assist: TAssistMode;
   readonly camera: TCameraMode;
   readonly calm: boolean | null; // null follows prefers-reduced-motion
+  readonly laps?: TLaps; // missing in saves from before the choice: one dry lap
+  readonly weather?: TWeather;
+  readonly long?: { readonly [laps: number]: ISavedRace | null }; // the best over 3 and 5 laps, which score more than one
+}
+
+/** One lap to chase, a sample every GHOST_STEP_M metres of lap (game/laps.ts). */
+export interface IGhostLap {
+  readonly ms: number;
+  readonly t: readonly number[]; // seconds since the lap began
+  readonly d: readonly number[]; // metres across
+}
+
+/** The ghost car as its view needs it. */
+export interface IGhostPose {
+  visible: boolean;
+  readonly position: Vector3;
+  heading: number;
+  gap: number; // metres of lap ahead of the player, negative behind
 }
 
 // Game, owned by the play lane
@@ -473,6 +496,11 @@ export interface ISaveV3 {
 export interface IGameState {
   phase: TPhase;
   assist: TAssistMode;
+  laps: TLaps;
+  weather: TWeather;
+  lap: number; // 1..laps, the one being driven
+  lapMs: number; // this lap's time so far
+  bestLapMs: number; // the quickest whole lap of this race, NaN before one
   autodrive: boolean;
   races: number; // races started this session
   raceMs: number; // game time since lights out: stops while paused
@@ -502,6 +530,7 @@ export type TGameEvent =
   | { readonly type: 'contact'; impact: number } // barrier, normal impact speed
   | { readonly type: 'scrape' } // a barrier scrape started
   | { readonly type: 'finish'; timeMs: number; position: number; points: number; best: boolean; autodrive: boolean }
+  | { readonly type: 'lap'; lap: number; ms: number; best: boolean } // a lap completed, the last one included
   | { readonly type: 'shift'; gear: number }
   | { readonly type: 'kerb' }; // kerb entry above 80 km/h
 
@@ -553,6 +582,8 @@ export interface IGame extends IDisposable {
   readonly prev: Readonly<ICarSnapshot>; // the step before car
   readonly field: Readonly<IFieldState>;
   readonly tokens: Readonly<ITokenField>;
+  readonly ghost: Readonly<IGhostPose>;
+  readonly replaying: boolean; // the race just run plays back behind the result
   readonly input: IInput; // the key router feeds drive keys here
   readonly view: Object3D; // the game's own 3D bits (chequered flag confetti at the finish); mount adds it to world.scene
   jobs(): IBuildJob[]; // pace tables and tokens
@@ -570,6 +601,8 @@ export interface IGame extends IDisposable {
   endCelebration(): void; // mount's finish timeline reached its end state: phase summary, ui.result filled
   setCalibrating(on: boolean): void; // the governor is measuring on the grid: lights out waits for it, by at most 1.0 s
   setAssist(mode: TAssistMode): void; // honoured on the grid, in pause and in the summary
+  setRace(laps: TLaps, weather: TWeather): void; // honoured at once before the lights, else for the next race
+  setReplay(on: boolean): boolean; // after the finish: play the race back, or return to where it ended; false when there is none
   setAutodrive(on: boolean): void; // the rivals' driver steers the player's car, overtakes included; never saved as a best
   setCalm(on: boolean): void;
   setEffects(share: number): void; // particle share from the tier, 0..1
@@ -632,6 +665,10 @@ export interface IHudSnapshot {
   readonly collected: number; // tokens collected this race
   readonly tokens: number; // tokens on the lap
   readonly progress: number; // player s / length in steps of 0.001
+  readonly lap: number;
+  readonly laps: number;
+  readonly lapMs: number; // this lap, floored to 100 ms
+  readonly delta: number | null; // seconds against the ghost at this point of the lap, steps of 0.05; null without one
   readonly corner: ICornerAdvice | null; // the next corner within 400 m, null on the way out of one
 }
 
@@ -661,6 +698,10 @@ export interface IFinishView {
   readonly tokens: number;
   readonly bestCombo: number;
   readonly topKmh: number;
+  readonly laps: number;
+  readonly weather: TWeather;
+  readonly bestLap: string; // '0:58.318', the race's quickest lap
+  readonly lapRecord: boolean; // and the quickest on this device
   readonly autodrive: boolean;
   readonly share: string; // plain text for Copy result
 }
@@ -679,6 +720,9 @@ export interface IUiSnapshot {
   readonly races: number; // game: races started this session
   readonly lights: number; // game: lamps lit 0..5, -1 when out or hidden
   readonly assist: TAssistMode; // game
+  readonly laps: TLaps; // game: chosen for the next race
+  readonly weather: TWeather; // game
+  readonly replay: boolean; // game: the replay is on screen
   readonly autodrive: boolean; // game
   readonly camera: TCameraMode; // integration
   readonly sound: boolean; // integration
@@ -705,6 +749,8 @@ export interface IRaceActions {
   restart(): void; // R, Race again
   rewind(): void; // Backspace and the touch Rewind button: about 5 s back, 3 a race
   setAssist(mode: TAssistMode): void;
+  setRace(laps: TLaps, weather: TWeather): void;
+  setReplay(on: boolean): void;
   setAutodrive(on: boolean): void;
   setCamera(mode: TCameraMode): void;
   cycleCamera(): void; // C
@@ -780,7 +826,8 @@ export interface ITier {
   readonly pixelBudget: number; // most drawing buffer pixels
   readonly msaa: 0 | 2 | 4;
   readonly bloomScale: 0 | 0.25 | 0.5; // bloom chain start size as a share of the render size
-  readonly radialBlur: boolean;
+  readonly motionBlur: boolean;
+  readonly mirror: 0 | 0.33 | 0.5; // the road's reflection pass as a share of the render size, 0 none
   readonly haze: boolean;
   readonly particles: number; // share of spark and confetti particles drawn
   readonly shadowMapSize: 512 | 1024 | 2048;
@@ -864,6 +911,8 @@ export type TRaceTestHooks = {
   seek(metres: number, speedKmh?: number): void; // the player's car on the racing line, rivals placed ahead, camera snapped
   setCamera(mode: TCameraMode): void;
   setTier(name: TTierName): void;
+  setRace(laps: TLaps, weather: TWeather): void;
+  setReplay(on: boolean): void;
   setAssist(mode: TAssistMode): void;
   setField(on: boolean): void;
   setIntro(t01: number): void; // the hero dive at a fixed point, for screenshots

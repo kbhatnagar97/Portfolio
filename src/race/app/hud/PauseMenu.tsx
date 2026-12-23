@@ -5,6 +5,7 @@ import type { IVenueInfo } from '../../venues';
 import { Button } from './Button';
 import { Choice } from './Choice';
 import { ASSISTS, CAMERAS, QUALITIES } from './options';
+import { Setup } from './Setup';
 import { Switch } from './Switch';
 import { useDialogFocus } from './useDialogFocus';
 
@@ -87,6 +88,10 @@ const Menu = ({ view, other, actions, onResume }: IMenuProps & { readonly onResu
         </a>
       </div>
       <Choice legend={COPY.pause.driving} options={ASSISTS} value={view.assist} onChange={actions.setAssist} />
+      <div className='hud-pause__next'>
+        <p className='hud-choice__legend'>{COPY.pause.next}</p>
+        <Setup view={view} actions={actions} driving={false} />
+      </div>
       <div className='hud-pause__pair'>
         <Choice legend={COPY.pause.camera} options={CAMERAS} value={view.camera} onChange={actions.setCamera} />
         <Choice legend={COPY.pause.quality} options={QUALITIES} value={view.quality} onChange={actions.setQuality} />

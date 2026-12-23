@@ -4,7 +4,7 @@
 // car on the grid into the chase camera as the car leaves the lights, and orbits the car once it crosses the line. The race modules do
 // the drawing through their public APIs; this file builds them in small slices, runs the frame loop while the lap is
 // on screen, steps the tier down on slow frames and hands the stage back to the 2D lap whenever the GPU goes away.
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 import { createCameraRig, createCar, createRivals } from '../../race/car';
 import type { ICarRigProps, ICarSnapshot, ILightProbe, ITier, ITrackCoord, TPanelSignal, TTierName } from '../../race/contracts';
 import { fontsReady } from '../../race/engine/fonts';
@@ -136,7 +136,7 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     // #region Frame
     const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
     const props: ICarRigProps = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: 'chase', calm: reducedMotion, effects: true };
-    const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: reducedMotion };
+    const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), ground: new Vector3(), turned: new Quaternion(), dt: 0, timeS: 0, calm: reducedMotion };
     let gameS = 0;
     let dive = 0;
     let lens: (typeof LENS)[keyof typeof LENS] = LENS.wide;
@@ -247,6 +247,8 @@ export const createDriveView = async (host: HTMLElement, stage: IDriveStage, gpu
     };
     const draw = (dt: number, warm: boolean) => {
       frame.speedKmh = car.pose.speed * 3.6;
+      frame.ground.copy(car.pose.position);
+      frame.turned.copy(car.pose.quaternion);
       car.anchors.exhaust.getWorldPosition(frame.exhaust);
       frame.dt = dt;
       frame.timeS = gameS;

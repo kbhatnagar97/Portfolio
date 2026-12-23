@@ -7,7 +7,7 @@ import type { ITokenField } from '../contracts';
 import type { IPlace } from './place';
 
 const CAPACITY = 512; // a lap's tokens; the short Las Vegas lap lays about 130, Monaco's collect mode more
-const ARCH = { half: 1.5, height: 1.8, tube: 0.05 }; // metres: as wide as the game's catch either side of the token
+const ARCH = { half: 1.5, height: 1.8, tube: 0.034 }; // metres: as wide as the game's catch either side of the token
 const RICH = 25; // points: a token worth more lies off the racing line
 const GOLD = new Color(2.6, 1.7, 0.45); // linear radiance, over the bloom threshold
 const MAGENTA = new Color(2.6, 0.55, 2);
@@ -22,10 +22,15 @@ export interface ITokenGates {
 }
 
 export const createTokenGates = (place: Pick<IPlace, 'point' | 'heading'>, time: { value: number }): ITokenGates => {
-  const material = new MeshBasicMaterial();
+  const material = new MeshBasicMaterial({ transparent: true, depthWrite: false });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
-    shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
+    // an arch thins out as it reaches the camera, so the one being driven through never crosses the picture as a bar
+    shader.fragmentShader = `varying float vNear;\n${shader.fragmentShader}`.replace('#include <opaque_fragment>', 'diffuseColor.a *= vNear;\n#include <opaque_fragment>');
+    shader.vertexShader = `uniform float uTime;\nvarying float vNear;\n${shader.vertexShader}`.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nvNear = smoothstep( 3.0, 13.0, - mvPosition.z );',
+    ).replace(
       '#include <begin_vertex>',
       // each arch breathes on its own beat, keyed off where it stands
       '#include <begin_vertex>\ntransformed *= 1.0 + 0.06 * sin( uTime * 4.0 + instanceMatrix[3].x * 0.3 );',
@@ -33,7 +38,7 @@ export const createTokenGates = (place: Pick<IPlace, 'point' | 'heading'>, time:
   };
   material.customProgramCacheKey = () => 'world-token-gates';
   // the upper half of a ring, stretched to the gate's width and height, standing on the road
-  const geometry = new TorusGeometry(1, ARCH.tube, 6, 16, Math.PI).scale(ARCH.half, ARCH.height, 1);
+  const geometry = new TorusGeometry(1, ARCH.tube, 8, 36, Math.PI).scale(ARCH.half, ARCH.height, 1);
   const mesh = new InstancedMesh(geometry, material, CAPACITY);
   mesh.name = 'token gates';
   mesh.frustumCulled = false; // the arches spread round the whole lap

@@ -1,14 +1,14 @@
 import { Color, DirectionalLight, HemisphereLight, Object3D, ShaderChunk, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { ITier } from '../../contracts';
 
-// A bright evening, golden hour on race weekend: the sun low in the west (azimuth 277.4, elevation 15 degrees) and warm.
-// It is dimmer than the first Monaco game's higher sun, so a stronger sky fill keeps the shade bright and blue.
-export const SUN_DIRECTION = new Vector3(-0.958, 0.259, -0.124).normalize();
-export const SUN_COLOR = new Color('#ffbe7d');
-export const SUN_INTENSITY = 3.4;
-export const SKY_FILL = new Color('#9fb6ec');
-export const GROUND_FILL = new Color('#7a5c44');
-const FILL_INTENSITY = 0.8; // the light patches scale it by sky visibility, so it fades in the tunnel
+// A late afternoon on race weekend: a warm sun in the west (azimuth 277.4, elevation 31 degrees), high enough to reach
+// the road between the buildings, over a soft blue sky fill.
+export const SUN_DIRECTION = new Vector3(-0.85, 0.515, -0.11).normalize();
+export const SUN_COLOR = new Color('#ffd7a6');
+export const SUN_INTENSITY = 4.3;
+export const SKY_FILL = new Color('#ccd6e8');
+export const GROUND_FILL = new Color('#b08e6a');
+const FILL_INTENSITY = 0.95; // the light patches scale it by sky visibility, so it fades in the tunnel
 const LIGHT_DISTANCE = 60; // from the car toward the sun, inside the shadow camera's far plane
 
 /** The lights chunk with the sun's direct light scaled by a GLSL expression: how baked shade reaches a material. */
@@ -104,6 +104,8 @@ export interface ISun {
   readonly root: Object3D; // light, its target and the hemisphere fill
   follow(position: Vector3): void; // re-centres the car's shadow box on whole shadow texels
   setTier(tier: ITier): void; // map size and box only: no compile
+  /** Shares of the dry strength: rain cloud takes the key light and spreads it over the sky. */
+  dim(key: number, sky: number): void;
   dispose(): void;
 }
 
@@ -150,6 +152,10 @@ export const createSun = (tier: ITier): ISun => {
       light.position.copy(target).addScaledVector(SUN_DIRECTION, LIGHT_DISTANCE);
     },
     setTier,
+    dim(key, open) {
+      light.intensity = SUN_INTENSITY * key;
+      fill.intensity = FILL_INTENSITY * open;
+    },
     dispose() {
       light.shadow.map?.dispose();
       light.dispose();

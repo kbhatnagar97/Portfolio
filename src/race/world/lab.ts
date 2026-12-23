@@ -222,7 +222,7 @@ export default async (stage: HTMLElement) => {
     pose.speed = shot.kmh / 3.6;
   };
 
-  const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
+  const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), ground: new Vector3(), turned: new Quaternion(), dt: 0, timeS: 0, calm: false };
   const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
   const render = (timeS: number, dt: number, warm = false) => {
     world.update(camera, pose, timeS);

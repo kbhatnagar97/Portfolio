@@ -24,6 +24,8 @@ const HOLD_OVER_M = 30; // a rival this far ahead of its plan holds under the pl
 const HOLD_SHARE = 0.85;
 const BEHIND_M = 30; // a passed rival stays this far back
 const BEHIND_PACE = 0.85;
+const ADRIFT_M = 260; // over several laps a passed car this far back picks up, or the player would lap it
+const ADRIFT_PACE = 1.24;
 const MOVING_MS = 20; // a player slower than this, spun or crawling, is passed again
 const CAP_MIN_MS = 15;
 
@@ -31,14 +33,14 @@ export interface IPaceDirector {
   /** By race place, 0 the leader: the player's race distance at which the car in that place is caught. */
   readonly catchAt: Float64Array;
   /** A new race: the catch point of every place from where the player starts. */
-  reset(startAt: Float64Array): void;
+  reset(startAt: Float64Array, laps: number): void;
   /** One step: every running rival's corner share, engine share and give way, from its place and lead on the player. */
   step(order: Uint8Array, progress: Float64Array, finishS: Float64Array, dt: number): void;
 }
 
 /** Race time of a casual lap at each metre of race distance from the grid, by metre from `from`. */
-const casualTimes = (track: ITrack, line: ILine, from: number) => {
-  const metres = Math.ceil(track.length - from) + 1;
+const casualTimes = (track: ITrack, line: ILine, from: number, laps: number) => {
+  const metres = Math.ceil(track.length * laps - from) + 1;
   const times = new Float64Array(metres);
   const ask: IAssistQuery = { s: 0, speed: 0, factor: CASUAL.factor, assist: 0 };
   let speed = 0;
@@ -69,11 +71,11 @@ export const createPaceDirector = (
 
   return {
     catchAt,
-    reset(startAt) {
+    reset(startAt, laps) {
       pace.fill(1);
       if (rivals === 0) return;
       const from = startAt[player];
-      const times = casualTimes(track, line, from);
+      const times = casualTimes(track, line, from, laps);
       const lastS = times[times.length - 1] - LEADER_LEFT_S;
       for (let place = 0; place < rivals; place++) {
         const atS = FIRST_CATCH_S + ((lastS - FIRST_CATCH_S) * (rivals - 1 - place)) / Math.max(1, rivals - 1);
@@ -102,7 +104,7 @@ export const createPaceDirector = (
         } else if (lead > -BEHIND_M) {
           want = BEHIND_PACE;
           if (speed > MOVING_MS) driver.cap = speed - 1;
-        }
+        } else if (lead < -ADRIFT_M) want = ADRIFT_PACE;
         pace[id] += (Math.min(PACE_MAX, Math.max(PACE_MIN, want)) - pace[id]) * ease;
         driver.factor = Math.min(FACTOR_MAX, baseFactor[id] * pace[id]);
         driver.push = Math.min(1, pace[id]);

@@ -108,8 +108,13 @@ vec3 crowd( vec2 m ) {
   // a phone held up, its screen a cool dot that comes and goes
   float phone = step( 0.93, cityHash( cell + 29.0 ) ) * step( 0.5, sin( uTime * ( 0.7 + h ) + h * 40.0 ) );
   near += vec3( 0.7, 0.85, 1.0 ) * 1.8 * phone * ( 1.0 - smoothstep( 0.05, 0.05 + soft, length( vec2( f.x - 0.12, ( f.y - 0.4 ) * 1.55 ) ) ) );
-  // far off, a dark crowd that shifts in colour block by block and sparkles with the phones' average
-  vec3 far = mix( vec3( 0.06, 0.05, 0.06 ), vec3( 0.18, 0.1, 0.09 ), cityHash( floor( q / 5.0 ) ) ) + vec3( 0.04, 0.05, 0.06 );
+  // far off, people a pixel or two across: a grain of shirts that keeps its size on screen and settles to its mean
+  // each way has its own size, as a stand seen along its length packs people tighter than rows
+  vec2 level = max( vec2( 0.0 ), log2( fw * 1.8 ) );
+  vec2 coarse = exp2( floor( level ) );
+  vec3 grain = mix( shirtOf( cityHash( floor( q / coarse ) + 17.0 ) ), shirtOf( cityHash( floor( q / ( coarse * 2.0 ) ) + 17.0 ) ), fract( max( level.x, level.y ) ) );
+  grain *= 0.35 + 0.65 * cityHash( floor( q / coarse ) + 3.0 );
+  vec3 far = mix( grain * 0.6, vec3( 0.1, 0.08, 0.085 ), 0.3 + 0.4 * smoothstep( 0.0, 5.0, max( level.x, level.y ) ) ) + vec3( 0.012, 0.015, 0.02 );
   return mix( near, far, smoothstep( 0.3, 0.7, soft ) );
 }
 // the row standing at the fence, seen from the track: heads and shoulders, arms up as the wave goes by; 0 between them

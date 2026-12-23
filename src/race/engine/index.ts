@@ -1,6 +1,8 @@
 import type { WebGLRenderer } from 'three';
 import type { IRaceAudio } from '../audio';
 import type { ICameraRig, ICarView, IDisposable, IGame, IGovernor, ILoadQuality, IRaceStats, IRivalViews, ITier, IWorld, TRenderMode, TTierName } from '../contracts';
+import type { IGhostView } from '../car/ghost';
+import type { IFx } from '../fx';
 import { restStats } from '../testing';
 import { createGpu, type IContextHandlers } from './gpu';
 import { runJobs } from './jobs';
@@ -26,6 +28,8 @@ export interface IEngineParts {
   readonly rig: ICameraRig;
   readonly game: IGame;
   readonly audio: IRaceAudio;
+  readonly fx: IFx;
+  readonly ghost: IGhostView | null;
 }
 
 export interface IEngine {
@@ -73,6 +77,7 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
     parts.world.setTier(tier);
     parts.car.setTier(tier);
     parts.rivals.setTier(tier);
+    parts.fx.setTier(tier);
     parts.rig.camera.far = tier.far;
     parts.rig.camera.updateProjectionMatrix();
     parts.game.setEffects(calm ? 0 : tier.particles);
@@ -86,14 +91,16 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
     own: gpu.own,
     async prepare(next, onProgress) {
       parts = next;
-      const { world, car, rivals, rig, game } = next;
-      world.scene.add(car.root, rivals.root, game.view);
-      await runJobs([...world.jobs(), ...car.jobs(), ...rivals.jobs(), ...game.jobs()], BUILD_SLICE_MS, (share) => onProgress(share * 0.9));
+      const { world, car, rivals, rig, game, fx, ghost } = next;
+      world.scene.add(car.root, rivals.root, game.view, fx.root);
+      if (ghost) world.scene.add(ghost.root);
+      await runJobs([...world.jobs(), ...car.jobs(), ...rivals.jobs(), ...(ghost?.jobs() ?? []), ...game.jobs()], BUILD_SLICE_MS, (share) => onProgress(share * 0.9));
       const pipeline = gpu.own(createPost(renderer, world.scene, rig.camera, deps.floatBuffers));
       const frames = createLoop({ ...next, renderer, post: pipeline, governor, onSteady: deps.onSteady }, governor.tier);
       post = pipeline;
       loop = frames;
       frames.calm = calm;
+      fx.setCalm(calm);
       frames.intro(intro, true);
       early.forEach((on, reason) => frames.hold(reason, on));
       applyTier(governor.tier);
@@ -131,6 +138,7 @@ export const createEngine = (deps: IEngineDeps): IEngine => {
       calm = on;
       if (loop) loop.calm = on;
       parts?.game.setEffects(on ? 0 : governor.tier.particles);
+      parts?.fx.setCalm(on);
     },
     watch(handlers) {
       gpu.watch({

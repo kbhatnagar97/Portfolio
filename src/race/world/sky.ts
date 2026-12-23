@@ -214,6 +214,7 @@ export interface ISky extends IGpuResident {
   // allocation and compiles first; the capture later, when the GPU has worked through them and its first draw is cheap
   jobs(): { readonly prepare: IBuildJob[]; readonly capture: IBuildJob[] };
   follow(camera: PerspectiveCamera): void;
+  clear(on: boolean): void; // off under rain cloud, which hides the stars and the ranges
 }
 
 export interface ISkyDeps {
@@ -374,6 +375,9 @@ export const createSky = (deps: ISkyDeps): ISky => {
 
   return {
     dome,
+    clear(on) {
+      dome.visible = on;
+    },
     horizon: HORIZON,
     jobs: () => captureJobs(deps.renderer),
     follow(camera) {

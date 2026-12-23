@@ -5,6 +5,7 @@
 import { Frustum, Group, Matrix4, Mesh, Sphere, Vector3, type BufferAttribute, type Material, type Object3D, type PerspectiveCamera } from 'three';
 import type { IBuildJob, IGpuResident, ITier, IWorldDeps, TPanelSignal } from '../../../contracts';
 import { CHUNK, createChunkSet } from '../chunks';
+import { VIEW_LAYER } from '../../surface';
 import { createBoards } from './boards';
 import { createLayout, FENCE_LAYOUT, PIECE_M, ROAD_LAYOUT, SOLID_LAYOUT, type IPieceBuild } from './layout';
 import { createRoadMaterials } from './materials';
@@ -109,6 +110,7 @@ export const createRoad = (deps: IWorldDeps): IRoad => {
     mesh.frustumCulled = false; // chunk runs are culled here
     mesh.receiveShadow = shadows;
     mesh.matrixAutoUpdate = false;
+    if (ground) mesh.layers.set(VIEW_LAYER);
     root.add(mesh);
     const slots: [IGroup, IGroup] = [{ start: 0, count: 0, materialIndex: 0 }, { start: 0, count: 0, materialIndex: 0 }];
     ribbons.push({ mesh, ground, from, to, slots, lists: [[], [slots[0]], [slots[0], slots[1]]] });

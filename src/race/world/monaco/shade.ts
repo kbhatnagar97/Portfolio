@@ -13,7 +13,7 @@ const PROBE_HEIGHT = 0.6; // a car's body
 const SMOOTH = 12; // metres either side, two passes: no hard sun and shade swaps at speed (WCAG 2.3.1)
 const PORTAL = 10; // the tunnel probe eases over 20 m centred on each portal
 const SKY_PORTAL = 12.5; // sky visibility eases over 25 m
-const SKY_DEEP = 0.12; // sky visibility deep in the tunnel
+const SKY_DEEP = 0.26; // sky visibility deep in the tunnel
 const TUNNEL_HALF_WIDTH = 12; // sunAt reads 0 at any height across the covered road
 const BOX = 10; // numbers per box
 

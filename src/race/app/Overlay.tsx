@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import type { IOverlayProps as IStoreProps, TPhase } from '../contracts';
 import { VENUES } from '../venues';
 import './hud.scss';
@@ -9,6 +10,7 @@ import type { ITrackMap } from './hud/map';
 import { Notice } from './hud/Notice';
 import { PauseMenu } from './hud/PauseMenu';
 import { Popup } from './hud/Popup';
+import { Setup } from './hud/Setup';
 import { Speed } from './hud/Speed';
 import { Standing } from './hud/Standing';
 import { TouchPad } from './hud/TouchPad';
@@ -17,6 +19,7 @@ import { useStore } from './hud/useStore';
 
 export interface IOverlayProps extends IStoreProps {
   readonly map: ITrackMap;
+  readonly setup: Element | null; // on the page's own game card: the next race's choices
 }
 
 const ON_TRACK: ReadonlySet<TPhase> = new Set(['grid', 'lights', 'running', 'paused']);
@@ -27,13 +30,14 @@ const DRIVING: ReadonlySet<TPhase> = new Set(['grid', 'lights', 'running']);
  * standing, the speed and the map at the edges and one moment at a time in the middle; the flag swaps all of it for
  * the celebration and then the result.
  */
-export default function Overlay({ hud, ui, actions, map }: IOverlayProps) {
+export default function Overlay({ hud, ui, actions, map, setup }: IOverlayProps) {
   const view = useStore(ui);
   const { phase, notice } = view;
   const live = notice === 'lost' || notice === 'slow' ? notice : null;
   const other = VENUES[view.venue === 'monaco' ? 'vegas' : 'monaco'];
   return (
     <div className='hud' data-phase={phase} data-camera={view.camera} data-calm={view.calm || view.reducedMotion || undefined}>
+      {setup && phase === 'intro' && createPortal(<Setup view={view} actions={actions} />, setup)}
       {ON_TRACK.has(phase) && (
         <>
           <Standing hud={hud} />
@@ -53,7 +57,7 @@ export default function Overlay({ hud, ui, actions, map }: IOverlayProps) {
       )}
       {(phase === 'finish' || phase === 'summary') && (
         <>
-          <Finish hud={hud} result={phase === 'summary' ? view.result : null} other={other} actions={actions} />
+          <Finish hud={hud} view={view} other={other} actions={actions} />
           <div className='hud-side'>
             <SoundButton sound={view.sound} actions={actions} />
           </div>

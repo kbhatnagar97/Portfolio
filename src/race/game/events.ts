@@ -25,6 +25,7 @@ export const createEvents = (): IEvents => {
     contact: { type: 'contact', impact: 0 },
     scrape: { type: 'scrape' },
     finish: { type: 'finish', timeMs: 0, position: 0, points: 0, best: false, autodrive: false },
+    lap: { type: 'lap', lap: 0, ms: 0, best: false },
     shift: { type: 'shift', gear: 0 },
     kerb: { type: 'kerb' },
   };

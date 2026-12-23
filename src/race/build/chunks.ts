@@ -27,7 +27,8 @@ const SHARED: readonly (readonly [chunk: string, modules: readonly string[]])[] 
       ...inFolder('/src/journey/wheel/model', 'fonts shapes textures materials marks frame grips rear board controls display dash wheel'),
       ...inFolder('/src/race', 'brands/registry brands/index brands/decal game/moments'),
       ...inFolder('/src/race/track', 'corners tables track'),
-      ...inFolder('/src/race/world', 'jobs random far fireworks frame canvas tokens road/part road/slices road/textures'),
+      ...inFolder('/src/race/fx', 'weather'),
+      ...inFolder('/src/race/world', 'jobs random far fireworks frame canvas tokens surface overcast road/part road/slices road/textures'),
     ],
   ],
 ];

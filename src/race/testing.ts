@@ -72,6 +72,8 @@ export const installTestHooks = (mode: TRenderMode): TRaceTestHooks => {
     setCamera: idle,
     setTier: idle,
     setAssist: idle,
+    setRace: idle,
+    setReplay: idle,
     setField: idle,
     setIntro: idle,
     autopilot: idle,

@@ -1,7 +1,10 @@
-import { Vector3, type WebGLRenderer } from 'three';
+import { Quaternion, Vector3, type WebGLRenderer } from 'three';
 import type { ICameraRig, ICarRigProps, ICarView, IGame, IGovernor, ILightProbe, IRivalViews, ITier, IWorld } from '../contracts';
 import type { IRaceAudio, ISoundFrame } from '../audio';
 import { advanceTime } from '../game/time';
+import type { IGhostView } from '../car/ghost';
+import type { IFx } from '../fx';
+import { SURFACE_UNIFORMS } from '../world/surface';
 import type { IPost, IPostFrame } from './post';
 
 export interface ILoopParts {
@@ -12,6 +15,8 @@ export interface ILoopParts {
   readonly rig: ICameraRig;
   readonly world: IWorld;
   readonly audio: IRaceAudio;
+  readonly fx: IFx;
+  readonly ghost: IGhostView | null; // only where the player drives alone
   readonly post: IPost;
   readonly governor: IGovernor;
   readonly onSteady: () => void; // once, after 10 s of drawn frames
@@ -55,12 +60,12 @@ const quantile = (values: Float32Array, count: number, q: number) => {
 
 /** The only owner of requestAnimationFrame (renderer.setAnimationLoop): fixed steps, then the views, the camera, the world, sound and the post pipeline. */
 export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
-  const { renderer, game, car: view, rivals, rig, world, audio, post, governor } = parts;
+  const { renderer, game, car: view, rivals, rig, world, audio, fx, ghost, post, governor } = parts;
   const holds = new Set<THold>(['loading']);
   const probe: ILightProbe = { sun: 1, sky: 1, tunnel: 0 };
   const props: ICarRigProps = { sunVisibility: 1, skyVisibility: 1, tunnel: 0, camera: rig.mode, calm: false, effects: true };
   const sound: ISoundFrame = { rpm01: 0, throttle: 0, speed01: 0, slip01: 0, kerb: false, enclosed: false, boost01: 0, near01: 0, tow01: 0 };
-  const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), dt: 0, timeS: 0, calm: false };
+  const frame: IPostFrame = { speedKmh: 0, exhaust: new Vector3(), ground: new Vector3(), turned: new Quaternion(), dt: 0, timeS: 0, calm: false };
   const lastPosition = new Vector3();
   const frameMs = new Float32Array(RING);
   const cpuMs = new Float32Array(RING);
@@ -136,6 +141,9 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     rivals.update(game.field, props, rig.camera, dt);
     game.frame(rig.camera, dt);
     world.update(rig.camera, pose, gameS);
+    fx.update(view, car, game.field, rig.camera, 0.35 + 0.65 * Math.max(probe.sun, probe.sky * 0.5) * (1 - 0.6 * probe.tunnel), dt);
+    ghost?.update(game.ghost);
+    SURFACE_UNIFORMS.uSurfaceTime.value = gameS;
     if (now >= nextAudio) {
       nextAudio = now + 33;
       game.audioFrame(sound);
@@ -145,6 +153,8 @@ export const createLoop = (parts: ILoopParts, tier: ITier): ILoop => {
     }
     frame.speedKmh = car.speed * 3.6;
     view.anchors.exhaust.getWorldPosition(frame.exhaust);
+    frame.ground.copy(pose.position);
+    frame.turned.copy(pose.quaternion);
     frame.dt = dt;
     frame.timeS = gameS;
     frame.calm = loop.calm;

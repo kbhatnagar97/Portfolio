@@ -2,12 +2,13 @@
 // with its 3D buttons, rotaries and shift lights, carrying the car's live display on its screen; the shift paddles; the helmet.
 // The hands stay out of frame. Steering wheel space: origin at the hub, x right, y up, z toward the driver.
 import { Color, Group, Mesh, PlaneGeometry, Vector3 } from 'three';
-import type { BufferGeometry } from 'three';
+import type { BufferGeometry, Material } from 'three';
 import { SCREEN_Z } from '../../journey/wheel/model/dash';
 import { DISPLAY, MM } from '../../journey/wheel/model/layout';
 import { buildWheel } from '../../journey/wheel/model/wheel';
 import type { IBuildJob } from '../contracts';
 import { detailed, lerp, plate, se, setConst, steps, surface, toIndexed } from './geometry';
+import { CAR_MASK } from './materials';
 import type { ICarMaterials } from './materials';
 import { keep } from './parts';
 import { HELMET_CENTRE, STEERING_WHEEL_CENTRE, STEERING_WHEEL_TILT } from './spec';
@@ -53,6 +54,18 @@ const helmetRing = (offset: number, lon0: number, lon1: number) => (t: number) =
   };
 };
 
+/** The hero wheel brings its own materials: they leave the car's mask behind them like every other part of it. */
+const maskCar = (root: Group) =>
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const material = o.material as Material;
+    if (material.transparent) return;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${CAR_MASK}`);
+    };
+    material.customProgramCacheKey = () => 'cockpit-wheel';
+  });
+
 export interface ICockpit {
   readonly wheel: Group; // in body space; tcam and cockpit views only
   readonly helmet: Group; // in body space; hidden in the cockpit view, where the eye is inside it
@@ -69,6 +82,7 @@ const createCockpit = (materials: ICarMaterials, detail: number, anisotropy: num
   wheel.rotation.x = STEERING_WHEEL_TILT;
   const hero = buildWheel(anisotropy);
   hero.root.scale.setScalar(HERO_SCALE);
+  maskCar(hero.root);
   const displayGeometry = new PlaneGeometry(DISPLAY.w * MM, DISPLAY.h * MM).translate(DISPLAY.x * MM, DISPLAY.y * MM, (SCREEN_Z + SCREEN_LIFT_MM) * MM);
   const screen = new Mesh(displayGeometry, materials.display);
   hero.root.add(screen);

@@ -50,6 +50,10 @@ export const hudStart = (venue: TVenueId): IHudSnapshot => {
     collected: 0,
     tokens: 0,
     progress: 0,
+    lap: 1,
+    laps: 1,
+    lapMs: 0,
+    delta: null,
     corner: null,
   };
 };
@@ -70,6 +74,9 @@ export const uiStart = (venue: TVenueId): IUiSnapshot => {
     races: 0,
     lights: -1,
     assist: 'assisted',
+    laps: 1,
+    weather: 'dry',
+    replay: false,
     autodrive: false,
     camera: prefs.camera(),
     sound: prefs.sound(),

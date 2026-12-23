@@ -4,8 +4,10 @@ import {
   DepthTexture,
   HalfFloatType,
   type IUniform,
+  Matrix4,
   type Object3D,
   type PerspectiveCamera,
+  type Quaternion,
   RawShaderMaterial,
   type Scene,
   type Texture,
@@ -17,12 +19,16 @@ import {
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputShader } from 'three/examples/jsm/shaders/OutputShader.js';
+import { GRADE } from '../world/surface';
 import type { IDisposable, ITier } from '../contracts';
+import { createMirror } from './mirror';
 
 /** What the final pass needs each frame; the loop fills one preallocated object. */
 export interface IPostFrame {
   speedKmh: number;
   readonly exhaust: Vector3; // world position of the heat haze origin
+  readonly ground: Vector3; // the road under the player's car and how it lies, for the mirror
+  readonly turned: Quaternion;
   dt: number;
   timeS: number;
   calm: boolean;
@@ -41,9 +47,11 @@ export interface IPost extends IDisposable {
 // linear HDR before exposure: sky, asphalt and paint stay under 1 so the dark sky never bands through the bloom chain
 const EXPOSURE = 1;
 const BLOOM = { strength: 0.5, radius: 0.55, threshold: 1, knee: 0.5 };
-const BLUR_FROM_KMH = 150;
-const BLUR_FULL_KMH = 300;
-const BLUR_MAX = 0.012; // share of the screen height at full speed
+// Motion blur: every pixel smears along the way it really moved since the last frame, found from its depth and the last
+// camera, as an open shutter would. The cars write alpha 0, so they stay sharp and never smear into the road round them.
+const SHUTTER_S = 0.45 / 60; // how long the shutter stays open, whatever the frame rate
+const BLUR_CAP = 0.035; // of the screen, so a whip of the camera never turns to soup
+const CUT_M = 8; // the camera moved further than this in one frame: a cut, not driving
 // the plume in metres at the exhaust's distance, so it is the same size on every screen
 const HAZE = { radiusM: 1, shiftM: 0.015 };
 const HIGH_PASS_INPUT = 'vec4 texel = texture2D( tDiffuse, vUv );';
@@ -57,7 +65,8 @@ uniform sampler2D tDiffuse;
 uniform sampler2D tDepth;
 uniform sampler2D tBloom;
 uniform float uBloom;
-uniform float uBlur;
+uniform mat4 uBefore;
+uniform float uShutter;
 uniform float uAspect;
 uniform vec2 uCameraRange;
 uniform float uHaze;
@@ -66,6 +75,8 @@ uniform float uHazeDepth;
 uniform float uHazeRadius;
 uniform float uHazeShift;
 uniform float uTime;
+uniform vec3 uGrade;
+uniform float uRich;
 uniform float uVignette;
 
 #include <tonemapping_pars_fragment>
@@ -101,17 +112,30 @@ void main() {
 
   vec4 color = texture2D(tDiffuse, uv);
 
-  if (uBlur > 0.0) {
-    vec2 fromCentre = uv - 0.5;
-    float reach = uBlur * smoothstep(0.28, 0.5, length(fromCentre));
-    vec2 tap = normalize(fromCentre * vec2(uAspect, 1.0) + 1e-5) * vec2(1.0 / uAspect, 1.0) * (reach / 7.0);
-    for (int i = 1; i < 8; i++) color += texture2D(tDiffuse, uv - tap * float(i));
-    color /= 8.0;
+  if (uShutter > 0.0 && color.a > 0.5) {
+    vec4 before = uBefore * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0);
+    vec2 moved = (uv - (before.xy / before.w * 0.5 + 0.5)) * uShutter;
+    float far = length(moved * vec2(1.0, 1.0 / uAspect));
+    if (far > 0.0007) {
+      moved *= min(1.0, ${BLUR_CAP.toFixed(4)} / far);
+      // each pixel starts its taps at its own offset, so eight of them never band
+      float start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+      vec3 sum = color.rgb;
+      float weight = 1.0;
+      for (int i = 0; i < 8; i++) {
+        vec4 tap = texture2D(tDiffuse, uv + moved * ((float(i) + start) / 7.0 - 0.5));
+        float open = clamp(tap.a, 0.0, 1.0);
+        sum += tap.rgb * open;
+        weight += open;
+      }
+      color.rgb = sum / weight;
+    }
   }
 
   color.rgb += uBloom * texture2D(tBloom, uv).rgb;
   color.rgb *= 1.0 - uVignette * smoothstep(0.3, 0.75, length(vUv - 0.5));
-  color.rgb = ACESFilmicToneMapping(color.rgb);
+  color.rgb = ACESFilmicToneMapping(color.rgb * uGrade);
+  color.rgb = clamp(mix(vec3(dot(color.rgb, vec3(0.2126, 0.7152, 0.0722))), color.rgb, uRich), 0.0, 1.0);
   color = sRGBTransferOETF(color);
 
   // two interleaved gradient noises make a triangular dither of one step either way: no banding in a dark 8 bit sky
@@ -139,7 +163,7 @@ const drawAll = (renderer: WebGLRenderer, scene: Object3D, camera: Camera) => {
 /**
  * One render of the scene into one multisampled half float target per frame (one resolve, plus the depth on tiers
  * with haze), the bloom chain read from the resolved texture, then a final pass on three's OutputShader that adds
- * bloom, speed blur, heat haze, vignette, dither and the exposure. Strengths are uniforms, so every tier runs the
+ * bloom, motion blur, heat haze, vignette, dither and the exposure. Strengths are uniforms, so every tier runs the
  * same programs, and the warm frames run the bloom chain on every tier, so a later step up compiles nothing.
  */
 const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): IPost => {
@@ -171,7 +195,8 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       tBloom: { value: bloomOut.texture },
       uBloom: { value: 0 },
       toneMappingExposure: { value: EXPOSURE },
-      uBlur: { value: 0 },
+      uBefore: { value: new Matrix4() },
+      uShutter: { value: 0 },
       uAspect: { value: 1 },
       uCameraRange: { value: new Vector2(camera.near, camera.far) },
       uHaze: { value: 0 },
@@ -181,21 +206,27 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       uHazeShift: { value: 0 },
       uTime: { value: 0 },
       uVignette: { value: 0.15 },
+      ...GRADE,
     },
     vertexShader: OutputShader.vertexShader,
     fragmentShader: FRAGMENT,
     depthTest: false,
     depthWrite: false,
   });
+  const mirror = createMirror(renderer, scene);
   const quad = new FullScreenQuad(material);
   const u = material.uniforms;
   const exhaust = new Vector3();
   const exhaustInView = new Vector3();
+  const eye = new Vector3();
   let tier: ITier | null = null;
   let width = 1;
   let height = 1;
   let calls = 0;
   let triangles = 0;
+  const seen = new Matrix4(); // this frame's view and projection
+  const last = new Matrix4(); // and the last one's
+  const lastEye = new Vector3(Infinity, 0, 0);
 
   const sizeBloom = () => {
     // the chain starts at half the size it is given; tiers without bloom keep a small chain for the warm up
@@ -256,11 +287,13 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       height = h;
       target.setSize(w, h);
       u.uAspect.value = w / h;
+      mirror.setSize(w, h);
       sizeBloom();
     },
     setTier(next) {
       tier = next;
-      target.resolveDepthBuffer = next.haze;
+      target.resolveDepthBuffer = next.haze || next.motionBlur;
+      mirror.setTier(next);
       const samples = Math.min(next.msaa, renderer.capabilities.maxSamples);
       if (samples !== target.samples) {
         // a disposed target reallocates on its next use, now with the new sample count
@@ -283,6 +316,7 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       small.dispose();
     },
     render(frame, warm = false) {
+      mirror.render(camera, frame.ground, frame.turned);
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
       // info resets on every render call, so these cover the main pass alone, the one the tier budgets count
@@ -295,8 +329,13 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       if (bloomOn || warm) runBloom(target.texture);
       u.uBloom.value = bloomOn ? 1 : 0;
 
-      const speedShare = Math.min(1, Math.max(0, (frame.speedKmh - BLUR_FROM_KMH) / (BLUR_FULL_KMH - BLUR_FROM_KMH)));
-      u.uBlur.value = tier?.radialBlur && !frame.calm ? speedShare * BLUR_MAX : 0;
+      seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      const rolling = tier?.motionBlur && !frame.calm && frame.dt > 0 && eye.distanceTo(lastEye) < CUT_M;
+      u.uShutter.value = rolling ? SHUTTER_S / frame.dt : 0;
+      u.uBefore.value.copy(seen).invert().premultiply(last);
+      last.copy(seen);
+      lastEye.copy(eye);
       aimHaze(frame);
       u.uTime.value = frame.timeS;
 
@@ -305,6 +344,7 @@ const targetPost = (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       renderer.autoClear = true;
     },
     dispose() {
+      mirror.dispose();
       target.dispose();
       bloom.dispose();
       quad.dispose();

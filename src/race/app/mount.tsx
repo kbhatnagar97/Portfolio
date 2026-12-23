@@ -1,9 +1,10 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { createAudio } from '../audio';
-import { createCameraRig, createCar, createRivals } from '../car';
+import { createCameraRig, createCar, createGhost, createRivals } from '../car';
 import type { IKeyRoutes, IRaceActions, TCameraMode, TCameraShot, TDriveKey, TKeyAction, TKeyCode, TPhase, TRaceTestHooks, TTierName } from '../contracts';
 import { createEngine } from '../engine';
 import { fontsReady } from '../engine/fonts';
+import { createFx } from '../fx';
 import { createGame } from '../game';
 import { prefs } from '../prefs';
 import { hud, ui } from '../store';
@@ -71,6 +72,14 @@ const INTRO_STILL_MS = 5000; // WCAG 2.2.2: nothing on the first screen moves fo
 const SUMMARY_IDLE_MS = 20000;
 const WAKE_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const;
 
+/** A short buzz on phones that have one; off under calm motion. Pads shake through the same call. */
+const buzz = (ms: number, strength: number) => {
+  navigator.vibrate?.(ms);
+  for (const pad of navigator.getGamepads?.() ?? []) {
+    pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms * 3, strongMagnitude: strength, weakMagnitude: strength }).catch(() => {});
+  }
+};
+
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /**
@@ -95,12 +104,15 @@ export const mount = (boot: IBoot): IRaceActions => {
     createGame({ venue: venue.id, mode: venue.mode, rivals: venue.rivals, track, root, stage, hud, ui, reducedMotion, fontsReady: fonts }),
   );
   const audio = engine.own(createAudio());
+  const fx = engine.own(createFx(venue.id));
+  const ghost = venue.mode === 'collect' ? engine.own(createGhost()) : null;
   const map = trackMap(track);
   const events = new AbortController();
   const { signal } = events;
   let phase = ui.get().phase;
   let calm = ui.get().calm;
   let shot = ui.get().shot;
+  let replay = false;
   let live = false;
   let gone = false;
   let starting = false;
@@ -125,6 +137,15 @@ export const mount = (boot: IBoot): IRaceActions => {
     engine.setCalm(on);
   };
   applyCalm(calm);
+
+  // a phone driven by touch would dim and lock mid race; the browser drops the lock itself whenever the page is hidden
+  let awake: WakeLockSentinel | null = null;
+  const stayAwake = async (on: boolean) => {
+    if (!on) {
+      void awake?.release();
+      awake = null;
+    } else if (!awake || awake.released) awake = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
+  };
 
   // #region Start: the camera dives from the hero framing to the chase camera, then the lights run at once
 
@@ -196,9 +217,18 @@ export const mount = (boot: IBoot): IRaceActions => {
       shot = view.shot;
       rig.cue(shot, game.field);
     }
+    if (view.replay !== replay) {
+      replay = view.replay;
+      rig.shot = replay ? 'replay' : SHOTS[phase];
+      rig.snap();
+      fx.clear();
+      idleAfter(replay ? null : SUMMARY_IDLE_MS);
+      audio.music(!replay && phase === 'summary');
+    }
     if (view.phase === phase) return;
     phase = view.phase;
     root.dataset.phase = phase;
+    void stayAwake(DRIVING.includes(phase));
     rig.shot = SHOTS[phase];
     engine.hold('paused', phase === 'paused');
     if (phase === 'paused') audio.suspend();
@@ -221,12 +251,22 @@ export const mount = (boot: IBoot): IRaceActions => {
   });
   game.on('overtake', () => audio.cue('overtake'));
   game.on('lost', () => audio.cue('lost'));
-  game.on('bump', ({ impact }) => audio.cue('bump', Math.min(1, impact / 12)));
+  game.on('bump', ({ impact }) => {
+    audio.cue('bump', Math.min(1, impact / 12));
+    if (!calm) buzz(35, 0.6);
+  });
   game.on('boost', ({ on }) => audio.cue('boost', on ? 1 : 0));
   game.on('tow', ({ on }) => audio.cue('tow', on ? 1 : 0));
-  game.on('contact', ({ impact }) => audio.cue('contact', Math.min(1, impact / 12)));
+  game.on('contact', ({ impact }) => {
+    audio.cue('contact', Math.min(1, impact / 12));
+    if (!calm) buzz(Math.min(90, 25 + impact * 5), 1);
+  });
+  game.on('kerb', () => {
+    if (!calm) buzz(12, 0.25);
+  });
   game.on('scrape', () => audio.cue('scrape'));
   game.on('shift', () => audio.cue('shift'));
+  game.on('lap', ({ best }) => audio.cue(best ? 'best' : 'perfect'));
   game.on('finish', ({ position, best }) => {
     audio.cue(position === 1 ? 'win' : best ? 'best' : 'finish');
     governor.lapEnded();
@@ -273,11 +313,14 @@ export const mount = (boot: IBoot): IRaceActions => {
       stopCelebration();
       ui.set({ celebration: 'none' });
       idleAfter(null);
+      fx.clear();
       game.restart();
       root.focus({ preventScroll: true });
     },
     rewind: () => void game.rewind(),
     setAssist: (mode) => game.setAssist(mode),
+    setRace: (laps, weather) => game.setRace(laps, weather),
+    setReplay: (on) => void game.setReplay(on),
     setAutodrive: (on) => game.setAutodrive(on),
     setCamera(mode) {
       rig.mode = mode;
@@ -355,7 +398,7 @@ export const mount = (boot: IBoot): IRaceActions => {
     addEventListener(
       type,
       () => {
-        if (phase === 'summary') idleAfter(SUMMARY_IDLE_MS);
+        if (phase === 'summary' && !replay) idleAfter(SUMMARY_IDLE_MS);
         else if (phase === 'intro' && live && !starting) idleAfter(INTRO_STILL_MS);
       },
       { passive: true, signal },
@@ -430,6 +473,8 @@ export const mount = (boot: IBoot): IRaceActions => {
       setCamera: actions.setCamera,
       setTier: actions.setQuality,
       setAssist: actions.setAssist,
+      setRace: actions.setRace,
+      setReplay: actions.setReplay,
       setField: (on) => game.setField(on),
       setIntro(t01) {
         setIntro(Math.min(1, Math.max(0, t01)), true);
@@ -446,14 +491,14 @@ export const mount = (boot: IBoot): IRaceActions => {
 
   const build = async () => {
     setIntro(0, true);
-    await engine.prepare({ world, car, rivals, rig, game, audio }, (share) => {
+    await engine.prepare({ world, car, rivals, rig, game, audio, fx, ghost }, (share) => {
       ui.set({ loading01: share });
       boot.progress(share);
     });
     if (gone) return;
     rig.cue(shot, game.field);
     overlay = createRoot(app);
-    overlay.render(<Overlay hud={hud} ui={ui} actions={actions} map={map} />);
+    overlay.render(<Overlay hud={hud} ui={ui} actions={actions} map={map} setup={document.querySelector(`[data-venue-card="${venue.id}"] [data-race-setup]`)} />);
     root.dataset.live = '';
     root.dataset.phase = phase;
     ui.set({ mode: '3d', tier: governor.tier.name });

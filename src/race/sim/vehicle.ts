@@ -6,8 +6,9 @@
 // Chrome boxes a double that merges with one (notes/game.md).
 import { Euler, Quaternion, Vector3 } from 'three';
 import type { ICarSnapshot, ICarState, ITrack, ITrackSample } from '../contracts';
+import { createFree, stepFree, type IFreeAsk } from './handling';
 import { createGearbox, RPM_IDLE, selectGear, shiftGears } from './gearbox';
-import { accel, AERO_DRAG, BOOST_POWER, DRAG, DRIVE_POWER, G, gripLimit, TOW_DRAG } from './limits';
+import { accel, AERO_DRAG, BOOST_POWER, DRAG, DRIVE_POWER, driveAt, dragAt, G, gripLimit, TOW_DRAG } from './limits';
 
 /** What sets one car apart from another. */
 export interface IVehicleSpec {
@@ -24,6 +25,8 @@ export interface IPedals {
   targetRate: number; // m/s the target moves at, fed forward so the car does not trail a moving line
   targetAccel: number; // m/s², fed forward likewise
   boost: boolean; // deploy the battery while it holds charge
+  free?: boolean; // Real: wheel turns the front wheels and target is ignored
+  wheel?: number; // -1 full left to 1 full right
   offLine: boolean; // a swerve: the target sits more than 2 m across from the car, which keeps the aero closed
 }
 
@@ -58,6 +61,8 @@ export interface IVehicle {
   step(pedals: Readonly<IPedals>, dt: number): void;
   /** Contact moved car.s, car.d or car.distance: wraps s, keeps d inside the barriers, reads the road and poses again. */
   settle(): void;
+  /** Playback only: the car stands this far off the road's heading. */
+  turn(angle: number): void;
   /** Contact raised car.spin01: the speed loss and the frozen steering start now. */
   spin(): void;
 }
@@ -115,6 +120,7 @@ const SPIN_LOG_KEEP = Math.log(0.6); // and leaves 60 percent of the speed
 const SPIN_DECAY = 0.8; // spin01 per second
 const WOBBLE_RAD = 0.35; // yaw swing at spin01 1
 const WOBBLE_RATE = TWO_PI * 1.6;
+const LOST_RAD = 1.1;
 
 export const createTrackSample = (): ITrackSample => ({
   s: 0,
@@ -168,6 +174,7 @@ export const createCarState = (): ICarState => ({
   brake: 0,
   charge: 0,
   slip: 0,
+  tyres: new Float32Array(4),
   pushing: false,
   onKerb: false,
   kerbSide: 0,
@@ -216,7 +223,42 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
   const euler = new Euler(0, 0, 0, 'YXZ');
   const roadPerS = measureRoadPerS(track);
   const latch = { scraping: false, kerbing: false };
+  const free = createFree();
+  const force = { ax: 0, ay: 0 };
+  const ask: IFreeAsk = { wheel: 0, throttle: 0, brake: 0, drive: 0, drag: 0, grip: 1, dirty: 0, curvature: 0 };
+  const seen = { vd: 0, speed: 0 }; // what the free car left on car, so a contact's push since then is felt
+
+  /** The free car picks up where the rails left it. */
+  const release = () => {
+    free.on = true;
+    free.angle = car.yaw - road.heading;
+    free.angle -= 2 * Math.PI * Math.round(free.angle / (2 * Math.PI));
+    const drift = Math.asin(Math.min(1, Math.max(-1, car.vd / Math.max(1, car.speed)))) - free.angle;
+    free.vx = car.speed * Math.cos(drift);
+    free.vy = car.speed * Math.sin(drift);
+    free.yaw = car.speed * road.curvature;
+    free.delta = car.steer;
+    force.ax = force.ay = 0;
+    seen.vd = car.vd;
+    seen.speed = car.speed;
+  };
+
+  /** Contact with another car since the last step moved car.vd and car.speed: the same push on the free car. */
+  const feel = () => {
+    const push = car.vd - seen.vd;
+    if (push !== 0) {
+      free.vy += push * Math.cos(free.angle);
+      free.vx += push * Math.sin(free.angle);
+    }
+    if (car.speed !== seen.speed && seen.speed > 0.5) {
+      const share = car.speed / seen.speed;
+      free.vx *= share;
+      free.vy *= share;
+    }
+    if (car.spin01 > 0.9 && Math.abs(free.yaw) < 2) free.yaw += car.impactSide >= 0 ? -2.4 : 2.4;
+  };
   const spinState = { left: 0, target: 0, phase: 0 };
+  const lateral = { path: 0, ad: 0 }; // the side force asked by the road's bend and by the driver, m/s²
   // the tables under car.s, as track.sample reads them (called with car.s, it would box it): read whenever s moves, so
   // at the start of a step they already describe where the car is
   const road = { cell: 0, x: 0, y: 0, z: 0, heading: 0, curvature: 0, grade: 0, edgeLeft: 0, edgeRight: 0, wallLeft: 0, wallRight: 0, grip: 1 };
@@ -297,6 +339,8 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       car.spin01 = 0;
       air.dirty = 0;
       spinState.left = 0;
+      free.on = false;
+      car.tyres.fill(0);
       clampToWalls();
       selectGear(box, speed);
       car.gear = box.gear;
@@ -345,31 +389,65 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       car.energy01 = Math.min(1, Math.max(0, car.energy01 + (harvest - BOOST_DRAIN * boost) * dt));
       car.harvesting = harvest > 0 && car.energy01 < 1;
 
-      // lateral: a critically damped spring toward the target (frozen through a spin), then the grip limit
-      const target = pedals.target + (spinState.target - pedals.target) * frozen;
-      const targetRate = pedals.targetRate * (1 - frozen);
-      const targetAccel = pedals.targetAccel * (1 - frozen);
-      const w = SPRING_SLOW - (SPRING_SLOW - SPRING_FAST) * Math.min(1, Math.max(0, (v0 - SPRING_FROM) / SPRING_SPAN));
-      const wanted = w * w * (target - car.d) + 2 * w * (targetRate - car.vd) + targetAccel;
-      const sigma = 1 - k * car.d; // below 1 on the inside of a bend: the inside is shorter
-      const along2 = Math.max(0, v0 * v0 - car.vd * car.vd);
-      const aPath = (along2 * k) / sigma;
-      const aMax = gripLimit(v0, road.grip) * (1 - DIRTY_GRIP * air.dirty);
-      const aY = aPath + wanted;
-      let ad = wanted;
-      let asked = 0;
-      if (aY > aMax || aY < -aMax) {
-        ad = (aY > 0 ? aMax : -aMax) - aPath; // overspeed becomes an outward slide
-        // tyres scrub for what they were really asked: a steering demand past the limit counts at the limit, else a
-        // car stopped with a far target would scrub away all its drive and never move again
-        asked = Math.abs(aPath + Math.min(aMax, Math.max(-aMax, wanted))) - aMax;
-        if (asked < 0) asked = 0;
-        v = Math.max(0, v - SCRUB * asked * dt);
+      if (pedals.free) {
+        // Real: forces on two axles, then the car's own motion turned into the road's terms
+        if (!free.on) release();
+        else feel();
+        ask.wheel = pedals.wheel ?? 0;
+        ask.throttle = throttle;
+        ask.brake = brake;
+        ask.drive = driveAt(v0, power) * pedals.drive;
+        ask.drag = dragAt(v0, throttle, drag);
+        ask.grip = road.grip;
+        ask.dirty = DIRTY_GRIP * air.dirty;
+        stepFree(free, ask, dt, force);
+        const ca = Math.cos(free.angle);
+        const sa = Math.sin(free.angle);
+        v = Math.hypot(free.vx, free.vy);
+        car.vd = free.vx * sa + free.vy * ca;
+        car.d += car.vd * dt;
+        lateral.path = 0;
+        lateral.ad = force.ay;
+        car.slip = Math.min(1, Math.max(free.front * 0.8, free.rear));
+        const tyres = car.tyres;
+        tyres[0] = tyres[1] = Math.max(free.front * 0.55, free.lock);
+        tyres[2] = tyres[3] = Math.max(free.rear, free.spinUp * 0.8);
+      } else {
+        free.on = false;
+        // lateral: a critically damped spring toward the target (frozen through a spin), then the grip limit
+        const target = pedals.target + (spinState.target - pedals.target) * frozen;
+        const targetRate = pedals.targetRate * (1 - frozen);
+        const targetAccel = pedals.targetAccel * (1 - frozen);
+        const w = SPRING_SLOW - (SPRING_SLOW - SPRING_FAST) * Math.min(1, Math.max(0, (v0 - SPRING_FROM) / SPRING_SPAN));
+        const wanted = w * w * (target - car.d) + 2 * w * (targetRate - car.vd) + targetAccel;
+        const sigma = 1 - k * car.d; // below 1 on the inside of a bend: the inside is shorter
+        const along2 = Math.max(0, v0 * v0 - car.vd * car.vd);
+        const aPath = (along2 * k) / sigma;
+        const aMax = gripLimit(v0, road.grip) * (1 - DIRTY_GRIP * air.dirty);
+        const aY = aPath + wanted;
+        let ad = wanted;
+        let asked = 0;
+        if (aY > aMax || aY < -aMax) {
+          ad = (aY > 0 ? aMax : -aMax) - aPath; // overspeed becomes an outward slide
+          // tyres scrub for what they were really asked: a steering demand past the limit counts at the limit, else a
+          // car stopped with a far target would scrub away all its drive and never move again
+          asked = Math.abs(aPath + Math.min(aMax, Math.max(-aMax, wanted))) - aMax;
+          if (asked < 0) asked = 0;
+          v = Math.max(0, v - SCRUB * asked * dt);
+        }
+        car.slip = Math.min(1, Math.max(0, asked / (SLIP_SPAN * aMax)));
+        const vdMax = v0 * HEADING_CAP_SIN;
+        car.vd = Math.min(vdMax, Math.max(-vdMax, car.vd + ad * dt));
+        car.d += car.vd * dt;
+        lateral.path = aPath;
+        lateral.ad = ad;
+        // the rails know only how far past the grip the car was asked to go; the marks follow from that
+        const tyres = car.tyres;
+        const spinUp = throttle > 0.9 && v0 < 18 ? (1 - v0 / 18) * 0.7 : 0;
+        const lock = brake > 0.92 && v0 > 6 && v0 < 42 ? 0.34 : 0;
+        tyres[0] = tyres[1] = Math.max(car.slip * 0.8, lock, car.spin01);
+        tyres[2] = tyres[3] = Math.max(car.slip * 0.7, spinUp, car.spin01);
       }
-      car.slip = Math.min(1, Math.max(0, asked / (SLIP_SPAN * aMax)));
-      const vdMax = v0 * HEADING_CAP_SIN;
-      car.vd = Math.min(vdMax, Math.max(-vdMax, car.vd + ad * dt));
-      car.d += car.vd * dt;
 
       // barriers (gdd 5.6): a hard hit keeps at least 60 percent of the speed, a soft one scrapes along
       const left = road.wallLeft - CENTRE_MARGIN;
@@ -390,6 +468,17 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
           events.scrape = !latch.scraping;
         }
       }
+      if (pedals.free && car.wallContact) {
+        // the barrier turns the nose along itself and takes the sideways speed
+        const keep = v / Math.max(0.5, Math.hypot(free.vx, free.vy));
+        free.angle *= 0.55;
+        const ca = Math.cos(free.angle);
+        const sa = Math.sin(free.angle);
+        const alongWall = Math.sqrt(Math.max(0, v * v - car.vd * car.vd));
+        free.vx = alongWall * ca + car.vd * sa;
+        free.vy = car.vd * ca - alongWall * sa;
+        free.yaw *= 0.4 * keep;
+      }
       latch.scraping = car.wallContact && events.impact === 0;
       car.wallGap = Math.min(road.wallLeft - car.d, road.wallRight + car.d) - HALF_WIDTH;
 
@@ -406,7 +495,7 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       latch.kerbing = car.onKerb;
 
       // along the track: speed is along the car's path, so crossing the road costs progress and the inside line pays
-      const along = Math.sqrt(Math.max(0, v * v - car.vd * car.vd));
+      const along = pedals.free ? Math.max(0, free.vx * Math.cos(free.angle) - free.vy * Math.sin(free.angle)) : Math.sqrt(Math.max(0, v * v - car.vd * car.vd));
       const sRate = along / ((1 - k * car.d) * roadPerS);
       motion.sAccel = (sRate - motion.sRate) / dt;
       motion.sRate = sRate;
@@ -414,13 +503,23 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       car.s = s >= length ? s - length : s;
       car.distance += sRate * dt;
       car.accelLong = (v - v0) / dt;
-      car.accelLat = aPath + ad;
+      car.accelLat = lateral.path + lateral.ad;
       car.speed = v;
       readRoad();
       if (spinState.left > 0) spinState.left -= dt;
       car.spin01 = Math.max(0, car.spin01 - SPIN_DECAY * dt);
       spinState.phase = (spinState.phase + WOBBLE_RATE * dt) % TWO_PI;
-      car.yaw = road.heading + Math.atan2(car.vd, Math.max(along, 0.1)) + WOBBLE_RAD * car.spin01 * Math.sin(spinState.phase);
+      if (pedals.free) {
+        // the road turns under the car as it moves along
+        free.angle += (free.yaw - k * sRate * roadPerS) * dt;
+        free.angle -= 2 * Math.PI * Math.round(free.angle / (2 * Math.PI));
+        // facing the wrong way the tyres would leave it there: past a quarter turn the car is helped round
+        const lost = Math.abs(free.angle) - LOST_RAD;
+        if (lost > 0) free.yaw -= Math.sign(free.angle) * (lost * 14 + 2) * dt;
+        car.yaw = road.heading + free.angle;
+        seen.vd = car.vd;
+        seen.speed = v;
+      } else car.yaw = road.heading + Math.atan2(car.vd, Math.max(along, 0.1)) + WOBBLE_RAD * car.spin01 * Math.sin(spinState.phase);
 
       events.shift = shiftGears(box, car, v < v0, dt);
       car.gear = box.gear;
@@ -428,7 +527,7 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
 
       // gdd 5.9: road wheel angle from the path the car is really on, plus a little understeer
       const kPath = car.accelLat / Math.max(v0 * v0, 1);
-      const wheel = Math.min(STEER_MAX, Math.max(-STEER_MAX, Math.atan(WHEELBASE * kPath) + (STEER_PER_G * car.accelLat) / G));
+      const wheel = pedals.free ? free.delta : Math.min(STEER_MAX, Math.max(-STEER_MAX, Math.atan(WHEELBASE * kPath) + (STEER_PER_G * car.accelLat) / G));
       car.steer += (wheel - car.steer) * (1 - Math.exp(-dt / STEER_TAU));
       for (let i = 0; i < 4; i++) {
         // the inside wheels roll a shorter path through a bend
@@ -445,6 +544,11 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       readRoad();
       clampToWalls();
       pose();
+    },
+    turn(angle) {
+      car.yaw = road.heading + angle;
+      pose();
+      copySnapshot(car, prev);
     },
     spin() {
       spinState.left = SPIN_S;

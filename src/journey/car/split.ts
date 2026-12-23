@@ -3,6 +3,7 @@
 // piece is named by where it sits and what it is painted as, and every vertex learns its component. A few lines added to
 // each material's shader then move the components, so nothing is rebuilt per frame and the game's own car never changes.
 import { BufferAttribute, Mesh, Vector3, type BufferGeometry, type Group, type IUniform, type Material, type Object3D } from 'three';
+import { CAR_MASK } from '../../race/car/materials';
 import { PART } from '../../race/car/parts';
 
 export const COMPONENTS = ['chassis', 'nose', 'frontWing', 'halo', 'cover', 'podLeft', 'podRight', 'floor', 'rearWing', 'tail', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'front', 'rear'] as const;
@@ -132,6 +133,8 @@ const move = (material: Material, offsets: IUniform<Vector3[]>) => {
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
     shader.uniforms.uApart = offsets;
+    // this page's canvas shows through where alpha is 0, and it has no motion blur to mask
+    shader.fragmentShader = shader.fragmentShader.replace(CAR_MASK, '');
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nuniform vec3 uApart[ ${COMPONENTS.length} ];\nattribute float aApart;`)
       .replace('#include <project_vertex>', 'transformed += uApart[ int( aApart + 0.5 ) ];\n#include <project_vertex>');

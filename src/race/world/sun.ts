@@ -102,6 +102,8 @@ export interface ISun {
   readonly root: Object3D; // key light, its target and the hemisphere fill
   follow(position: Vector3): void; // re-centres the car's shadow box on whole shadow texels
   setTier(tier: ITier): void; // map size and box only: no compile
+  /** Shares of the dry strength: rain cloud takes the key light and spreads it over the sky. */
+  dim(key: number, sky: number): void;
   dispose(): void;
 }
 
@@ -148,6 +150,10 @@ export const createSun = (tier: ITier): ISun => {
       light.position.copy(target).addScaledVector(SUN_DIRECTION, LIGHT_DISTANCE);
     },
     setTier,
+    dim(key, open) {
+      light.intensity = SUN_INTENSITY * key;
+      fill.intensity = FILL_INTENSITY * open;
+    },
     dispose() {
       light.shadow.map?.dispose();
       light.dispose();

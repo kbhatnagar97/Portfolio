@@ -16,16 +16,17 @@ interface IPageLimits {
 }
 
 // In KiB of gzip at level 9.
-// game (gdd 18): total and code caps hold the heavier page's measured 357.5 and 164.0 KiB (Monaco, 2026-12-10: real
-// brand marks, the Monaco world, token gates) plus 5 percent; both games still run 60 fps on the phone tier
+// game (gdd 18): caps hold the heavier page's measured 390.7 KiB in all and 194.0 of game code (Monaco) plus 3 and 6
+// percent. The replica wheel, the Real tyres, the road's mirror, motion blur, rain, laps, the ghost and the replay came
+// to 33 KiB over the version before, all of it code, no pictures or sounds to fetch; both games still run 60 fps on the phone tier
 // journey: React hydrates the prerendered page up front; three.js, the drive, the project story and the automation
 // labs come on demand. Caps hold the measured 118.2 and 498.3 KiB (2026-12-11) plus 8 percent
 const LIMITS: Readonly<Record<TPage['kind'], IPageLimits>> = {
-  game: { upFront: 6 * KIB, total: 376 * KIB, css: 8 * KIB, lazy: [THREE_CHUNK, REACT_CHUNK] },
+  game: { upFront: 6 * KIB, total: 404 * KIB, css: 8 * KIB, lazy: [THREE_CHUNK, REACT_CHUNK] },
   journey: { upFront: 128 * KIB, total: 540 * KIB, css: 20 * KIB, lazy: [THREE_CHUNK] },
 };
 const CHUNK_BUDGET: Record<string, number> = { [THREE_CHUNK]: 150 * KIB, [REACT_CHUNK]: 64 * KIB };
-const WARN = { game: 172 * KIB, html: 32 * KIB, poster: 120 * KIB };
+const WARN = { game: 206 * KIB, html: 32 * KIB, poster: 120 * KIB };
 
 const BUILDERS: [RegExp, string][] = [
   [/\/src\/race\/(track|world)\//, 'track and world'],

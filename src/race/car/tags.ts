@@ -12,6 +12,7 @@ import {
   SRGBColorSpace,
   Vector2,
 } from 'three';
+import { VIEW_LAYER } from '../world/surface';
 import type { IRivalInfo } from '../contracts';
 import { canvas, css, drawNumber, FONT } from './textures';
 
@@ -143,6 +144,7 @@ export const createRivalMarks = (info: readonly IRivalInfo[], fontsReady: Promis
     depthWrite: false,
   });
   const tags = new InstancedMesh(quad, material, MAX_TAGS);
+  tags.layers.set(VIEW_LAYER);
   tags.name = 'rival tags';
   tags.frustumCulled = false; // the quads move in clip space, so no world bound holds them
   tags.renderOrder = 30;
