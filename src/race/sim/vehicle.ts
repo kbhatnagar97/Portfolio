@@ -80,6 +80,9 @@ const SPRING_SPAN = 300 / 3.6 - SPRING_FROM;
 // gdd 5.2 caps lateral speed at v tan 12°, yet a committed racing line can cross the road at up to 29°: a heading cap
 // of 35° lets the car follow it, grip does the rest
 const HEADING_CAP_SIN = Math.sin((35 * Math.PI) / 180);
+// off the line a car points down the road: it turns across it no further than a few degrees until it is moving, unless the
+// racing line itself does
+const HEADING_SLOW = { sin: Math.sin((5 * Math.PI) / 180), from: 5, over: 27, line: 1.3 };
 const SCRUB = 0.35; // speed lost per m/s² of grip excess, per second
 const SLIP_SPAN = 0.3; // excess at which slip reads 1, as a share of the limit
 const IMPACT_FROM = 1; // m/s into the barrier: below this it is a scrape
@@ -440,7 +443,9 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
           v = Math.max(0, v - SCRUB * asked * dt);
         }
         car.slip = Math.min(1, Math.max(0, asked / (SLIP_SPAN * aMax)));
-        const vdMax = v0 * HEADING_CAP_SIN;
+        const pace = Math.min(1, Math.max(0, (v0 - HEADING_SLOW.from) / HEADING_SLOW.over));
+        const turned = HEADING_SLOW.sin + (HEADING_CAP_SIN - HEADING_SLOW.sin) * pace * pace * (3 - 2 * pace);
+        const vdMax = Math.min(v0 * HEADING_CAP_SIN, Math.max(v0 * turned, HEADING_SLOW.line * Math.abs(targetRate)));
         car.vd = Math.min(vdMax, Math.max(-vdMax, car.vd + ad * dt));
         car.d += car.vd * dt;
         lateral.path = aPath;

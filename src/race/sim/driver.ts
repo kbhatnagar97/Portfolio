@@ -30,7 +30,7 @@ const STEADY_STEER = 0.5; // Space halves how far any steering moves the target
 const STEADY_LINE_RATE = 3; // m/s back toward the line while Space is held
 // Assisted: in a bend the target stays this close to the line, and the room closes and opens by this much a metre before
 // and after it, so no steering ever puts the car in a wall there
-const BEND = { curvature: OPEN_K, room: 0.9, widen: 0.055, ride: 2 }; // with this little room the target moves with the line, steering or not
+const BEND = { curvature: OPEN_K, room: 0.9, widen: 0.055, ride: 2, draw: 0.2, drawShare: 0.085 }; // with this little room the target moves with the line, steering or not
 // and through a chicane, where the line itself sweeps across the road, less still: metres across a metre along, and the share left
 const SWEEP = { from: 0.15, full: 0.25, left: 0.3, over: 4 };
 // Assisted keeps this much more from a barrier, sees one stepping in ahead (metres across a metre along), and lets a quick
@@ -154,8 +154,11 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
 
   /** Writes the target into the pedals, clamped to the reach; the assist never squeezes a car alongside. */
   const aim = (dt: number) => {
-    if (Math.abs(steer.target - lp.d) > steer.room) {
-      steer.offset = Math.sign(steer.target - lp.d) * steer.room;
+    const off = steer.target - lp.d;
+    if (Math.abs(off) > steer.room) {
+      // drawn in no faster than a car drifts across a road at this speed: off the grid the line may be the road's width away
+      const was = Math.abs(pedals.target - lp.d) - (BEND.draw + BEND.drawShare * car.speed) * dt;
+      steer.offset = Math.sign(off) * Math.min(Math.abs(off), Math.max(steer.room, was));
       steer.target = lp.d + steer.offset;
     }
     let clamped = steer.target > reach.left || steer.target < -reach.right;

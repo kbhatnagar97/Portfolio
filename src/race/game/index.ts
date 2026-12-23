@@ -44,6 +44,7 @@ const LAUNCH_SHOW_MS = 2000;
 const READY_S = 0.8;
 const REWINDS = 3;
 const CRASH_SLOW = { seconds: 1.2, scale: 0.25 } as const;
+const RUN_HOME_M = 320; // on the last run to the flag nothing takes the road from the driver's eyes
 const FINISH_SHOT_S = 3;
 const RPM_TOP = 12000;
 const SPEED_FULL = 95; // m/s that reads as speed01 1
@@ -172,11 +173,11 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
   };
 
   /** A hard hit: slow motion and the cinematic camera's shot, the car always racing on; calm keeps it all plain, and in Real
-   * the view and the clock stay the driver's. */
+   * and on the run to the flag the view and the clock stay the driver's. */
   const crash = (other: number) => {
     note(notes, NOTE.crash, 0, 0);
     emitMoment('crash', car.s, other);
-    if (status.calm || state.assist === 'real') return;
+    if (status.calm || state.assist === 'real' || track.length * state.laps - field.state.playerProgress < RUN_HOME_M) return;
     setSlowMo(CRASH_SLOW.seconds, CRASH_SLOW.scale);
     ui.set({ shot: { id: t.shotId++, kind: 'crash', car: PLAYER, other, seconds: CRASH_SLOW.seconds } });
   };

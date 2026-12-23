@@ -3,7 +3,8 @@
 const thousands = (value: number) => Math.round(value).toLocaleString('en-US');
 
 export const GAME_COPY = {
-  overtake: (points: number) => `Overtake +${thousands(points)}`,
+  /** The driver passed by name: it pays once the place is held, when the next car ahead may already be the one in view. */
+  overtake: (driver: string, points: number) => `Past ${driver} +${thousands(points)}`,
   lead: (points: number) => `Into the lead +${thousands(points)}`,
   retake: (position: number) => `Back to P${position}`,
   lost: (code: string) => `${code} gets by`,

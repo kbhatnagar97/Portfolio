@@ -65,8 +65,9 @@ const DIVE_S = 0.15; // the dive follows the scroll with this lag, so wheel step
 const FINISH = { radius: 7.5, height: 1.45, aimUp: 1.2, turn: 5 * DEG, settleS: 2.5, fov: 42, cutAngle: 150 * DEG };
 // The crash: a low camera beside the car on the roomier side, sliding from ahead of it to behind it while the game runs
 // in slow motion, framing the other car too when it is close. lead and trail are metres along the lap from the car;
-// span is the metres the frame keeps across at the car, so a phone held upright steps back instead of cropping it.
-const CINEMATIC = { side: 6, span: 7, rise: 1 / 6, aimUp: 0.45, lead: 4, trail: -3, fov: 40, pairM: 18 };
+// span is the metres the frame keeps across at the car, so a phone held upright steps back instead of cropping it; least
+// is the room between the car and a barrier the lens needs to stand on that side.
+const CINEMATIC = { least: 3.2, side: 6, span: 7, rise: 1 / 6, aimUp: 0.45, lead: 4, trail: -3, fov: 40, pairM: 18 };
 // The replay: television cameras stand round the lap and pan with the car through a long lens, cutting to the next as it
 // goes by; now and then the picture goes onboard. Metres along the lap between cameras; stands.ts finds where each one
 // sees the car over the barriers.
@@ -249,8 +250,16 @@ export const createCameraRig = ({ track, reducedMotion, hero: heroShot = 'grid' 
   const placeCinematic = (pose: Readonly<ICarSnapshot>, snap: boolean) => {
     const i = Math.floor(track.wrap(pose.s));
     if (snap) {
-      // the side with more room between the car and the barrier, so the lens stays off the wall
-      cinematic.side = track.tables.wallLeft[i] - pose.d >= pose.d + track.tables.wallRight[i] ? 1 : -1;
+      // the side with more room between the car and the barrier, so the lens stays off the wall; with another car close by,
+      // our own side of it, so it never stands in front of ours
+      const roomy = track.tables.wallLeft[i] - pose.d >= pose.d + track.tables.wallRight[i] ? 1 : -1;
+      cinematic.side = roomy;
+      if (pairWith(pose, goal)) {
+        track.project(goal, pose.s, coord);
+        const ours = pose.d >= coord.d ? 1 : -1;
+        const room = ours > 0 ? track.tables.wallLeft[i] - pose.d : pose.d + track.tables.wallRight[i];
+        if (room > CINEMATIC.least) cinematic.side = ours;
+      }
     }
     const fov = wide(CINEMATIC.fov);
     const across = 2 * Math.tan((fov * DEG) / 2) * camera.aspect;

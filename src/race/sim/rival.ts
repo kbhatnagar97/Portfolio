@@ -82,6 +82,7 @@ const DEFEND_FROM_M = 30; // into the straight: a car that pulled out at its sta
 const SITTING_M = 0.5; // a player whose target is this close to its lane sits in the tow
 const DEFEND_EDGE = 1.0; // the defensive line stays this far inside the reach
 const OFFSET_RATE = 4; // m/s the target moves across the road at most
+const OFFSET_SLOW = { still: 0.1, share: 0.14 }; // and no more than this and this share of the car's speed: off the grid it goes forward first
 const EDGE_DECEL = 12; // m/s² a target heading for the reach slows at, so the car stops short of the barrier
 const EDGE_OFFSET_M = 0.5; // only a target this far off the line toward that reach: the line itself stays clear of it
 const UNLIMITED_M = 1e6;
@@ -371,7 +372,7 @@ export const createRivalDriver = (
     } else if (plan.mode === GIVE) wanted = plan.giveSide * GIVE_WAY_M;
     const before = plan.offset;
     const last = pedals.target;
-    const most = OFFSET_RATE * dt;
+    const most = Math.min(OFFSET_RATE, OFFSET_SLOW.still + OFFSET_SLOW.share * car.speed) * dt;
     plan.offset += Math.min(most, Math.max(-most, wanted - plan.offset));
     const free = lp.d + plan.offset;
     // a target off the line and heading for the reach slows as if braking: stopped dead at the reach, the car would

@@ -175,7 +175,7 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       switch (notes.kind[at]) {
         case NOTE.overtake:
         case NOTE.lead:
-          say('overtake', notes.kind[at] === NOTE.lead ? C.lead(b) : C.overtake(b));
+          say('overtake', notes.kind[at] === NOTE.lead ? C.lead(b) : C.overtake(info[a].driver.split(' ').at(-1) ?? '', b));
           presenter.announce('pass', C.announcePass(info[a].driver, state.position));
           break;
         case NOTE.retake:
