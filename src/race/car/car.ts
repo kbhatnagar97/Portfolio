@@ -30,8 +30,10 @@ import {
   MAX_STEERING_WHEEL,
   PLANK_UNDERSIDE,
   REAR_AXLE,
+  SEAT,
   SKIDS,
   STEERING_RATIO,
+  STEERING_WHEEL_CENTRE,
   WHEELBASE,
 } from './spec';
 import { textureJobs } from './textures';
@@ -364,6 +366,9 @@ export const createCar: TCreateCar = ({ track, renderer, load, fontsReady }) => 
       // true near the centre and easing off toward lock: at a hairpin's half turn an arm would cross the whole view
       const asked = clamp(STEERING_RATIO * pose.steer, -MAX_STEERING_WHEEL, MAX_STEERING_WHEEL);
       const wheelAngle = Math.sign(asked) * WHEEL_EASE * (1 - Math.exp(-Math.abs(asked) / WHEEL_EASE));
+      const seated = props.camera === 'cockpit' ? 1 : 0;
+      u.hoop.value = seated * SEAT.hoop;
+      driver.wheel.position.y = STEERING_WHEEL_CENTRE[1] - seated * SEAT.wheel;
       driver.pose(wheelAngle, shift > 0 ? pull : 0, shift < 0 ? pull : 0, lean, look);
       const onboard = props.camera !== 'chase';
       driver.wheel.visible = driver.arms.visible = onboard;

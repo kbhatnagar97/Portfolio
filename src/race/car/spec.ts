@@ -65,6 +65,12 @@ export const ANCHOR_EXHAUST = [0, 0.453, 2.095] as const;
 /** Steering wheel hub and tilt of gdd 13.2; the top leans away from the driver. */
 export const STEERING_WHEEL_CENTRE = [0, 0.64, -0.42] as const;
 export const STEERING_WHEEL_TILT = -25 * DEG;
+/**
+ * The cockpit view alone, metres: a real driver looks at the road through a slot, so for this camera the wheel sits lower
+ * and the halo's hoop higher, and the eye a little up; from anywhere else the car keeps its true shape. An upright phone
+ * also steps back until the wheel fits across.
+ */
+export const SEAT = { wheel: 0.05, hoop: 0.05, up: 0.008, portrait: { up: 0.03, back: 0.1 } } as const;
 
 // far enough forward that the roof camera sees the crown at its bottom edge, with the steering wheel top just above it
 export const HELMET_CENTRE = [0, 0.742, -0.065] as const;

@@ -1,7 +1,20 @@
 // The handles of gdd 13.2 and car-realism 4.4: the steering wheel, which is the journey hero wheel (src/journey/wheel)
 // with its 3D buttons, rotaries and shift lights, carrying the car's live display on its screen; the shift paddles; the
 // driver's gloves and sleeves; the helmet. Steering wheel space: origin at the hub, x right, y up, z toward the driver.
-import { AdditiveBlending, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, SrcAlphaFactor, Vector3, ZeroFactor } from 'three';
+import {
+  AdditiveBlending,
+  Color,
+  CustomBlending,
+  Group,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  PlaneGeometry,
+  SrcAlphaFactor,
+  Vector3,
+  ZeroFactor,
+  MeshPhysicalMaterial,
+} from 'three';
 import type { BufferGeometry, Material } from 'three';
 import { SCREEN_Z } from '../../journey/wheel/model/dash';
 import { DISPLAY, MM } from '../../journey/wheel/model/layout';
@@ -71,6 +84,8 @@ const overMask = (material: Material) => {
   material.blendDst = adds ? OneFactor : OneMinusSrcAlphaFactor;
   material.blendSrcAlpha = ZeroFactor;
   material.blendDstAlpha = OneFactor;
+  // the screen's glass: a driver reads it, so here it wears an anti glare film and no lamp ever covers the numbers
+  if (adds && material instanceof MeshPhysicalMaterial) Object.assign(material, { roughness: 0.6, clearcoat: 0, envMapIntensity: 0.25 });
 };
 
 /** The hero wheel brings its own materials. */

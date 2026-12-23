@@ -16,7 +16,7 @@ import type {
 } from '../contracts';
 import { VIEW_LAYER } from '../world/surface';
 import { clamp, lerp } from './geometry';
-import { DEG, MAX_ROAD_WHEEL } from './spec';
+import { DEG, MAX_ROAD_WHEEL, SEAT } from './spec';
 import { planShots, type IShot } from './stands';
 
 const TAU = Math.PI * 2;
@@ -42,7 +42,7 @@ const SURGE = { omega: 6, damping: 0.8, perAccel: 0.04, min: -1.2, max: 0.5 }; /
 const SHAKE = { yaw: 1 * DEG, pitch: 1 * DEG, roll: 1.8 * DEG, hz: 16, onboard: 0.6 };
 const CALM = { back: 9, up: 3.4, ahead: 24, follow: 0.3, fov: 44 }; // follow: share of the gap closed per 60 Hz frame
 const ROOF = { fov: 58, widen: 6, pitch: -2 * DEG, body: 0.5 };
-const COCKPIT = { fov: 66, widen: 6, pitch: -4 * DEG, look: 6 * DEG };
+const COCKPIT = { fov: 66, portraitFov: 80, widen: 6, pitch: -4 * DEG, look: 6 * DEG };
 
 // The hero shots. grid: high over the back of the grid, looking down the straight past pole with all twelve cars
 // below. car: low behind the player's car in the last slot, the start gantry and the stands ahead in frame.
@@ -313,9 +313,11 @@ export const createCameraRig = ({ track, reducedMotion, hero: heroShot = 'grid' 
     if (mode === 'cockpit') {
       anchors.cockpit.getWorldPosition(camera.position);
       anchors.cockpit.getWorldQuaternion(camera.quaternion);
+      camera.translateY(portrait ? SEAT.portrait.up : SEAT.up);
+      if (portrait) camera.translateZ(SEAT.portrait.back);
       camera.rotateY(COCKPIT.look * clamp(pose.steer / MAX_ROAD_WHEEL, -1, 1));
       camera.rotateX(COCKPIT.pitch);
-      return wide(COCKPIT.fov) + COCKPIT.widen * speedShare;
+      return (portrait ? COCKPIT.portraitFov : COCKPIT.fov) + COCKPIT.widen * speedShare;
     }
     if (calm) {
       track.toWorld(track.wrap(pose.s - CALM.back), 0.6 * dCam, goal).y += CALM.up;

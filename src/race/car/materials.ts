@@ -26,6 +26,7 @@ export interface ICarUniforms {
   readonly glow: IUniform<Float32Array>; // 4: brake disc glow
   readonly lights: IUniform<Vector2>; // rain light and amber mirror strips, 0..1
   readonly aero: IUniform<number>; // active aero: 0 corner mode, 1 straight line mode with the flaps open
+  readonly hoop: IUniform<number>; // metres the halo's hoop is lifted by, in the cockpit view only
 }
 
 export interface ICarMaterials {
@@ -515,6 +516,7 @@ export const createMaterials = (textures: ICarTextures, decals: ICarDecals): ICa
     glow: { value: new Float32Array(4) },
     lights: { value: new Vector2() },
     aero: { value: 0 },
+    hoop: { value: 0 },
   };
   const light: ILight = uniforms;
 
@@ -523,9 +525,9 @@ export const createMaterials = (textures: ICarTextures, decals: ICarDecals): ICa
     'paint',
     light,
     {
-      uniforms: { uWeave: { value: textures.weave }, ...samplerUniforms(decals), uFlake: uniforms.flake, uAero: uniforms.aero },
-      vertexHead: `uniform float uAero;\nattribute float aPart;\nattribute vec2 aLivery;\nattribute float aAO;\nattribute vec3 aFlap;\nvarying float vPart;\nvarying vec2 vLivery;\n${CAR_VARYINGS}\n${FLAP_GLSL}`,
-      vertex: [...flapVertex('uAero'), ['begin_vertex', 'vPart = aPart;\nvLivery = aLivery;\nvAO = aAO;\nvCarPos = position;\nvCarNormal = normal;']],
+      uniforms: { uWeave: { value: textures.weave }, ...samplerUniforms(decals), uFlake: uniforms.flake, uAero: uniforms.aero, uHoop: uniforms.hoop },
+      vertexHead: `uniform float uAero;\nuniform float uHoop;\nattribute float aPart;\nattribute vec2 aLivery;\nattribute float aAO;\nattribute vec3 aFlap;\nvarying float vPart;\nvarying vec2 vLivery;\n${CAR_VARYINGS}\n${FLAP_GLSL}`,
+      vertex: [...flapVertex('uAero'), ['begin_vertex', `if ( abs( aPart - ${f(PART.halo)} ) < 0.5 ) transformed.y += uHoop * smoothstep( 0.6, 0.77, position.y );\nvPart = aPart;\nvLivery = aLivery;\nvAO = aAO;\nvCarPos = position;\nvCarNormal = normal;`]],
       fragmentHead: paintHead(decals),
       fragment: [['color_fragment', 'Finish finish = livery();'], ...finishFragment('uFlake')],
     },
