@@ -2,7 +2,7 @@
 // along as a ghost). A lap is kept as the time at every GHOST_STEP_M metres and where across the road the car was, which
 // is enough to draw it, and to say at any point of the lap how far ahead or behind the player is. A first visitor
 // chases a lap the autopilot drives, so there is always something to beat.
-import type { IGhostLap, IGhostPose, IRivalState, ITrack, TVenueId, TWeather } from '../contracts';
+import type { IGhostLap, IGhostPose, IRivalState, ITrack, TAssistMode, TVenueId, TWeather } from '../contracts';
 import { Vector3 } from 'three';
 import { createAutopilot } from '../sim/autopilot';
 import type { ILine } from '../sim/line';
@@ -10,12 +10,13 @@ import { createVehicle } from '../sim/vehicle';
 
 export const GHOST_STEP_M = 4;
 const KEY = 'race:ghost:v1';
-const SEED_FACTOR = 0.86; // the autopilot's share of each corner: a lap a second visit beats
+// the autopilot's share of each corner, by driving mode: a lap most people run close to and then beat
+const SEED_FACTOR: Readonly<Record<TAssistMode, number>> = { assisted: 0.93, pro: 0.7, real: 0.7 };
 const STEP = 1 / 120;
 const SEED_LIMIT_S = 240;
 
-/** A lap from the grid and one at full speed over the line are different laps, and so are wet and dry. */
-export type TLapKind = `${TWeather}-${'standing' | 'flying'}`;
+/** A lap from the grid and one at full speed over the line are different laps, and so are wet and dry, and each driving mode's. */
+export type TLapKind = `${TAssistMode}-${TWeather}-${'standing' | 'flying'}`;
 
 const read = (venue: TVenueId): Partial<Record<TLapKind, IGhostLap>> => {
   try {
@@ -42,7 +43,9 @@ export interface ILapClock {
   /** Seconds the player is behind (positive) the lap being chased at this point, NaN without one. */
   delta: number;
   readonly hasGhost: boolean;
-  reset(weather: TWeather, laps: number): void;
+  reset(weather: TWeather, laps: number, assist: TAssistMode): void;
+  /** The driving mode changed on the way to one with more help: laps from here on count as that mode's. */
+  helped(assist: TAssistMode): void;
   /** One running step, after the field moved. Returns the lap just completed with its time, or null. */
   step(raceS: number, dt: number): { readonly lap: number; readonly s: number; readonly record: boolean } | null;
   /** Not the visitor's own driving from here on (Autodrive, a test's seek): this race sets no records. */
@@ -53,10 +56,10 @@ export interface ILapClock {
 }
 
 /** The autopilot's lap from the grid, driven in a few milliseconds without drawing. */
-const seedLap = (track: ITrack, line: ILine, count: number, flying: boolean): IGhostLap => {
+const seedLap = (track: ITrack, line: ILine, count: number, flying: boolean, assist: TAssistMode): IGhostLap => {
   const vehicle = createVehicle(track, { power: 1, drag: 1 });
   const pilot = createAutopilot(track, line, vehicle);
-  pilot.factor = SEED_FACTOR;
+  pilot.factor = SEED_FACTOR[assist];
   const start = track.delta(0, track.grid[0]);
   vehicle.place(track.grid[0], track.gridD[0], flying ? 60 : 0);
   const t = new Array<number>(count).fill(0);
@@ -89,14 +92,14 @@ export const createLapClock = (track: ITrack, line: ILine, car: Readonly<IRivalS
   const d = new Float32Array(count);
   const done = { lap: 0, s: 0, record: false };
   const starts = new Float64Array(8); // race time each lap began at, by lap
-  const state = { began: 0, at: 0, weather: 'dry' as TWeather, laps: 1, driven: true, aided: false };
+  const state = { began: 0, at: 0, weather: 'dry' as TWeather, assist: 'assisted' as TAssistMode, laps: 1, driven: true, aided: false };
   let ghost: IGhostLap | null = null;
 
-  const kind = (lap: number): TLapKind => `${state.weather}-${lap === 1 ? 'standing' : 'flying'}`;
+  const kind = (lap: number): TLapKind => `${state.assist}-${state.weather}-${lap === 1 ? 'standing' : 'flying'}`;
   const chaseLap = (lap: number) => {
     if (!chase) return;
     const own = saved[kind(lap)];
-    ghost = sound(own, count) ? own : (saved[kind(lap)] = seedLap(track, line, count, lap > 1));
+    ghost = sound(own, count) ? own : (saved[kind(lap)] = seedLap(track, line, count, lap > 1, state.assist));
   };
   /** The ghost's time at metre m of the lap. */
   const timeAt = (lap: IGhostLap, m: number) => {
@@ -134,8 +137,9 @@ export const createLapClock = (track: ITrack, line: ILine, car: Readonly<IRivalS
     get hasGhost() {
       return ghost !== null;
     },
-    reset(weather, laps) {
+    reset(weather, laps, assist) {
       state.weather = weather;
+      state.assist = assist;
       state.laps = laps;
       state.began = 0;
       state.at = 0;
@@ -191,6 +195,9 @@ export const createLapClock = (track: ITrack, line: ILine, car: Readonly<IRivalS
       }
       place();
       return done;
+    },
+    helped(assist) {
+      state.assist = assist;
     },
     aided() {
       state.aided = true;

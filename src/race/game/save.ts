@@ -5,7 +5,8 @@
 import type { ISavedRace, ISaveV3, TAssistMode, TCameraMode, TLaps, TVenueId, TWeather } from '../contracts';
 
 const LEGACY_KEYS = ['race:v2', 'race:v1'] as const;
-const ASSISTS: readonly TAssistMode[] = ['assisted', 'pro', 'real'];
+/** From the most help to the least. */
+export const ASSISTS: readonly TAssistMode[] = ['assisted', 'pro', 'real'];
 const LAPS: readonly TLaps[] = [1, 3, 5];
 const WEATHERS: readonly TWeather[] = ['dry', 'wet'];
 const CAMERAS: readonly TCameraMode[] = ['chase', 'tcam', 'cockpit'];
@@ -14,11 +15,15 @@ export const HISTORY = 10;
 
 const key = (venue: TVenueId) => `race:v3:${venue}`;
 
+/** What a best is the best of. */
+export const contest = (assist: TAssistMode, weather: TWeather, laps: TLaps) => `${assist}-${weather}-${laps}`;
+const CONTESTS = ASSISTS.flatMap((assist) => WEATHERS.flatMap((weather) => LAPS.map((laps) => contest(assist, weather, laps))));
+
 export const emptySave = (venue: TVenueId): ISaveV3 => ({
   v: 3,
   venue,
   races: 0,
-  best: null,
+  bests: {},
   history: [],
   assist: 'assisted',
   camera: 'chase',
@@ -69,19 +74,23 @@ export const loadSave = (venue: TVenueId): ISaveV3 => {
     return emptySave(venue);
   }
   if (!isRecord(value) || value.v !== 3) return emptySave(venue);
+  const bests: Record<string, ISavedRace> = {};
+  for (const name of CONTESTS) {
+    const race = isRecord(value.bests) ? savedRace(value.bests[name]) : null;
+    if (race) bests[name] = race;
+  }
   const history = Array.isArray(value.history) ? value.history.map(savedRace).filter((race): race is ISavedRace => race !== null) : [];
   return {
     v: 3,
     venue,
     races: count(value.races, 1_000_000) ?? 0,
-    best: savedRace(value.best),
+    bests,
     history: history.slice(0, HISTORY),
     assist: oneOf(value.assist, ASSISTS, 'assisted'),
     camera: oneOf(value.camera, CAMERAS, 'chase'),
     calm: typeof value.calm === 'boolean' ? value.calm : null,
     laps: LAPS.find((laps) => laps === value.laps) ?? 1,
     weather: oneOf(value.weather, WEATHERS, 'dry'),
-    long: Object.fromEntries(([3, 5] as const).map((laps) => [laps, isRecord(value.long) ? savedRace(value.long[laps]) : null])),
   };
 };
 
@@ -103,4 +112,4 @@ export const clearSave = (venue: TVenueId) => {
 };
 
 /** Most points, then the faster time. */
-export const betterRace = (race: ISavedRace, than: ISavedRace | null) => than === null || race.points > than.points || (race.points === than.points && race.ms < than.ms);
+export const betterRace = (race: ISavedRace, than: ISavedRace | undefined) => than === undefined || race.points > than.points || (race.points === than.points && race.ms < than.ms);

@@ -466,14 +466,15 @@ export interface ISaveV3 {
   readonly v: 3;
   readonly venue: TVenueId;
   readonly races: number; // races finished
-  readonly best: ISavedRace | null; // most points, then the faster time; never an Autodrive race
+  // by driving mode, weather and laps, 'real-wet-3': each is a contest of its own. Most points, then the faster time; never
+  // an Autodrive race. Saves from before the choice hold one `best`, of a race with other rings: it is not read
+  readonly bests: { readonly [contest: string]: ISavedRace };
   readonly history: readonly ISavedRace[]; // the last 10, newest first
   readonly assist: TAssistMode;
   readonly camera: TCameraMode;
   readonly calm: boolean | null; // null follows prefers-reduced-motion
-  readonly laps?: TLaps; // missing in saves from before the choice: one dry lap
-  readonly weather?: TWeather;
-  readonly long?: { readonly [laps: number]: ISavedRace | null }; // the best over 3 and 5 laps, which score more than one
+  readonly laps: TLaps; // missing in saves from before the choice: one dry lap
+  readonly weather: TWeather;
 }
 
 /** One lap to chase, a sample every GHOST_STEP_M metres of lap (game/laps.ts). */
