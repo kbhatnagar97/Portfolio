@@ -98,6 +98,9 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     padCamera: false,
   };
   const keys = new Int8Array(6);
+  // what the fingers hold, whatever the game makes of it just now: a keyboard never says it twice, so a key still down when
+  // the race goes on after a pause counts from here
+  const down = new Int8Array(6);
   let device: TDevice = coarse ? 'touch' : 'desktop';
   let lastSource: TInputSource = coarse ? 'touch' : 'wheel';
 
@@ -286,6 +289,12 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     reservoirs.clear();
   };
 
+  /** The window lost the keyboard: a key let go from here on is never heard of. */
+  const forget = () => {
+    down.fill(0);
+    releaseAll();
+  };
+
   let listeners: AbortController | null = null;
   const listen = (on: boolean) => {
     listeners?.abort();
@@ -299,9 +308,9 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     stage.addEventListener('pointermove', onPointerMove, { signal });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stage.addEventListener(type, onPointerEnd, { signal });
     stage.addEventListener('pointerleave', onPointerLeave, { signal });
-    addEventListener('blur', releaseAll, { signal });
   };
 
+  addEventListener('blur', forget);
   addEventListener('gamepadconnected', onPad);
   addEventListener('gamepaddisconnected', onPad);
 
@@ -318,16 +327,19 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
       listen(on);
       flags.pointerLive = false;
       flags.keysSteer = false;
-      if (!on) releaseAll();
+      if (!on) return releaseAll();
+      keys.set(down);
+      flags.keysSteer = down[KEY_INDEX.left] + down[KEY_INDEX.right] > 0;
     },
     setTouchBrake(kind) {
       flags.slideBrakes = kind;
       raw.slideBrake = 0;
       raw.touchPower = 1;
     },
-    key(name, down) {
+    key(name, held) {
       const index = KEY_INDEX[name];
-      if (!down) {
+      down[index] = held ? 1 : 0;
+      if (!held) {
         keys[index] = 0;
         return;
       }
@@ -382,6 +394,7 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     dispose() {
       listen(false);
       flags.enabled = false;
+      removeEventListener('blur', forget);
       removeEventListener('gamepadconnected', onPad);
       removeEventListener('gamepaddisconnected', onPad);
     },
