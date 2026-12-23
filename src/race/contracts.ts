@@ -254,7 +254,7 @@ export interface IInputFrame {
   charge: number; // throttle reservoir 0..1: wheel, press hold, keys, touch hold, pad
   brake: number; // brake reservoir 0..1: wheel back, keys, pad, touch slide down in Pro only
   steady: boolean; // Space or the touch Brake button held: brakes hard and steadies the car
-  steerU: number; // absolute steering from the mouse band or the pad stick, -1 left to 1 right
+  steerU: number; // the mouse's place in its band (once the hand has moved: it starts from straight ahead) or the pad stick, -1 left to 1 right
   steerAxis: number; // keys, -1 left to 1 right, ramped over 0.12 s
   pointerLive: boolean; // steerU is valid: false before the first move after Start, after pointerleave of the stage, and once keys steer
   touchLive: boolean; // a steering finger is down (one that landed 24 px or more from the side edges)

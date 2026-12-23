@@ -26,6 +26,7 @@ export const GAME_COPY = {
   lastLap: 'Last lap',
   hintBoostDesktop: 'Drive through the rings to boost',
   hintBoostTouch: 'Drive through the rings to boost',
+  hintPass: 'Steer out to pass',
   hintRewindDesktop: 'Backspace goes back 5 seconds',
   hintRewindTouch: 'Tap Rewind to go back 5 seconds',
   stopped: 'Scroll, hold the click or press W to drive',

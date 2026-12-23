@@ -53,7 +53,7 @@ const KEYS: IKeyRoutes = {
 const DRIVE_KEYS: readonly string[] = ['throttle', 'brake', 'steady', 'left', 'right', 'boost'] satisfies TDriveKey[];
 const isDriveKey = (route: TDriveKey | TKeyAction): route is TDriveKey => DRIVE_KEYS.includes(route);
 // on the start screen these start the page's game; every other key stays the page's
-const START_KEYS: readonly string[] = ['Space', 'Enter'];
+const START_KEYS: readonly string[] = ['Space', 'Enter', 'KeyW', 'ArrowUp'];
 const DRIVING: readonly TPhase[] = ['grid', 'lights', 'running'];
 const SHOTS: Readonly<Record<TPhase, TCameraShot>> = {
   intro: 'intro',
@@ -291,6 +291,8 @@ export const mount = (boot: IBoot): IRaceActions => {
       starting = true;
       root.dataset.starting = '';
       idleAfter(null);
+      // a thumb, a click or a key held from here on, while the camera still flies in, is a foot on the throttle at the lights
+      game.input.setEnabled(true);
       dive();
     },
     go() {
@@ -380,9 +382,16 @@ export const mount = (boot: IBoot): IRaceActions => {
     if ((event.code === 'Enter' || event.code === 'Space') && target?.closest('button, a[href]')) return;
     if (celebration) return skipCelebration(event.timeStamp);
     if (phase === 'intro') {
-      if (!START_KEYS.includes(event.code)) return;
+      if (!starting) {
+        if (!START_KEYS.includes(event.code)) return;
+        event.preventDefault();
+        actions.start();
+        // held on, the key that started the race drives it too
+        if (route !== 'throttle') return;
+      }
+      if (!route || !isDriveKey(route)) return;
       event.preventDefault();
-      return actions.start();
+      return game.input.key(route, true);
     }
     if (!route) return;
     // the arrows and Space would scroll a page, and Backspace still leaves one in some browsers

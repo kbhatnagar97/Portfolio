@@ -1,58 +1,82 @@
-// The tokens of a race (contracts ITokenField): gates of light to drive through, in rows of five on the racing line
-// and on the outside of every straight, plus three on the line through each apex. layTokens is pure, so the world can
-// draw the same tokens from the track alone. The player collects a token by reaching it within CATCH_M across; the
-// step reads typed arrays and caller owned objects only, so collecting allocates nothing.
+// The tokens of a race (contracts ITokenField): gates of light to drive through. Wherever the road runs straight enough
+// they stand in arcs that leave the racing line for the far side of the road and come back to it, so taking them means
+// steering and an arc always hands the car back in time for the next corner; one more stands at each apex. A car left to
+// ride the line meets only an arc's first and last gates. layTokens is pure, so the world can draw the same tokens from
+// the track alone. The player collects a token by reaching it within CATCH_M across; the step reads typed arrays and
+// caller owned objects only, so collecting allocates nothing.
 import type { IRivalState, IToken, ITokenField, ITrack } from '../contracts';
 import type { IClock } from '../sim/rival';
+import { OPEN_K } from '../sim/vehicle';
 
-export const TOKEN_POINTS = { line: 25, outside: 50 } as const;
-const ROW_FROM_M = 40; // the first row this far into a straight, the last as far before its end
-const ROW_GAP_M = 80;
-const ROW_TOKENS = 5;
-const TOKEN_GAP_M = 8;
-const OUTSIDE_INSET_M = 2.5; // from the painted edge
-const APEX_GAP_M = 8;
+export const TOKEN_POINTS = { line: 25, away: 50 } as const; // away: far enough from the racing line to need a turn of the wheel
+const AWAY_M = 2.2;
+const CATCH_M = 2.3; // half a gate and a little over: the car goes through it or clips its foot
+const ARC_S = 3.3; // seconds an arc takes at a casual pace, out and back
+const SHORT_ARC_S = 1.7; // the least the end of a stretch must hold, for an arc that goes less far
+const GATE_S = 0.32; // seconds between gates
+const REST_S = 0.8; // and between two arcs
+const FAR_M = 5.6; // from the line at an arc's middle: what a held key can still follow
+const EDGE_INSET_M = 2.1; // a gate's middle stays this far inside the painted edge
+const WALL_INSET_M = 2.6; // and this far off a barrier: room for the car to come through without touching it
+const BEND_M = 12; // a bend shorter than this does not end a stretch
+const MARGIN = { start: 10, end: 32 }; // metres an arc keeps clear of the bend before it, and of the next one, where the car must be back on its line
 const GRID_CLEAR_M = 150; // no tokens on the road behind the line: the grid stands there and the race ends there
-const CATCH_M = 3.2; // half a gate plus most of a car and a looser line, so a casual lap keeps scoring
-const FILL_GAP_M = 130; // a row every few seconds
+const PACE = { from: 34, accel: 7, top: 84 }; // m/s, m/s²: how fast a casual car runs down a stretch
 
-/** Every token of the lap, in lap order: the same density in both games. */
-export const layTokens = (track: ITrack): IToken[] => {
-  const { line, edgeLeft, edgeRight, count } = track.tables;
-  const cell = (s: number) => Math.min(count - 1, Math.floor(track.wrap(s)));
-  const tokens: IToken[] = [];
-  const add = (s: number, d: number, value: number) => {
-    const at = track.wrap(s);
-    if (at < track.length - GRID_CLEAR_M) tokens.push({ s: at, d, value });
-  };
-  for (const straight of track.straights) {
-    const span = track.wrap(straight.to - straight.from);
-    const rowSpan = (ROW_TOKENS - 1) * TOKEN_GAP_M;
-    let outside = false;
-    for (let from = ROW_FROM_M; from + rowSpan <= span - ROW_FROM_M; from += ROW_GAP_M) {
-      // the outside row lies on the far side of the road from the line: taking it means leaving the line
-      const left = line[cell(straight.from + from + rowSpan / 2)] <= 0;
-      for (let k = 0; k < ROW_TOKENS; k++) {
-        const s = straight.from + from + k * TOKEN_GAP_M;
-        const i = cell(s);
-        const d = !outside ? line[i] : left ? edgeLeft[i] - OUTSIDE_INSET_M : OUTSIDE_INSET_M - edgeRight[i];
-        add(s, d, outside ? TOKEN_POINTS.outside : TOKEN_POINTS.line);
-      }
-      outside = !outside;
+/** The stretches of the lap where the road runs straight enough to play on, as metre and length. */
+const stretches = (track: ITrack) => {
+  const { curvature, count } = track.tables;
+  const open = Array.from({ length: count }, (_, i) => Math.abs(curvature[i]) < OPEN_K);
+  const from = open.indexOf(false); // starting in a bend, no stretch is cut in two by the end of the table
+  const found: { from: number; span: number }[] = [];
+  let start = -1;
+  let bend = 0;
+  for (let k = 0; k <= count; k++) {
+    if (k < count && open[(from + k) % count]) {
+      if (start < 0) start = k;
+      bend = 0;
+    } else if (start >= 0 && (++bend > BEND_M || k === count)) {
+      found.push({ from: from + start, span: k - bend - start + 1 });
+      start = -1;
+      bend = 0;
     }
   }
-  for (const corner of track.corners) {
-    if (corner.apexS === null) continue;
-    for (let k = -1; k <= 1; k++) add(corner.apexS + k * APEX_GAP_M, line[cell(corner.apexS + k * APEX_GAP_M)], TOKEN_POINTS.line);
+  return found;
+};
+
+/** Every token of the lap, in lap order. */
+export const layTokens = (track: ITrack): IToken[] => {
+  const { line, edgeLeft, edgeRight, wallLeft, wallRight, count } = track.tables;
+  const cell = (s: number) => Math.min(count - 1, Math.floor(track.wrap(s)));
+  const tokens: IToken[] = [];
+  const add = (s: number, across: number) => {
+    const at = track.wrap(s);
+    const i = cell(s);
+    const d = Math.max(-Math.min(edgeRight[i] - EDGE_INSET_M, wallRight[i] - WALL_INSET_M), Math.min(edgeLeft[i] - EDGE_INSET_M, wallLeft[i] - WALL_INSET_M, across));
+    if (at < track.length - GRID_CLEAR_M) tokens.push({ s: at, d, value: Math.abs(d - line[i]) > AWAY_M ? TOKEN_POINTS.away : TOKEN_POINTS.line });
+  };
+
+  for (const { from, span } of stretches(track)) {
+    const end = span - MARGIN.end;
+    for (let x = MARGIN.start; x < end; ) {
+      const speed = Math.min(PACE.top, Math.sqrt(PACE.from ** 2 + 2 * PACE.accel * x));
+      const seconds = Math.min(ARC_S, (end - x) / speed);
+      if (seconds < SHORT_ARC_S) break;
+      const long = seconds * speed;
+      const middle = cell(from + x + long / 2);
+      const left = edgeLeft[middle] - EDGE_INSET_M - line[middle];
+      const right = edgeRight[middle] - EDGE_INSET_M + line[middle];
+      // toward the side with more road, as far as a car can sweep in the time
+      const away = (left > right ? 1 : -1) * Math.min(Math.max(left, right), (FAR_M * seconds) / ARC_S);
+      const gates = Math.max(4, Math.round(seconds / GATE_S) - 1);
+      for (let g = 1; g <= gates; g++) {
+        const s = from + x + (long * g) / (gates + 1);
+        add(s, line[cell(s)] + away * Math.sin((Math.PI * g) / (gates + 1)));
+      }
+      x += long + REST_S * speed;
+    }
   }
-  tokens.sort((a, b) => a.s - b.s);
-  // a row on the line midway across any long stretch without one
-  const ends = tokens.map(({ s }) => s);
-  for (let k = 0; k + 1 < ends.length; k++) {
-    if (ends[k + 1] - ends[k] < FILL_GAP_M) continue;
-    const mid = (ends[k] + ends[k + 1]) / 2;
-    for (let j = -1; j <= 1; j++) add(mid + j * APEX_GAP_M, line[cell(mid + j * APEX_GAP_M)], TOKEN_POINTS.line);
-  }
+  for (const corner of track.corners) if (corner.apexS !== null) add(corner.apexS, line[cell(corner.apexS)]);
   return tokens.sort((a, b) => a.s - b.s);
 };
 

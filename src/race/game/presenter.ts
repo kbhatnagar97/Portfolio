@@ -28,12 +28,15 @@ import { NOTE, type INotes } from './notes';
 import type { IRules, TGameStateWritable } from './rules';
 import { CHAIN_S } from './score';
 import type { ILapClock } from './laps';
+import { OPEN_K } from '../sim/vehicle';
 import type { ITokens } from './tokens';
 
 const ANNOUNCE_GAP_MS = 2000;
 const HINT_CONTROLS_MS = 4000;
 const HINT_BOOST_MS = 4000;
 const HINT_REWIND_MS = 3500;
+// sat on the line this close behind a car for this long: it will not move over by itself, so the hint says what to do
+const HELD_UP = { withinM: 24, offM: 1, afterMs: 1800, showMs: 5000, againMs: 14000 };
 const STOPPED_HINT_S = 3;
 const MESSAGE_MS: Readonly<Record<IMessage['kind'], number>> = {
   overtake: 2000,
@@ -65,7 +68,10 @@ const BOOST_MIN = 0.02;
 const BOOST_STEPS = 50;
 const COMBO_STEPS = 20;
 const ADVICE_M = 400; // the next corner shows from this far out
-const ADVICE_BRAKE_SHARE = 0.8; // too fast: slowing to the corner's speed needs more than this share of the brakes
+// too fast: slowing to the corner's speed needs more than this share of what the brakes give on the way down, which is
+// less the slower the car gets, once the time it takes to see the call and act on it has gone by
+const ADVICE_BRAKE_SHARE = 0.7;
+const ADVICE_REACT_S = 0.4;
 
 /** What the game decided; the presenter only reads it. */
 export interface IStatus {
@@ -125,7 +131,7 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
   const { curvature, straight, count } = track.tables;
   const fieldSize = () => (field.state.enabled ? field.cars.length : 1);
   const announcements: { kind: string; text: string }[] = [];
-  const shown = { boostFromMs: -1, rewindFromMs: -1, collectPoints: 0 };
+  const shown = { boostFromMs: -1, rewindFromMs: -1, heldFromMs: -1, passFromMs: -Infinity, collectPoints: 0 };
   // each token's row takes the name of the corner it leads into, 'Casino row +150'
   const rowNames = tokens.tokens.map(({ s }) => {
     let best = track.corners[0];
@@ -217,6 +223,13 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
 
   const cell = (s: number) => Math.min(count - 1, Math.floor(track.wrap(s)));
 
+  /** On the line right behind a rival, going nowhere. */
+  const heldUp = () => {
+    if (!field.state.enabled || state.position < 2) return false;
+    const gap = field.progress[field.state.order[state.position - 2]] - field.progress[PLAYER];
+    return gap > 0 && gap < HELD_UP.withinM && Math.abs(field.traffic.offset[PLAYER]) < HELD_UP.offM && Math.abs(field.traffic.aim[PLAYER]) < HELD_UP.offM;
+  };
+
   /** One line; a later row replaces an earlier one. */
   const hint = () => {
     const { phase, clockMs } = status;
@@ -231,6 +244,12 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       }
       if (!status.boosted && shown.boostFromMs < 0 && since >= HINT_CONTROLS_MS && straight[cell(car.s)] === 1) shown.boostFromMs = clockMs;
       if (!status.boosted && shown.boostFromMs >= 0 && clockMs - shown.boostFromMs < HINT_BOOST_MS) text = touch ? C.hintBoostTouch : C.hintBoostDesktop;
+      if (!heldUp()) shown.heldFromMs = -1;
+      else if (shown.heldFromMs < 0) shown.heldFromMs = clockMs;
+      else if (clockMs - shown.heldFromMs > HELD_UP.afterMs) {
+        if (clockMs - shown.passFromMs > HELD_UP.againMs) shown.passFromMs = clockMs;
+        if (clockMs - shown.passFromMs < HELD_UP.showMs) text = C.hintPass;
+      }
       if (status.setback && shown.rewindFromMs < 0 && state.rewinds > 0) shown.rewindFromMs = clockMs;
       if (shown.rewindFromMs >= 0 && clockMs - shown.rewindFromMs < HINT_REWIND_MS) text = touch ? C.hintRewindTouch : C.hintRewindDesktop;
       if (status.stoppedS >= STOPPED_HINT_S) text = C.stopped;
@@ -279,7 +298,10 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
     const inM = Math.max(0, Math.round(track.delta(car.s, next.brakeS ?? next.markerS) / 10) * 10);
     const target = kmh / 3.6;
     const toApex = Math.max(1, track.delta(car.s, apex));
-    const tooFast = car.speed > target && (car.speed * car.speed - target * target) / (2 * toApex) > ADVICE_BRAKE_SHARE * brakeCapability(car.speed);
+    // Assisted brakes by itself: the call is for those who do it themselves
+    const left = Math.max(1, toApex - ADVICE_REACT_S * car.speed);
+    const brakes = (brakeCapability(car.speed) + brakeCapability(target)) / 2;
+    const tooFast = status.assist !== 'assisted' && car.speed > target && (car.speed * car.speed - target * target) / (2 * left) > ADVICE_BRAKE_SHARE * brakes;
     if (corner !== null && corner.label === next.label && corner.inM === inM && corner.kmh === kmh && corner.tooFast === tooFast) return corner;
     return { label: next.label, name: next.name, turn: curvature[cell(apex)] >= 0 ? 'left' : 'right', brake: next.brakeS !== null, inM, kmh, tooFast };
   };
@@ -303,7 +325,7 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       comboLeft01: Math.round((rules.chain.left / CHAIN_S) * COMBO_STEPS) / COMBO_STEPS,
       boost01: Math.round(car.energy01 * BOOST_STEPS) / BOOST_STEPS,
       boosting: car.boosting,
-      boostReady: straight[cell(car.s)] === 1 && car.energy01 > BOOST_MIN,
+      boostReady: Math.abs(curvature[cell(car.s)]) < OPEN_K && car.energy01 > BOOST_MIN,
       towing: car.tow01 > TOW_SHOWN,
       rewinds: state.rewinds,
       collected: state.collected,
@@ -358,6 +380,8 @@ export const createPresenter = (deps: IPresenterDeps): IPresenter => {
       announcements.length = 0;
       shown.boostFromMs = -1;
       shown.rewindFromMs = -1;
+      shown.heldFromMs = -1;
+      shown.passFromMs = -Infinity;
       shown.collectPoints = 0;
     },
   };

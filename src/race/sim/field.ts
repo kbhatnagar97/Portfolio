@@ -85,7 +85,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
     return { power: (id === DUEL ? DUEL_POWER : RIVAL_POWER) * edge(id), drag: 1 };
   };
   const vehicles = cars.map((car, id) => createVehicle(track, spec(id), car));
-  const traffic: ITraffic = { cars, active: new Uint8Array(count).fill(1), offset: new Float32Array(count), aim: new Float32Array(count), player: PLAYER };
+  const traffic: ITraffic = { cars, active: new Uint8Array(count).fill(1), offset: new Float32Array(count), aim: new Float32Array(count), player: PLAYER, steered: false };
   const lp: ILinePoint = { s: 0, d: 0, slope: 0, bend: 0 };
   const clock: IClock = { raceS: 0 };
   const tables = buildRivalTables(track, line);
@@ -93,7 +93,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
   const baseFactor = Float64Array.from({ length: count }, (_, id) =>
     id === PLAYER ? AUTODRIVE_FACTOR : (FACTOR_FRONT - ((FACTOR_FRONT - FACTOR_BACK) * (id - 1)) / Math.max(1, rivals - 1)) * edge(id),
   );
-  const pace = createPaceDirector(track, line, cars, drivers, baseFactor, PLAYER);
+  const pace = createPaceDirector(track, line, cars, drivers, traffic, baseFactor, PLAYER);
   drivers[PLAYER].defends = false;
   drivers[PLAYER].eager = true;
   if (count > DUEL) drivers[DUEL].duel = true;
@@ -304,6 +304,7 @@ export const createField = (track: ITrack, line: ILine, info: readonly IRivalInf
     step(player, dt) {
       clock.raceS += dt;
       cursor.at = (cursor.at + 1) % MOVED_STEPS;
+      traffic.steered = player.steered !== false;
       if (cursor.enabled) pace.step(order, progress, finishS, dt);
       for (let id = 0; id < count; id++) {
         if (id !== PLAYER && traffic.active[id] === 0) continue;

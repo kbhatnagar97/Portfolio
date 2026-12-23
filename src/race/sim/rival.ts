@@ -18,6 +18,7 @@ export interface ITraffic {
   readonly offset: Float32Array;
   readonly aim: Float32Array; // by car id, the steering target's lane likewise: where the car is moving to
   readonly player: number; // the car id a defensive move answers
+  steered: boolean; // the player's own hands moved the car over in the last few seconds
 }
 
 /** Per metre lookups every driver shares, built once per track. */

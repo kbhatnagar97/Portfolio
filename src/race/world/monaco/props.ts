@@ -119,6 +119,36 @@ const PALM: ITree = { lean: 0.6, top: 10, middle: 0, radius: 3.6, transmit: 0.6 
 const PINE: ITree = { lean: 1.2, top: 8.7, middle: 1.8, radius: 5.6, transmit: 0.25 };
 const STREET_TREE: ITree = { lean: 1.2, top: 8.7, middle: 2.8, radius: 4.4, transmit: 0.3 };
 
+// A crown is a canopy of a few smooth lumps, which alone reads as green clay. Noise in the tree's own space breaks it into
+// leaves: gaps between the clumps go dark, each leaf catches the sun its own way, and the outline frays where the canopy
+// turns away from the eye. Leaves finer than a pixel settle to their mean, so a far tree never shimmers.
+const LEAF_PARS = /* glsl */ `
+varying vec3 vLeafAt;
+float leafHash( vec3 p ) {
+  p = fract( p * 0.3183099 + 0.1 ) * 17.0;
+  return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) );
+}
+float leafNoise( vec3 p ) {
+  vec3 i = floor( p );
+  vec3 f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  vec2 e = vec2( 0.0, 1.0 );
+  return mix(
+    mix( mix( leafHash( i ), leafHash( i + e.yxx ), f.x ), mix( leafHash( i + e.xyx ), leafHash( i + e.yyx ), f.x ), f.y ),
+    mix( mix( leafHash( i + e.xxy ), leafHash( i + e.yxy ), f.x ), mix( leafHash( i + e.xyy ), leafHash( i + e.yyy ), f.x ), f.y ), f.z );
+}`;
+const LEAF_CUT = /* glsl */ `
+float leafFine = 1.0 - smoothstep( 30.0, 90.0, length( vViewPosition ) );
+float leafClump = leafNoise( vLeafAt * 1.7 );
+float leafBit = mix( 0.5, leafNoise( vLeafAt * 6.5 ), leafFine );
+float leafTuft = leafBit * 0.55 + leafClump * 0.45;
+float leafEdge = 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
+if ( leafTuft < 0.66 * leafEdge * leafEdge - 0.04 ) discard;`;
+const LEAF_COLOUR = /* glsl */ `
+diffuseColor.rgb *= mix( 0.38, 1.55, smoothstep( 0.22, 0.78, leafTuft ) ) * mix( vec3( 0.92, 1.0, 0.98 ), vec3( 1.14, 1.05, 0.78 ), leafClump );`;
+const LEAF_NORMAL = /* glsl */ `
+normal = normalize( normal + leafFine * 1.1 * ( vec3( leafBit, leafNoise( vLeafAt * 6.5 + 7.3 ), leafNoise( vLeafAt * 6.5 + 13.7 ) ) - 0.5 ) );`;
+
 const shared = new Vector3();
 const turn = new Quaternion();
 const UP = new Vector3(0, 1, 0);
@@ -140,6 +170,19 @@ export const createProps = (deps: IPropsDeps): IProps => {
       );
     },
   });
+  const leaves = withSunVisibility(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }), 'prop-leaves', {
+    reach,
+    then: (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLeafAt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeafAt = position + instanceMatrix[ 3 ].xyz * 0.37;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${LEAF_PARS}`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${LEAF_CUT}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${LEAF_COLOUR}`)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${LEAF_NORMAL}`);
+    },
+  });
   const atlas = createCanvasTexture({ width: 1024, height: 256, srgb: true, anisotropy: deps.anisotropy, draw: paintCrowd, label: 'crowd' });
   const crowdMaterial = withSunVisibility(new MeshStandardMaterial({ map: atlas.texture, alphaTest: 0.5, roughness: 0.9, metalness: 0 }), 'crowd', {
     reach,
@@ -157,8 +200,8 @@ export const createProps = (deps: IPropsDeps): IProps => {
     palmTrunk: kind(palmTrunk(), matte, true),
     palmCrown: kind(palmCrown(), fronds, true),
     pineTrunk: kind(pineTrunk(), matte, true),
-    pineCrown: kind(pineCrown(), matte, true),
-    treeCrown: kind(broadleafCrown(), matte, true),
+    pineCrown: kind(pineCrown(), leaves, true),
+    treeCrown: kind(broadleafCrown(), leaves, true),
     lamp: kind(streetLight(), matte, true),
     parasol: kind(parasol(), matte, true),
     baluster: kind(baluster(), matte, false),
@@ -266,6 +309,7 @@ export const createProps = (deps: IPropsDeps): IProps => {
       matte.dispose();
       gloss.dispose();
       fronds.dispose();
+      leaves.dispose();
       crowdMaterial.dispose();
       atlas.dispose();
     },

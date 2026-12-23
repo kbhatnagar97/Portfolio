@@ -424,7 +424,6 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     t.readyS -= dt;
     if (t.readyS > 0) return;
     status.ready = false;
-    input.setEnabled(true);
     setPhase(t.resumePhase);
   };
 
@@ -609,6 +608,7 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       if (state.phase === 'paused') {
         status.pauseReason = reason;
         status.ready = false;
+        input.setEnabled(false);
         presenter.phase();
         return;
       }
@@ -624,6 +624,8 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
       if (state.phase !== 'paused' || status.ready) return;
       status.pauseReason = null;
       status.ready = true;
+      // a press during the ready beat holds on into the race
+      input.setEnabled(true);
       t.readyS = READY_S;
       presenter.phase();
     },

@@ -28,6 +28,7 @@ export interface IPedals {
   free?: boolean; // Real: wheel turns the front wheels and target is ignored
   wheel?: number; // -1 full left to 1 full right
   offLine: boolean; // a swerve: the target sits more than 2 m across from the car, which keeps the aero closed
+  steered?: boolean; // the player's hands moved the target in the last few seconds: rivals answer a move, not a car parked off the line
 }
 
 /** What happened in the last step, for the rules and their events. */
@@ -69,6 +70,7 @@ export interface IVehicle {
 
 export const HALF_WIDTH = 0.95; // the car is 1.9 m across
 export const CENTRE_MARGIN = 1.1; // the centre stays this far inside a barrier: 0.15 m of air at the closest (gdd 5.1)
+export const OPEN_K = 1 / 190; // 1/m: a road that bends less than this is open: a car may leave its line there, and boost
 export const REACH_MARGIN = 1.2; // steering targets stay this far inside: full lock leaves 0.25 m to the barrier
 export const ENERGY_START = 0.8;
 const SPRING_SLOW = 9; // rad/s up to 60 km/h
@@ -369,8 +371,8 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       const brake = pedals.brake;
       car.throttle = throttle;
       car.brake = brake;
-      // one rule everywhere: boost works on the straights the track finds from its curvature
-      const boosting = pedals.boost && straight[road.cell] === 1 && car.energy01 > BOOST_MIN && throttle > BOOST_THROTTLE;
+      // one rule everywhere: boost works wherever the road is open and ends at the bend
+      const boosting = pedals.boost && Math.abs(curvature[road.cell]) < OPEN_K && car.energy01 > BOOST_MIN && throttle > BOOST_THROTTLE;
       const boost = boosting ? 1 : 0;
       const overtake = car.overtakeMode ? 1 : 0;
       car.boosting = boosting;

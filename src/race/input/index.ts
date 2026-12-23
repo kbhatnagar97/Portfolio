@@ -26,6 +26,8 @@ const KEY_BRAKE_TAU_S = 0.1;
 const BAND_SHARE = 0.64;
 const BAND_MIN_PX = 360;
 const BAND_MAX_PX = 900;
+const SETTLE = 1.5; // how fast the steering catches up with the cursor, per half band the hand moves toward it
+const SETTLE_BACK = 0.6; // and the share of a move away from it that counts
 const POINTER_RESUME_PX = 4; // after the keys took over, a move this long gives steering back to the mouse
 const AXIS_RAMP_S = 0.12;
 const TOUCH_EDGE_PX = 24; // a finger landing nearer the side may be the system's back swipe
@@ -119,10 +121,24 @@ export const createInput = ({ root, stage }: IInputDeps): IGameInput => {
     noteSource('wheel');
   };
 
+  /**
+   * The band spans the middle of the screen, but the cursor is wherever the last click left it, on Start far to the left
+   * as a rule. So a hand starts from straight ahead, and as it moves the steering settles onto the cursor's own place.
+   */
   const steerWithPointer = (x: number) => {
-    const width = innerWidth;
+    const half = steerBandPx(innerWidth) / 2;
+    const place = clamp1((x - innerWidth / 2) / half);
+    if (!flags.pointerLive) {
+      raw.steerU = 0;
+      raw.pointerX = x;
+    }
+    const by = (x - raw.pointerX) / half;
+    const off = place - raw.steerU;
+    if (off * by > 0) {
+      const u = raw.steerU + by + off * (1 - Math.exp(-SETTLE * Math.abs(by)));
+      raw.steerU = (place - u) * off > 0 ? u : place;
+    } else raw.steerU = clamp1(raw.steerU + by * SETTLE_BACK);
     raw.pointerX = x;
-    raw.steerU = clamp1((x - width / 2) / (steerBandPx(width) / 2));
     flags.pointerLive = true;
     flags.keysSteer = false;
     flags.steerTouched = true;
