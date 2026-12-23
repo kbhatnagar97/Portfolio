@@ -29,6 +29,29 @@
   }
 }
 
+// the car in pieces, framed as the stage frames it: it holds the room while the 3D loads, and for good where there is none
+.car__still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.6s;
+
+  [data-live] & {
+    opacity: 0;
+  }
+}
+
+// the names ride on the live car only
+.car:not(:has(> .car__view[data-live])) .apart__part {
+  opacity: 0;
+}
+
+.car__head em {
+  white-space: nowrap;
+}
+
 .car__head {
   position: absolute;
   z-index: 2;
@@ -56,7 +79,12 @@
   }
 
   .car__view {
-    display: none;
+    position: relative;
+    height: min(62vw, 560px);
+  }
+
+  .car__still {
+    object-fit: contain;
   }
 
   .car__head {

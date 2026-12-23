@@ -10,8 +10,24 @@
   "identity": "Kshitij Bhatnagar is a software engineer and AI native product builder based in New Delhi, India. He designs and ships his own products end to end: the interface, 3D and data visualisation, AI agents and automation, and the infrastructure, sign in and payments underneath.",
   "byline": "Enterprise frontend by day, a studio of shipped side products by night.",
   "career": {
-    "chips": { "Intern": "HTML to ReactJS", "Software Engineer I": "85%+ test coverage", "Software Engineer II": "Microfrontend POC" },
-    "lead": { "from": "Feb 2024", "title": "Tech lead", "chip": "Owns hiring" }
+    "wins": {
+      "Intern": { "figure": "8 months", "line": "from HTML and CSS to React, and from intern to full time engineer." },
+      "Software Engineer I": { "figure": "30 to 40%", "line": "faster page loads, with 85%+ of the code under test." },
+      "Software Engineer II": { "figure": "40%", "line": "less development time, with the component library I built." },
+      "Software Engineer III": { "figure": "3rd", "line": "promotion since I joined as an intern." }
+    },
+    "lead": {
+      "from": "Feb 2024",
+      "title": "Tech lead",
+      "win": { "figure": "200", "line": "engineers interviewed. I hire and onboard the new joiners, and mentor 5+ juniors." }
+    },
+    "resultsTitle": "Results along the way",
+    "results": [
+      { "figure": "8 min to 8 sec", "line": "to check in at an event, on a platform I built alone." },
+      { "figure": "4+ hours", "line": "given back to each engineer, every day, by an AI pipeline." },
+      { "figure": "About 2x", "line": "the sprint velocity." },
+      { "figure": "About 60%", "line": "less manual testing." }
+    ]
   },
   "howWork": "Kshitij directs AI coding agents the way a lead directs a team: framing the problem, setting the architecture and making the trade offs, then putting agents to work exploring the code, building, testing and shipping.",
   "howQuote": "The judgment stays mine, the speed comes from the machine.",

@@ -21,6 +21,8 @@ export interface ICarStage {
 interface IOptions {
   readonly host: HTMLElement;
   readonly callouts: readonly ICallout[];
+  /** How far the scroll has come by now: the first frame opens there, not on a closed car. */
+  readonly share: () => number;
 }
 
 const BUILD_SLICE_MS = 5; // the page keeps scrolling smoothly while the car builds
@@ -40,7 +42,10 @@ const PLACES: Readonly<Record<string, readonly [part: string, x: number, y: numb
   battery: ['cell', 0, 0.62, 0.36],
   gearbox: ['gearbox', 0, 0.38, 1.6],
   radiator: ['radiatorLeft', -0.5, 0.52, 0.0],
-  tyre: ['wheelRL', -0.85, 0.68, 1.7],
+  tyreFL: ['wheelFL', -0.78, 0.68, -1.7],
+  tyreFR: ['wheelFR', 0.78, 0.68, -1.7],
+  tyreRL: ['wheelRL', -0.8, 0.69, 1.7],
+  tyreRR: ['wheelRR', 0.8, 0.69, 1.7],
   floor: ['floor', -0.6, 0.06, 0.5],
 };
 
@@ -71,8 +76,8 @@ const studioLight = (renderer: WebGLRenderer) => {
   return target;
 };
 
-/** Null where WebGL 2 is missing or drawn in software: the still behind the stage then stays. */
-export const mountCar = async ({ host, callouts }: IOptions): Promise<ICarStage | null> => {
+/** Null where WebGL 2 is missing or drawn in software: the still under the stage then stays. */
+export const mountCar = async ({ host, callouts, share }: IOptions): Promise<ICarStage | null> => {
   const probe = probeWebgl2();
   if (!probe.ok || probe.software) return null;
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -185,7 +190,7 @@ export const mountCar = async ({ host, callouts }: IOptions): Promise<ICarStage 
     // the frame spans shot.span metres across the room the panel leaves
     const tall = w < h * 1.05;
     const across = tall ? w * 0.96 : w * 0.66;
-    const span = shot.span * (tall ? 0.92 : 1);
+    const span = shot.span;
     const perPx = span / across;
     const distance = (h * perPx) / (2 * Math.tan(MathUtils.degToRad(FOV) / 2));
     const turn = MathUtils.degToRad(shot.turn);
@@ -244,6 +249,7 @@ export const mountCar = async ({ host, callouts }: IOptions): Promise<ICarStage 
   // the marks load over the network after the first draw
   const late = window.setTimeout(wake, 1200);
   seen = true;
+  want = shown = share();
   tick(performance.now());
   host.dataset.live = '';
 

@@ -15,7 +15,7 @@ export const AWAY: Readonly<Record<TComponent, TAway>> = {
   podRight: [0.95, 0.12, 0],
   floor: [0, -0.42, 0.1],
   rearWing: [0, 0.5, 1.25],
-  tail: [0, 0.18, 0.8],
+  tail: [0, 0.1, 0.42], // bolted to the gearbox, so it goes where the gearbox goes
   wheelFL: [-0.8, 0, -0.3],
   wheelFR: [0.8, 0, -0.3],
   wheelRL: [-0.8, 0, 0.62],
@@ -47,7 +47,7 @@ export const ORDER: Readonly<Record<TComponent, readonly [from: number, to: numb
   cover: [0.28, 0.86],
   halo: [0.34, 0.86],
   floor: [0.3, 0.9],
-  tail: [0.3, 0.9],
+  tail: [0.42, 1],
   front: [0.3, 0.9],
   rear: [0.3, 0.9],
   chassis: [0, 1],
@@ -72,13 +72,14 @@ export interface ICarShot {
 
 type TKey = readonly [at: number, turn: number, rise: number, span: number, y: number, z: number];
 
-// a slow three quarter walk: nose first, over the cockpit, down onto the engine from behind, out to the wheels, and home
+// a slow three quarter walk: nose first, over the cockpit, down onto the engine from behind, up until all four tyres
+// stand clear of the bodywork, and home
 const KEYS: readonly TKey[] = [
   [0, 38, 9, 6.4, 0.45, 0],
   [0.2, 52, 16, 8.6, 0.55, -0.4],
-  [0.37, 74, 22, 8, 0.7, -0.1],
-  [0.54, 124, 30, 6.3, 0.6, 0.55],
-  [0.71, 158, 15, 8, 0.45, 0.2],
+  [0.37, 74, 22, 8.7, 0.7, -0.05],
+  [0.54, 124, 30, 6.9, 0.6, 0.45],
+  [0.71, 157, 40, 8.4, 0.35, 0.1],
   [0.86, 205, 14, 8.2, 0.5, 0],
   [1, 322, 8, 6.4, 0.45, 0],
 ];

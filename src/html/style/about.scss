@@ -2,6 +2,7 @@
 // wall and the latest LinkedIn posts. Phone first; the wide layouts start at 960 px.
 
 $wide: '(min-width: 960px)';
+$ladder: '(min-width: 1100px)'; // the rungs side by side: narrower than this the tech lead's words would not fit theirs
 
 // #region Shared blocks
 .ab-sec {
@@ -52,11 +53,6 @@ $wide: '(min-width: 960px)';
   font: 500 12px/1.2 var(--mono);
   color: var(--text);
   white-space: nowrap;
-}
-
-.tag--red {
-  border-color: rgb(255 48 72 / 0.5);
-  background: rgb(255 48 72 / 0.12);
 }
 
 .ab-quote {
@@ -202,6 +198,54 @@ $wide: '(min-width: 960px)';
 // #endregion
 
 // #region Career ladder: rungs rise left to right, each as wide as the months spent on it
+.win {
+  max-width: 34ch;
+  margin: 0;
+  font: 400 15px/1.45 var(--sans);
+  color: var(--soft);
+  text-wrap: pretty;
+
+  b {
+    display: block;
+    margin-bottom: 4px;
+    font: italic 900 clamp(27px, 2.3vw, 34px) / 1.02 var(--display);
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+}
+
+.win--big {
+  max-width: 26ch;
+  font-size: 16px;
+
+  b {
+    margin-bottom: 8px;
+    font-size: clamp(32px, 2.7vw, 42px);
+    color: var(--sun);
+    white-space: nowrap;
+  }
+}
+
+.results {
+  display: grid;
+  gap: 28px;
+  padding: 26px 0 4px;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 560px) {
+  .results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media #{$ladder} {
+  .results {
+    grid-template-columns: 1.3fr 1.1fr 0.9fr 1fr;
+  }
+}
+
 .ladder {
   display: grid;
   gap: 0;
@@ -276,7 +320,7 @@ $wide: '(min-width: 960px)';
   display: none;
 }
 
-@media #{$wide} {
+@media #{$ladder} {
   .ladder {
     display: flex;
     align-items: flex-end;
@@ -288,7 +332,7 @@ $wide: '(min-width: 960px)';
     flex: var(--grow) 1 0;
     flex-direction: column;
     justify-content: flex-end;
-    min-width: 176px;
+    min-width: 206px;
     padding: 0;
 
     &::before,
@@ -303,7 +347,7 @@ $wide: '(min-width: 960px)';
 
   .rung__bar {
     display: block;
-    height: calc(var(--level) * 52px);
+    height: calc(var(--level) * 66px);
     border: 1px solid var(--line-strong);
     border-bottom: 0;
     border-radius: 14px 14px 0 0;
@@ -320,12 +364,13 @@ $wide: '(min-width: 960px)';
 
   .rung__lead {
     position: absolute;
+    right: 10px;
     left: var(--at);
     bottom: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    height: calc(var(--level) * 52px);
+    height: calc(var(--level) * 66px);
     margin: 0;
     padding: 0 0 0 14px;
     border-left: 2px solid var(--red);

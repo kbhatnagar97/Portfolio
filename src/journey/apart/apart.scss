@@ -106,10 +106,10 @@
   opacity: 1;
 }
 
-// a part's name on a short leader, moved onto the part by the stage
+// a part's name on a short leader, moved onto the part by the stage. The pieces move one by one, not their parent, so
+// every name lies over every leader and a tall leader never crosses out a name
 .apart__part {
   position: absolute;
-  z-index: 2;
   top: 0;
   left: 0;
   margin: 0;
@@ -121,7 +121,9 @@
   &::after {
     content: '';
     position: absolute;
+    z-index: 2;
     background: var(--text);
+    translate: var(--x, 0) var(--y, 0);
   }
 
   // the dot on the part, then the leader up to the name
@@ -143,15 +145,16 @@
 
   span {
     position: absolute;
+    z-index: 3;
     bottom: calc(46px + var(--lift, 0px));
     left: 0;
     padding: 5px 9px;
     border-radius: 6px;
-    background: rgb(7 10 20 / 0.86);
+    background: rgb(7 10 20 / 0.94);
     font: 500 13px/1.2 var(--font-sans);
     color: var(--text);
     white-space: nowrap;
-    translate: calc(-50% + var(--slide, 0px)) 0;
+    translate: calc(var(--x, 0px) - 50% + var(--slide, 0px)) var(--y, 0);
   }
 
   &.is-on {
@@ -159,7 +162,9 @@
   }
 }
 
-@media (width <= 900px), (aspect-ratio < 4 / 5) {
+// Both stages stand their model over the panel on a screen narrower than 1.05 times its height, and beside it on a wider
+// one: the panel changes sides at the same shape
+@media (max-aspect-ratio: 21 / 20) {
   .apart {
     left: var(--gutter);
     align-items: end;
@@ -183,6 +188,25 @@
   .apart__dots {
     right: 14px;
     bottom: 62svh;
+  }
+}
+
+// beside the model with little room, as on a phone held sideways: small type, and no names on the parts, since the
+// lines already say it all
+@media (min-aspect-ratio: 21 / 20) and (width <= 900px), (min-aspect-ratio: 21 / 20) and (height <= 520px) {
+  .apart__title {
+    margin-top: 8px;
+    font-size: clamp(21px, 2.8vw, 28px);
+  }
+
+  .apart__proof {
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+
+  .apart__part {
+    display: none;
   }
 }
 

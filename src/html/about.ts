@@ -36,7 +36,14 @@ const hero = () => {
 // #region Career: the promotion ladder, each rung as wide as the time spent on it
 // a rung shorter than this still gets room for its title
 const MIN_MONTHS = 10;
-const CHIPS: Record<string, string | undefined> = A.career.chips;
+interface IWin {
+  readonly figure: string;
+  readonly line: string;
+}
+const WINS: Record<string, IWin | undefined> = A.career.wins;
+
+/** One result: the figure large, what it changed under it. */
+const win = (w: IWin, extra = '') => `<p class="win${extra}"><b>${esc(w.figure)}</b> ${esc(w.line)}</p>`;
 
 const careerSection = (today: string) => {
   const now = monthOf(today);
@@ -44,7 +51,7 @@ const careerSection = (today: string) => {
     const [from, to] = r.DURATION.split(' to ');
     const start = monthOf(from);
     const end = to === 'Present' ? now : monthOf(to);
-    return { role: r.POSITION, start, end, from, level: i + 1, chip: CHIPS[r.POSITION] };
+    return { role: r.POSITION, start, end, from, level: i + 1, win: WINS[r.POSITION] };
   });
   const lead = A.career.lead;
   const leadAt = monthOf(lead.from);
@@ -54,8 +61,8 @@ const careerSection = (today: string) => {
     const leadHere = leadAt >= x.start && leadAt < x.end;
     const at = leadHere ? Math.round(((leadAt - x.start) / (x.end - x.start)) * 100) : 0;
     return `<li class="rung${isNow ? ' rung--now' : ''}" style="--grow:${Math.max(x.end - x.start, MIN_MONTHS)};--level:${x.level}${leadHere ? `;--at:${at}%` : ''}">
-<div class="rung__text"><span class="rung__date">${esc(x.from)}${isNow ? ' <b>Now</b>' : ''}</span><h3 class="rung__role">${esc(x.role)}</h3>${x.chip ? `<span class="tag">${esc(x.chip)}</span>` : ''}</div>
-${leadHere ? `<div class="rung__lead"><span class="rung__date">${esc(lead.from)}</span><h3 class="rung__role">${esc(lead.title)}</h3><span class="tag tag--red">${esc(lead.chip)}</span></div>\n` : ''}<div class="rung__bar" aria-hidden="true"></div>
+<div class="rung__text"><span class="rung__date">${esc(x.from)}${isNow ? ' <b>Now</b>' : ''}</span><h3 class="rung__role">${esc(x.role)}</h3>${x.win ? win(x.win) : ''}</div>
+${leadHere ? `<div class="rung__lead"><span class="rung__date">${esc(lead.from)}</span><h3 class="rung__role">${esc(lead.title)}</h3>${win(lead.win)}</div>\n` : ''}<div class="rung__bar" aria-hidden="true"></div>
 </li>`;
   };
   const [school] = P.education;
@@ -69,6 +76,10 @@ ${leadHere ? `<div class="rung__lead"><span class="rung__date">${esc(lead.from)}
 <ol class="ladder">
 ${rungs.map(rung).join('\n')}
 </ol>
+<h3 class="ab-sub">${esc(A.career.resultsTitle)}</h3>
+<ul class="results">
+${A.career.results.map((r) => `<li>${win(r, ' win--big')}</li>`).join('\n')}
+</ul>
 <h3 class="ab-sub">Before 2020</h3>
 <ul class="early">
 ${early.map(([years, place, what, grade]) => `<li><span class="early__y">${esc(years)}</span><span class="early__p">${esc(place)}</span><span class="early__w">${esc(what)}${grade ? ` <span class="tag">${esc(grade)}</span>` : ''}</span></li>`).join('\n')}

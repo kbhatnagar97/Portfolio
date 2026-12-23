@@ -27,7 +27,8 @@ export const createCallouts = (callouts: readonly ICallout[], at: (part: string,
     for (const { part, el } of callouts) {
       at(part, point).project(camera);
       const x = (point.x * 0.5 + 0.5) * w;
-      el.style.translate = `${Math.round(x)}px ${Math.round((0.5 - point.y * 0.5) * h)}px`;
+      el.style.setProperty('--x', `${Math.round(x)}px`);
+      el.style.setProperty('--y', `${Math.round((0.5 - point.y * 0.5) * h)}px`);
       // the name slides along its leader's foot rather than off the screen
       const half = widthOf(el) / 2 + EDGE;
       const middle = MathUtils.clamp(x, half, Math.max(half, w - half));
