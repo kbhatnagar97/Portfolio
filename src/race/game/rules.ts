@@ -38,6 +38,7 @@ const FINISH_POINTS: readonly number[] = [500, 400, 300, 250, 200, 150, 100, 80,
 /** What the finish reads: filled during the race. */
 export interface IRaceLog {
   topSpeed: number;
+  ring: number; // what the last ring taken was worth
 }
 
 export interface IRules extends IRewindPart {
@@ -69,7 +70,7 @@ export const createRules = ({ track, field, tokens, state, events, notes, crash 
   const half = track.length / 2;
   const sphereS = track.landmarks.find((landmark) => landmark.id === 'sphere')?.s ?? NaN;
   const score = createScore(state, notes);
-  const log: IRaceLog = { topSpeed: 0 };
+  const log: IRaceLog = { topSpeed: 0, ring: 0 };
   const ahead = new Uint8Array(rivals); // the player has passed the rival and holds the place
   const scored = new Uint8Array(rivals); // the pass on the rival scored already: a retake scores nothing
   const hold = new Float64Array(rivals); // seconds the 6 m lead, or deficit once passed, has held
@@ -224,6 +225,7 @@ export const createRules = ({ track, field, tokens, state, events, notes, crash 
       state.collected++;
       car.energy01 = Math.min(1, car.energy01 + BOOST_BONUS.token);
       const { s, value } = tokens.tokens[i];
+      log.ring = value;
       note(notes, NOTE.collect, i, score.add('collect', value, s, -1));
     }
   };

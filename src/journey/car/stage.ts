@@ -146,7 +146,7 @@ export const mountCar = async ({ host, callouts, share }: IOptions): Promise<ICa
   for (const name of ['driver hands', 'driver arms']) car.root.getObjectByName(name)?.traverse((o) => (o.visible = false));
 
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 60);
-  const shot: ICarShot = { open: 0, turn: 0, rise: 0, span: 6, y: 0, z: 0 };
+  const shot: ICarShot = { open: 0, turn: 0, rise: 0, span: 6, tall: 6, y: 0, z: 0 };
   const aim = new Vector3();
   const ride = new Vector3();
   let w = 1;
@@ -192,7 +192,7 @@ export const mountCar = async ({ host, callouts, share }: IOptions): Promise<ICa
     // the frame spans shot.span metres across the room the panel leaves
     const tall = w < h * 1.05;
     const across = tall ? w * 0.96 : w * 0.66;
-    const span = shot.span;
+    const span = tall ? shot.tall : shot.span;
     const perPx = span / across;
     const distance = (h * perPx) / (2 * Math.tan(MathUtils.degToRad(FOV) / 2));
     const turn = MathUtils.degToRad(shot.turn);
@@ -203,7 +203,7 @@ export const mountCar = async ({ host, callouts, share }: IOptions): Promise<ICa
     camera.aspect = w / h;
     // the car stands beside the panel on a wide screen and above it on a tall one
     const cx = tall ? 0 : -0.15;
-    const cy = tall ? 0.07 : -0.02;
+    const cy = tall ? 0.045 : -0.02;
     camera.setViewOffset(w, h, cx * w, cy * h, w, h);
     camera.updateMatrixWorld();
   };

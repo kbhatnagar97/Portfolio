@@ -64,24 +64,25 @@ export interface ICarShot {
   turn: number;
   /** Degrees above the ground. */
   rise: number;
-  /** Metres of the car the frame spans across a wide screen, and the point it looks at. */
+  /** Metres of the car the frame spans across a wide screen and across a tall one, and the point it looks at. */
   span: number;
+  tall: number;
   y: number;
   z: number;
 }
 
-type TKey = readonly [at: number, turn: number, rise: number, span: number, y: number, z: number];
+type TKey = readonly [at: number, turn: number, rise: number, span: number, y: number, z: number, tall: number];
 
 // a slow three quarter walk: nose first, over the cockpit, down onto the engine from behind, up until all four tyres
 // stand clear of the bodywork, and home
 const KEYS: readonly TKey[] = [
-  [0, 38, 9, 6.4, 0.45, 0],
-  [0.2, 52, 16, 8.6, 0.55, -0.4],
-  [0.37, 74, 22, 8.7, 0.7, -0.05],
-  [0.54, 124, 30, 6.9, 0.6, 0.45],
-  [0.71, 157, 40, 8.4, 0.35, 0.1],
-  [0.86, 205, 14, 8.2, 0.5, 0],
-  [1, 322, 8, 6.4, 0.45, 0],
+  [0, 38, 9, 6.4, 0.45, 0, 5.6],
+  [0.2, 52, 16, 8.6, 0.55, -0.4, 7.7],
+  [0.37, 74, 22, 9, 0.7, -0.5, 8.2],
+  [0.54, 124, 30, 6.9, 0.6, 0.45, 6.5],
+  [0.71, 157, 40, 8.4, 0.35, 0.1, 5.4],
+  [0.86, 205, 14, 8.2, 0.5, 0, 7],
+  [1, 322, 8, 6.4, 0.45, 0, 5.6],
 ];
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -96,12 +97,13 @@ export const carShotAt = (p: number, out: ICarShot): ICarShot => {
   const a = KEYS[k - 1];
   const b = KEYS[k];
   const t = smooth((p - a[0]) / (b[0] - a[0]));
-  const mix = (i: 1 | 2 | 3 | 4 | 5) => a[i] + (b[i] - a[i]) * t;
+  const mix = (i: 1 | 2 | 3 | 4 | 5 | 6) => a[i] + (b[i] - a[i]) * t;
   out.turn = mix(1);
   out.rise = mix(2);
   out.span = mix(3);
   out.y = mix(4);
   out.z = mix(5);
+  out.tall = mix(6);
   out.open = clamp01((p - OPEN.from) / (OPEN.to - OPEN.from)) * (1 - smooth((p - CAR_CLOSE) / (1 - CAR_CLOSE)));
   return out;
 };

@@ -482,6 +482,15 @@
   translate: calc(var(--apart, 0) * -480px) 0;
 }
 
+// stacked, the wheel rises through the place of the copy: the copy is gone before it gets there
+@media (width <= 900px), (aspect-ratio < 4 / 5) {
+  .wheel-hero__copy,
+  .wheel-hero__hint,
+  .wheel-hero__box > img {
+    opacity: calc(1 - var(--apart, 0) * 28);
+  }
+}
+
 // the light and the shadow lie where the wheel lay
 .wheel-hero__box::after {
   opacity: calc(1 - var(--apart, 0) * 8);

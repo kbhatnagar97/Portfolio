@@ -75,6 +75,48 @@
   text-wrap: pretty;
 }
 
+// what the parts' names say, read out with the step they belong to; in sight only where no part carries its name
+.apart__facts {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  list-style: none;
+}
+
+@mixin facts-in-sight {
+  .apart__facts {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    width: auto;
+    height: auto;
+    margin-top: 14px;
+    padding: 0;
+    clip-path: none;
+    font: 500 13px/1.35 var(--font-sans);
+    color: var(--text);
+
+    li::before {
+      content: '';
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      margin-right: 7px;
+      border-radius: 50%;
+      background: var(--c);
+      vertical-align: middle;
+    }
+  }
+}
+
+:where(section):not(:has([data-live])) {
+  @include facts-in-sight;
+}
+
 .apart__dots {
   position: absolute;
   z-index: 2;
@@ -162,6 +204,17 @@
   }
 }
 
+.apart__part,
+.apart__facts {
+  i {
+    font-style: normal;
+  }
+
+  .is-short {
+    display: none;
+  }
+}
+
 // Both stages stand their model over the panel on a screen narrower than 1.05 times its height, and beside it on a wider
 // one: the panel changes sides at the same shape
 @media (max-aspect-ratio: 21 / 20) {
@@ -189,10 +242,20 @@
     right: 14px;
     bottom: 62svh;
   }
+
+  .apart__part {
+    .is-long {
+      display: none;
+    }
+
+    .is-short {
+      display: inline;
+    }
+  }
 }
 
-// beside the model with little room, as on a phone held sideways: small type, and no names on the parts, since the
-// lines already say it all
+// beside the model with little room, as on a phone held sideways: small type, and no names on the parts; where they say
+// more than the lines do, they stand under them
 @media (min-aspect-ratio: 21 / 20) and (width <= 900px), (min-aspect-ratio: 21 / 20) and (height <= 520px) {
   .apart__title {
     margin-top: 8px;
@@ -208,9 +271,27 @@
   .apart__part {
     display: none;
   }
+
+  @include facts-in-sight;
+
+  .apart__facts {
+    gap: 3px 14px;
+    margin-top: 8px;
+    font-size: 12px;
+
+    .is-long {
+      display: none;
+    }
+
+    .is-short {
+      display: inline;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  @include facts-in-sight;
+
   .apart {
     position: static;
     display: grid;

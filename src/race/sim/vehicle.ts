@@ -25,6 +25,7 @@ export interface IPedals {
   targetRate: number; // m/s the target moves at, fed forward so the car does not trail a moving line
   targetAccel: number; // m/s², fed forward likewise
   boost: boolean; // deploy the battery while it holds charge
+  kick?: number; // times the battery's power: a ring just taken
   free?: boolean; // Real: wheel turns the front wheels and target is ignored
   wheel?: number; // -1 full left to 1 full right
   offLine: boolean; // a swerve: the target sits more than 2 m across from the car, which keeps the aero closed
@@ -386,9 +387,10 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
       if (enough && straight[road.cell] === 1 && v0 > AERO_SPEED && brake < NO_BRAKE && !pedals.offLine) {
         car.aero01 = Math.min(1, car.aero01 + dt / AERO_OPEN_S);
       } else car.aero01 = Math.max(0, car.aero01 - dt / AERO_CLOSE_S);
-      const power = DRIVE_POWER * spec.power + BOOST_POWER * boost * (1 + OVERTAKE_EXTRA * overtake);
+      const power = DRIVE_POWER * spec.power;
+      const battery = BOOST_POWER * boost * (pedals.kick ?? 1) * (1 + OVERTAKE_EXTRA * overtake);
       const drag = DRAG * spec.drag * (1 - (1 - AERO_DRAG) * car.aero01) * (1 - TOW_DRAG * car.tow01);
-      let v = Math.max(0, v0 + accel(v0, throttle, brake, pedals.drive, power, drag) * dt);
+      let v = Math.max(0, v0 + accel(v0, throttle, brake, pedals.drive, power, battery, drag) * dt);
       v *= 1 - spinning * (1 - Math.exp(SPIN_LOG_KEEP * dt));
       const braking = brake > NO_BRAKE ? 1 : 0;
       const lifting = braking === 0 && throttle < LIFT_THROTTLE && v0 > HARVEST_LIFT_SPEED ? 1 : 0;
@@ -403,7 +405,7 @@ export const createVehicle = (track: ITrack, spec: IVehicleSpec, car: ICarState 
         ask.wheel = pedals.wheel ?? 0;
         ask.throttle = throttle;
         ask.brake = brake;
-        ask.drive = driveAt(v0, power) * pedals.drive;
+        ask.drive = driveAt(v0, power, battery) * pedals.drive;
         ask.drag = dragAt(v0, throttle, drag);
         ask.grip = road.grip;
         ask.dirty = DIRTY_GRIP * air.dirty;

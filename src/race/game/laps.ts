@@ -11,7 +11,7 @@ import { createVehicle } from '../sim/vehicle';
 export const GHOST_STEP_M = 4;
 const KEY = 'race:ghost:v1';
 // the autopilot's share of each corner, by driving mode: a lap most people run close to and then beat
-const SEED_FACTOR: Readonly<Record<TAssistMode, number>> = { assisted: 0.93, pro: 0.7, real: 0.7 };
+const SEED_FACTOR: Readonly<Record<TAssistMode, number>> = { assisted: 0.97, pro: 0.7, real: 0.7 };
 const STEP = 1 / 120;
 const SEED_LIMIT_S = 240;
 

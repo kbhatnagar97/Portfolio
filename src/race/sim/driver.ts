@@ -74,6 +74,7 @@ export interface IDriver {
   mode: TAssistMode;
   autodrive: boolean;
   launch: number; // share of the engine's push, below 1 only during a slow launch (gdd 8.2)
+  kick: number; // times the battery's power while a ring's boost runs
   readonly pedals: IPedals;
   readonly status: IDriverStatus;
   /** Target on the car where it stands; on the grid, after a seek and on a mode change. */
@@ -403,6 +404,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
     mode: 'assisted',
     autodrive: false,
     launch: 1,
+    kick: 1,
     pedals,
     status,
     reset() {
@@ -435,6 +437,7 @@ export const createDriver = (track: ITrack, line: ILine, vehicle: IVehicle, auto
       follow();
       pedals.drive = driver.launch;
       pedals.boost = frame.boost;
+      pedals.kick = driver.kick;
       pedals.free = false;
       if (driver.autodrive) {
         autodrive(frame, dt);

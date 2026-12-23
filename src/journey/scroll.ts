@@ -35,12 +35,12 @@ export const scrollToY = async (y: number) => {
   jumps--;
 };
 
-/** Scrolls to the element a #hash names, and puts the hash in the address bar; resolves on arrival. */
+/** Scrolls to the element a #hash names, clear of the page's bar as its scroll margin asks, and puts the hash in the address bar; resolves on arrival. */
 export const scrollToHash = (hash: string) => {
   const el = document.querySelector<HTMLElement>(hash);
   if (!el) return Promise.resolve();
   history.replaceState(history.state, '', hash);
-  return scrollToY(el.getBoundingClientRect().top + scrollY);
+  return scrollToY(el.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0));
 };
 
 /** A left click with no modifier: the only click a link may turn into an in page scroll; the rest keep the browser's meaning. */

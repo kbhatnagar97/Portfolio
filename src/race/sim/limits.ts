@@ -7,6 +7,7 @@ export const DRAG = 0.001148; // per metre with the aero closed: 350 km/h at ful
 export const AERO_DRAG = 0.836; // drag share with the straight line mode fully open: 370 km/h
 export const TOW_DRAG = 0.25; // drag share a full tow removes
 export const BOOST_POWER = 100; // m²/s³ on top of the drive term while boosting: 380 km/h with the aero open
+const BOOST_FULL = 30; // m/s: slower than this the boost pushes no harder
 const ROLLING = 0.6; // m/s²
 const ENGINE_BRAKE = 1.0; // m/s² with the throttle shut
 const BRAKE_G = 2.2;
@@ -24,18 +25,19 @@ export const setSurfaceGrip = (share: number) => {
 export const TOP_SPEED = 120; // m/s, faster than any corner allows
 
 /**
- * Longitudinal acceleration in m/s² at speed v. power is the car's drive term in m²/s³ with any boost, drag its v²
- * coefficient with aero and tow applied; drive scales the engine's push alone (the launch of gdd 8.2).
+ * Longitudinal acceleration in m/s² at speed v. power is the car's drive term and boost the battery's, drag its v²
+ * coefficient with aero and tow applied; drive scales the engine's push alone (the launch of gdd 8.2). power is in
+ * m²/s³; the boost comes on top of what the tyres take from the engine, so it is felt at every speed.
  */
-export const accel = (v: number, throttle: number, brake: number, drive: number, power: number, drag: number) =>
-  throttle * Math.min(DRIVE_CAP, power / Math.max(v, 1)) * drive -
+export const accel = (v: number, throttle: number, brake: number, drive: number, power: number, boost: number, drag: number) =>
+  throttle * driveAt(v, power, boost) * drive -
   drag * v * v -
   ROLLING -
   ENGINE_BRAKE * (1 - throttle) -
   brake * brakeCapability(v);
 
 /** What the engine alone can push at speed v, and what the air and the drivetrain hold back, m/s². */
-export const driveAt = (v: number, power: number) => Math.min(DRIVE_CAP, power / Math.max(v, 1));
+export const driveAt = (v: number, power: number, boost: number) => Math.min(DRIVE_CAP, power / Math.max(v, 1)) + boost / Math.max(v, BOOST_FULL);
 export const dragAt = (v: number, throttle: number, drag: number) => drag * v * v + ROLLING * Math.min(1, v) + ENGINE_BRAKE * (1 - throttle) * Math.min(1, v);
 
 /** Deceleration of the brakes alone at full pedal, m/s² at speed v. */

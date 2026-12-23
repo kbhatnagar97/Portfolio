@@ -9,6 +9,7 @@ import { WHEEL_BUTTONS } from '../wheel/buttons';
 import { restSpot } from '../wheel/model/framing';
 import { CAP_TOP } from '../wheel/model/layout';
 import TakeApart from '../wheel/TakeApart';
+import { useTour } from '../wheel/useTour';
 import { useWheel } from '../wheel/useWheel';
 import '../wheel/hero.scss';
 
@@ -28,17 +29,23 @@ const TWINS = WHEEL_BUTTONS.map((b) => {
 });
 const LABEL_GAP = 12;
 const LABEL_EDGE = 12;
+// the stacked layout of hero.scss, where the wheel rises through the place of the copy and so waits for it to go
+const STACKED = '(width <= 900px), (aspect-ratio < 4 / 5)';
+let stacked: MediaQueryList | undefined; // made in the browser: the page is also rendered at build time
 
-/** Puts each cap's label over its cap, or under it and inside the hero wherever the hero's edge would cut it. */
+/** Puts each cap's label over its cap, or under it and inside the hero wherever the hero's edge or the actions are in the way. */
 const placeLabels = (section: HTMLElement) => {
   const h = section.getBoundingClientRect();
+  const foot = section.querySelector('.wheel-hero__foot')?.getBoundingClientRect();
   for (const el of section.querySelectorAll<HTMLElement>('.wheel-hero__label')) {
     const twin = section.querySelector<HTMLElement>(`.wheel-hero__twin[data-wheel="${el.dataset.for}"]`);
     if (!twin) continue;
     const t = twin.getBoundingClientRect();
     const x = Math.min(Math.max(LABEL_EDGE, t.left - h.left + t.width / 2 - el.offsetWidth / 2), h.width - el.offsetWidth - LABEL_EDGE);
     const above = t.top - h.top - LABEL_GAP - el.offsetHeight;
-    el.style.translate = `${Math.round(x)}px ${Math.round(above >= LABEL_EDGE ? above : t.bottom - h.top + LABEL_GAP)}px`;
+    const beside = !foot || x > foot.right - h.left || x + el.offsetWidth < foot.left - h.left;
+    const least = beside ? LABEL_EDGE : foot.bottom - h.top + 4;
+    el.style.translate = `${Math.round(x)}px ${Math.round(above >= least ? above : t.bottom - h.top + LABEL_GAP)}px`;
   }
 };
 
@@ -53,6 +60,7 @@ const Hero = () => {
   const share = useRef(0);
   const [step, setStep] = useState(-1);
   const { lit, light, go, apart } = useWheel(hero, box, share);
+  useTour(hero, share, light);
   preload(NAME_FONT, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
 
   useEffect(() => {
@@ -68,7 +76,8 @@ const Hero = () => {
   // the scroll through the pin drives the take-apart; calm visitors get its steps as a plain list instead
   usePinned(pin, hero, (p, section) => {
     share.current = p;
-    section.classList.toggle('is-apart', p > 0.1);
+    stacked ??= matchMedia(STACKED);
+    section.classList.toggle('is-apart', p > (stacked.matches ? 0.036 : 0.1));
     setStep(stepAt(p));
     apart(p);
   });

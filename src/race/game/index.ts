@@ -25,7 +25,7 @@ import { createRewind } from './rewind';
 import { createRules, type TGameStateWritable } from './rules';
 import { ASSISTS, betterRace, clearSave, contest, HISTORY, loadSave, writeSave } from './save';
 import { resetTime, setSlowMo } from './time';
-import { createTokens } from './tokens';
+import { createTokens, TOKEN_POINTS } from './tokens';
 import { createConfetti } from './view';
 
 const LIGHTS = {
@@ -53,6 +53,7 @@ const BOOST_FADE_MS = 300;
 // boost where the straight ends
 const RING_BOOST_MS = 1400;
 const RING_CHARGE = 0.12;
+const RING_KICK = 4; // times the boost of a ring on the line: the pink ones off it take a turn of the wheel, and pay for it in speed
 const NEAR_M = 30;
 const PARK_FACTOR = 0.9;
 const PARK_STOP_M = 110; // past the flag the car brakes to a stop this far on, framed by the finish camera with the bursts
@@ -162,6 +163,7 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     boostAtMs: -Infinity,
     rings: 0, // tokens counted so far, to see a new one
     ringBoostUntilMs: -Infinity,
+    ringKickUntilMs: -Infinity,
     parkCap: 0,
     parkDecel: PARK_DECEL_MIN,
     parkOffset: 0,
@@ -284,6 +286,7 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     t.boostAtMs = -Infinity;
     t.rings = 0;
     t.ringBoostUntilMs = -Infinity;
+    t.ringKickUntilMs = -Infinity;
     clearNotes(notes);
     presenter.reset();
     confetti.clear();
@@ -389,11 +392,13 @@ export const createGame: TCreateGame = ({ venue, mode, rivals, track, root, stag
     driver.launch = 1 - (1 - SLOW_DRIVE) * (status.clockMs < t.slowUntilMs ? 1 : 0);
     // a rewind can take tokens back, so only a count above the last one is a new ring
     if (state.collected > t.rings) {
+      if (rules.log.ring > TOKEN_POINTS.line) t.ringKickUntilMs = status.clockMs + RING_BOOST_MS;
       t.ringBoostUntilMs = status.clockMs + RING_BOOST_MS;
       car.energy01 = Math.min(1, car.energy01 + RING_CHARGE * (state.collected - t.rings));
     }
     t.rings = state.collected;
     frame.boost = frame.boost || status.clockMs < t.ringBoostUntilMs;
+    driver.kick = status.clockMs < t.ringKickUntilMs ? RING_KICK : 1;
     field.step(driver.drive(frame, dt), dt);
     car.charge = frame.charge;
     car.pushing = driver.status.pushing;
