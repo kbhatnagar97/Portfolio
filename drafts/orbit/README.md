@@ -11,16 +11,15 @@ Not the live site. Nothing here is built or deployed.
   - `sound.js` and `ears.js`: the beats and the small sounds.
   - `content.js`: made from this repository's own `src/content` files. All 24 projects, five cases, five workflows, roles, awards, certificates and links are in it.
 - `STORY.md`: the same story in a table.
+- `NEXT.md`: what to improve and build. Start there.
 
 ## What stays from today's site
 - The race, untouched: `/race/`, `src/race/`, `src/journey/`. The last section borrows the wheel model.
 - Case study pages: `src/cases/`, `src/content/cases/`. Each app gets a page in the same manner at `/<app>`, with its Instagram button and a way to write.
 - `src/content` stays the one place the words come from.
 
-## Order of work
-1. The orbit menu, one app and one change of section, taken as far as they can go, in the real site on a branch of its own.
-2. The whole page, start to end.
-3. One app page as the pattern, then the rest.
+## What to build next
+`NEXT.md` has the bar, the weakest parts in order, a target for every section and the order of work. Where it differs from `STORY.md`, it wins: the quote and the seven steps move to their own page.
 
 ## Found while drafting
 - Use the browser's own scroll. The picture follows it with a little weight.
