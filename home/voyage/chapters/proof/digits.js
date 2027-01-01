@@ -4,6 +4,7 @@
 // so the edge is known to a small part of a dot while the distances are worked out at the picture's own size.
 import * as THREE from 'three';
 import { breath } from '../../../lib/breath.js';
+import { empty } from '../../../lib/painted.js';
 
 export const CELL = { wide: 160, high: 224 }; // one figure's field, in dots of the finished picture
 export const CELLS = 11; // ten figures and one empty field
@@ -143,6 +144,7 @@ export async function createDigits() {
     }
     await breath();
   }
+  empty(canvas);
   const map = new THREE.DataTexture(data, W * CELLS, H, THREE.RedFormat, THREE.HalfFloatType);
   Object.assign(map, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
   return map;

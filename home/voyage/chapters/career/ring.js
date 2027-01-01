@@ -1,6 +1,7 @@
 // The gold ring that rolls up the road. A wide band with bevelled edges, its tread engraved with the years so you can see it turn,
 // fine scratches in the polish, and a bright inner hoop.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 
 export const RADIUS = 0.372;
 const WIDE = 0.15, THICK = 0.062, BEVEL = 0.012, RIVETS = 3;
@@ -8,26 +9,25 @@ const YEARS = '2016  ·  2020  ·  2022  ·  2024  ·  2026  ·  ';
 
 // one picture for the whole skin: the rows run across the band, from the inner face over one side, the tread and the other side
 function skin(small) {
-  const w = small ? 2048 : 4096, h = w / 8, canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = canvas.getContext('2d');
-  x.fillStyle = '#808080';
-  x.fillRect(0, 0, w, h);
-  // hairline scratches all the way round, as a lathe leaves them
-  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${i % 2 ? 255 : 0},${i % 2 ? 255 : 0},${i % 2 ? 255 : 0},${0.02 + (i % 7) * 0.006})`; x.fillRect(0, (i * 97) % h, w, 1); }
-  // the sides: a ruler of months
-  for (const [from, to] of [[0.2, 0.34], [0.66, 0.8]]) for (let i = 0; i < 240; i++) { const tall = i % 12 === 0 ? 1 : i % 6 === 0 ? 0.6 : 0.3, y0 = from * h, y1 = to * h, mid = (y0 + y1) / 2, half = ((y1 - y0) / 2) * tall * 0.8; x.fillStyle = '#202020'; x.fillRect((i / 240) * w, mid - half, w / 1400, half * 2); }
-  // the tread: the years, cut deep, between two grooves
-  x.fillStyle = '#161616';
-  x.fillRect(0, h * 0.375, w, h * 0.012);
-  x.fillRect(0, h * 0.613, w, h * 0.012);
-  x.font = `800 ${h * 0.17}px Archivo`;
-  x.textBaseline = 'middle';
-  x.letterSpacing = `${h * 0.02}px`;
-  const one = x.measureText(YEARS).width, times = Math.max(1, Math.round(w / one));
-  for (let i = 0; i < times; i++) x.fillText(YEARS, (i * w) / times, h * 0.5, w / times);
-  const map = new THREE.CanvasTexture(canvas);
+  const map = painted(small ? 2048 : 4096, small ? 256 : 512, (x, w, h) => {
+    x.fillStyle = '#808080';
+    x.fillRect(0, 0, w, h);
+    // hairline scratches all the way round, as a lathe leaves them
+    for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${i % 2 ? 255 : 0},${i % 2 ? 255 : 0},${i % 2 ? 255 : 0},${0.02 + (i % 7) * 0.006})`; x.fillRect(0, (i * 97) % h, w, 1); }
+    // the sides: a ruler of months
+    for (const [from, to] of [[0.2, 0.34], [0.66, 0.8]]) for (let i = 0; i < 240; i++) { const tall = i % 12 === 0 ? 1 : i % 6 === 0 ? 0.6 : 0.3, y0 = from * h, y1 = to * h, mid = (y0 + y1) / 2, half = ((y1 - y0) / 2) * tall * 0.8; x.fillStyle = '#202020'; x.fillRect((i / 240) * w, mid - half, w / 1400, half * 2); }
+    // the tread: the years, cut deep, between two grooves
+    x.fillStyle = '#161616';
+    x.fillRect(0, h * 0.375, w, h * 0.012);
+    x.fillRect(0, h * 0.613, w, h * 0.012);
+    x.font = `800 ${h * 0.17}px Archivo`;
+    x.textBaseline = 'middle';
+    x.letterSpacing = `${h * 0.02}px`;
+    const one = x.measureText(YEARS).width, times = Math.max(1, Math.round(w / one));
+    for (let i = 0; i < times; i++) x.fillText(YEARS, (i * w) / times, h * 0.5, w / times);
+  }, { color: false });
   map.wrapS = THREE.RepeatWrapping;
   map.anisotropy = 16;
-  map.colorSpace = THREE.NoColorSpace;
   return map;
 }
 

@@ -1,5 +1,6 @@
 // The film that runs out of the back of the lens, and the three frames that leave it and open into notes.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { roundedBox } from '../../../lib/rounded.js';
 import { lerp, seg, smoother } from '../../engine/clock.js';
 import { CORAL } from './lens.js';
@@ -10,12 +11,20 @@ const CARD = [1.5, 2.0], PAPER = '#fbf3ea', INK = '#1d1412';
 // the chapters of the film the app's own advertisement shows
 const CHAPTERS = [['0:00', 'How leaves catch light'], ['4:12', 'ATP and NADPH'], ['9:30', 'The Calvin cycle'], ['14:05', 'Why plants need shade']];
 
-const painted = (w, h, draw) => { const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = canvas.getContext('2d'); draw(x, w, h); const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return map; };
+// A painting with the film's picture in it. The picture is unpacked just before the card asks for the painting, and closed once the card has it
+function fromStill(packed, width, height, paint) {
+  let still = null, onCard = false;
+  const map = painted(width, height, (x, w, h) => paint(x, w, h, still)), empty = map.onUpdate;
+  map.onUpdate = () => { empty(); onCard = true; still?.close(); still = null; };
+  map.addEventListener('dispose', () => { onCard = false; });
+  map.userData.again = async () => { if (!onCard) still ||= await createImageBitmap(packed); };
+  return map;
+}
 const pill = (x, px, py, w, h, color) => { x.fillStyle = color; x.beginPath(); x.roundRect(px, py, w, h, h / 2); x.fill(); };
 const say = (x, text, px, py, size, color, weight = 700, align = 'left') => { x.fillStyle = color; x.font = `${weight} ${size}px Archivo`; x.textAlign = align; x.textBaseline = 'middle'; x.fillText(text, px, py); };
 
 // a piece of film: frames of the app's film between two rows of holes
-const stripMap = (still) => painted(2048, 512, (x, w, h) => {
+const stripMap = (packed) => fromStill(packed, 2048, 512, (x, w, h, still) => {
   const one = w / SHOWN, { width, height } = still;
   x.fillStyle = '#1b0c0a';
   x.fillRect(0, 0, w, h);
@@ -34,15 +43,16 @@ const FACES = [
   ['Quiz', (x, w, h) => CHAPTERS.forEach(([, title], i) => { const y = h * (0.3 + i * 0.165), right = i === 1; x.strokeStyle = right ? CORAL : '#d9c7ba'; x.lineWidth = 7; x.beginPath(); x.roundRect(w * 0.08, y, w * 0.84, h * 0.125, 30); x.stroke(); x.beginPath(); x.arc(w * 0.17, y + h * 0.0625, h * 0.024, 0, 7); if (right) { x.fillStyle = CORAL; x.fill(); } else x.stroke(); say(x, title, w * 0.25, y + h * 0.064, h * 0.036, INK, 600); })],
 ];
 
-function card([name, draw], back) {
-  const [wide, high] = CARD, g = new THREE.Group(), face = painted(768, 1024, (x, w, h) => { x.fillStyle = PAPER; x.fillRect(0, 0, w, h); say(x, name, w * 0.08, h * 0.15, h * 0.09, INK, 800); pill(x, w * 0.08, h * 0.225, w * 0.16, h * 0.012, CORAL); draw(x, w, h); });
+// fine below 1 paints the same face on fewer dots
+function card([name, draw], back, fine) {
+  const [wide, high] = CARD, g = new THREE.Group(), face = painted(768 * fine, 1024 * fine, (x, across, down) => { const w = 768, h = 1024; x.scale(across / w, down / h); x.fillStyle = PAPER; x.fillRect(0, 0, w, h); say(x, name, w * 0.08, h * 0.15, h * 0.09, INK, 800); pill(x, w * 0.08, h * 0.225, w * 0.16, h * 0.012, CORAL); draw(x, w, h); });
   const sheet = (map, turn) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(wide * 0.99, high * 0.99), new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.62 })); m.position.z = turn ? -0.016 : 0.016; m.rotation.y = turn; return m; };
   g.add(new THREE.Mesh(roundedBox(wide, high, 0.03, 2, 0.012), new THREE.MeshStandardMaterial({ color: '#e9d9cb', roughness: 0.7 })), sheet(face, 0), sheet(back, Math.PI));
   return g;
 }
 
-// still: the film's picture. homes: where the three cards hang on a wide screen, tall: where on a tall one and how large there, face: the way they look
-export function createFilm({ still, homes, tall, face }) {
+// still: the film's picture, as its file. homes: where the three cards hang on a wide screen, tall: where on a tall one and how large there, face: the way they look
+export function createFilm({ still, homes, tall, face, small }) {
   const way = new THREE.CatmullRomCurve3(WAY.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5), long = way.getLength(), at = new Float32Array(STEPS * 6), uv = new Float32Array(STEPS * 4), index = [], p = new THREE.Vector3(), along = new THREE.Vector3(), across = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < STEPS; i++) {
     const k = i / (STEPS - 1);
@@ -61,8 +71,9 @@ export function createFilm({ still, homes, tall, face }) {
   map.wrapS = THREE.RepeatWrapping;
   const ribbon = new THREE.Mesh(shape, new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.2, clearcoat: 1, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.55 }));
   ribbon.frustumCulled = false;
-  const back = painted(384, 512, (x, w, h) => { x.fillStyle = '#1b0c0a'; x.fillRect(0, 0, w, h); x.drawImage(still, 0, still.height * 0.1, still.width, still.width * 1.2, 22, 30, w - 44, h - 60); });
-  const cards = FACES.map((look) => card(look, back)), g = new THREE.Group().add(ribbon, ...cards), tip = new THREE.Vector3();
+  const back = fromStill(still, 384, 512, (x, w, h, picture) => { x.fillStyle = '#1b0c0a'; x.fillRect(0, 0, w, h); x.drawImage(picture, 0, picture.height * 0.1, picture.width, picture.width * 1.2, 22, 30, w - 44, h - 60); });
+  // a card on a phone covers fewer dots than half its face has
+  const cards = FACES.map((look) => card(look, back, small ? 0.5 : 1)), g = new THREE.Group().add(ribbon, ...cards), tip = new THREE.Vector3();
   let out = 0;
   return {
     g, cards, ribbon,

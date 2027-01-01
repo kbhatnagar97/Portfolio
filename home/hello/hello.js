@@ -65,7 +65,7 @@ const greeting = {
     light?.tell('leave');
     if (light) await Promise.race([light.fallen, pause(LONGEST_FALL)]);
     hello.classList.add('gone');
-    setTimeout(() => light?.end(), 600);
+    setTimeout(() => { light?.end(); canvas.remove(); }, 600);
   },
 };
 greeting.told(0.06);

@@ -1,20 +1,20 @@
 // The dance school: the old home page and the new one as two real weights on a balance, 4.04 MB against 0.44 MB, and behind them one screen that shows before and after.
 import * as THREE from 'three';
-import { HEAD, MONO, TOP, block, matte, metal, paint, put } from './cases-kit.js';
+import { HEAD, MONO, TOP, block, fineFor, matte, metal, paint, put } from './cases-kit.js';
 import { damp } from '../../engine/clock.js';
 
 const ARM = 1.55, PIVOT = 2.3, DROP = 1.05; // half the beam, how high it turns above the table, how far the pans hang under it
 const SCREEN = { wide: 3.5, high: 2.19 };
 const lathe = (points, steps = 64) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), steps);
 
-// a weight with its mass cut into its side. r: radius, the height follows
-function weight(text, year, r, material, ink, cut) {
+// a weight with its mass cut into its side. r: radius, the height follows. fine: see paint
+function weight(text, year, r, material, ink, cut, fine) {
   const g = new THREE.Group(), h = r * 1.2;
   const label = (bump) => paint(1024, 256, (x, w, hh) => {
     x.fillStyle = bump ? '#fff' : ink; x.fillRect(0, 0, w, hh);
     x.fillStyle = bump ? '#000' : cut; x.textAlign = 'center';
     for (const cx of [w * 0.25, w * 0.75]) { x.font = `800 96px ${HEAD}`; x.fontStretch = 'condensed'; x.fillText(text, cx, 146); x.font = `500 40px ${MONO}`; x.fontStretch = 'normal'; x.fillText(year, cx, 212); }
-  }, { color: !bump });
+  }, { color: !bump, fine });
   const side = material.clone();
   Object.assign(side, { map: label(false), bumpMap: label(true), bumpScale: 2.5, color: new THREE.Color('#ffffff') });
   put(g, new THREE.CylinderGeometry(r * 1.004, r * 1.004, h * 0.8, 72, 1, true), side, [0, h * 0.44, 0], [0, -Math.PI / 2 + 0.35, 0]);
@@ -32,7 +32,7 @@ const SHOW = {
       gl_FragColor = vec4(c * 0.92, 1.0); }`,
 };
 
-export async function createScale({ job, stock }) {
+export async function createScale({ job, stock, small }) {
   const group = new THREE.Group(), brass = metal('#c9a14a', 0.3, 2), iron = new THREE.MeshStandardMaterial({ color: '#2b2d31', metalness: 0.85, roughness: 0.62 }), wood = matte('#4a2f1f', 0.5);
   const [heavy, light] = job.big.match(/[\d.]+/g), unit = job.big.split(' ').at(-1); // "4.04 to 0.44 MB"
   const scale = new THREE.Group();
@@ -59,14 +59,14 @@ export async function createScale({ job, stock }) {
     scale.add(pan);
     return { pan, side };
   });
-  const old = weight(`${heavy} ${unit}`, '2018', 0.43, iron, '#2d2f33', '#b9bcc0'), fresh = weight(`${light} ${unit}`, '2026', 0.43 * Math.cbrt(light / heavy), brass, '#c9a14a', '#3a2a10');
+  const fine = fineFor(small), old = weight(`${heavy} ${unit}`, '2018', 0.43, iron, '#2d2f33', '#b9bcc0', fine), fresh = weight(`${light} ${unit}`, '2026', 0.43 * Math.cbrt(light / heavy), brass, '#c9a14a', '#3a2a10', fine);
   old.position.y = fresh.position.y = -DROP + 0.035;
   pans[0].pan.add(old); pans[1].pan.add(fresh);
   scale.position.set(-0.1, TOP, 0.75);
   group.add(scale);
 
   // the screen behind: the 2018 page on the left of the line, the page of today on the right
-  const [before, after] = await Promise.all([stock.picture('home/img/buskers-old.jpg', { apart: true }), stock.picture('home/img/case-buskers.jpg', { apart: true })]), u = { before: { value: before }, after: { value: after }, cut: { value: 0.5 }, size: { value: new THREE.Vector2(SCREEN.wide, SCREEN.high) } };
+  const [before, after] = await Promise.all([stock.picture('home/img/buskers-old.webp', { apart: true }), stock.picture('home/img/case-buskers.webp', { apart: true })]), u = { before: { value: before }, after: { value: after }, cut: { value: 0.5 }, size: { value: new THREE.Vector2(SCREEN.wide, SCREEN.high) } };
   const screen = new THREE.Group();
   put(screen, new THREE.PlaneGeometry(SCREEN.wide, SCREEN.high), new THREE.ShaderMaterial({ uniforms: u, ...SHOW, toneMapped: false }), [0, 0, 0.036]);
   put(screen, block(SCREEN.wide + 0.1, SCREEN.high + 0.1, 0.06, 0.03), matte('#1a1b1e', 0.45));

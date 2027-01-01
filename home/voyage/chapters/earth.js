@@ -24,7 +24,10 @@ const gone = (t) => MAP_AWAY * smoother(seg(t, ...GOES));
 const along = (t, [x, y, z]) => [x, y, z + gone(t)];
 // where the ring of light has come to, in the scene's measure
 const front = (c) => lerp(4, 150, seg(c, STRIKE, STRIKE + 1.0) ** 1.6); // slow enough to be watched coming: it reaches the lens half a screen after the strike
+const PASSED = [-0.28, -0.12]; // once it is behind the lens only its far edge is left, a thin line across the picture, so it goes out
 const PASS = 9; // how deep the shell of light is as it goes through the lens, in the scene's measure
+// the app's name behind the planet. A phone is too narrow for it there and would show a few cut letters, so it stands whole above the planet
+const NAME = { wide: { size: 1, high: 1.2, across: [20, -17], goes: [0.78, 1.02] }, tall: { size: 0.28, high: 13.4, across: [2.6, -0.3], goes: [0.42, 0.62] } };
 const SWEEPS = [1.7, 2.1, 2.5, 2.84], SWEEP = 0.3; // when each line starts across the globe, and how long it takes
 // the map, once it lies open: Delhi on it, in the scene's measure from the middle of the sheet
 const [, DELHI_LAT, DELHI_LON] = HAPNIN_CITIES[DIVE_INTO], DELHI = [RADIUS * (DELHI_LON - MIDDLE) * RAD, RADIUS * DELHI_LAT * RAD, RADIUS];
@@ -37,7 +40,7 @@ const PAPER = { land: '#f4ebdd', sea: '#dde6e2', ink: '#1e1712', accent: '#b8402
 const facing = createTrack([{ t: -1.2, v: 20 }, { t: 0, v: 58 }, { t: 0.8, v: 76 }, { t: 1.35, v: 190 }, { t: 1.9, v: 152 }, { t: 2.9, v: 150 }], 'v', 0);
 
 // the planet fills the screen here, so a laptop gets maps twice as fine
-const mapFile = (name, small) => (small ? `home/img/earth/${name}-2k.${name === 'day' ? 'webp' : 'jpg'}` : `home/img/earth/${name}-4k.webp`);
+const mapFile = (name, small) => `home/img/earth/${name}-${small ? 2 : 4}k.webp`;
 
 export default {
   files: (small) => ['day', 'night', 'clouds', 'height'].map((name) => mapFile(name, small)),
@@ -149,7 +152,7 @@ export default {
     Object.assign(sunrise.u.tight, { value: 3.2 }); Object.assign(sunrise.u.rays, { value: 0.16 });
     globe.group.add(arcs.mesh, pins.group);
     // the pins are the only things here that take ordinary light
-    scene.environment = stock.room({ top: 3.2, side: 1.8, amb: '#8a8377', warm: '#fff0da' });
+    stock.dress(scene, { top: 3.2, side: 1.8, amb: '#8a8377', warm: '#fff0da' });
     const lamp = new THREE.DirectionalLight('#fff4e4', 2.6);
     lamp.position.set(-3, 4, 8);
     scene.add(globe.group, blast.group, flash.mesh, sunrise.mesh, name.mesh, lamp);
@@ -201,7 +204,7 @@ export default {
 
       // ---- the strike, the ring, and what is left of the river ----
       const lit = during(c, STRIKE - 0.012, STRIKE + 0.012, STRIKE + 0.02, STRIKE + 0.34);
-      blast.set(ctx, { front: front(c), power: during(c, STRIKE, STRIKE + 0.04, STRIKE + 0.8, STRIKE + 1.05), blue: smooth(seg(c, -1.8, -1.3)) * (1 - smooth(seg(c, -0.2, 0.3))), rush: ((front(c + 0.01) - front(c)) / 0.01) * ctx.speed });
+      blast.set(ctx, { front: front(c), power: during(c, STRIKE, STRIKE + 0.04, ...PASSED), blue: smooth(seg(c, -1.8, -1.3)) * (1 - smooth(seg(c, -0.2, 0.3))), rush: ((front(c + 0.01) - front(c)) / 0.01) * ctx.speed });
       flash.set(ctx, one, zero, 26 + 60 * lit, lit * 2.4);
       // the picture warms twice: at the strike, and when the shell of light goes through the lens
       const passing = Math.exp(-(((front(c) - eye.length()) / PASS) ** 2)) * during(c, STRIKE + 0.2, STRIKE + 0.3, 0, 0.1);
@@ -216,9 +219,11 @@ export default {
 
       // ---- the app's arcs, the giant name behind the planet, the pins on the map ----
       arcs.set(ctx, u, u.layers.value * (1 - flat));
-      name.u.amount.value = during(c, -0.25, 0.1, 0.78, 1.02) * 0.62;
+      const glide = ctx.tall ? NAME.tall : NAME.wide;
+      name.u.amount.value = during(c, -0.25, 0.1, ...glide.goes) * 0.62;
       name.mesh.visible = name.u.amount.value > 0.003;
-      name.mesh.position.set(lerp(20, -17, seg(c, -0.3, 1.05)) + Math.sin(t * 0.21) * 0.5 - ctx.ptr.sx * 0.6, 1.2 + Math.sin(t * 0.17) * 0.2, -17);
+      name.mesh.scale.setScalar(glide.size);
+      name.mesh.position.set(lerp(...glide.across, seg(c, -0.3, 1.05)) + Math.sin(t * 0.21) * 0.5 - ctx.ptr.sx * 0.6, glide.high + Math.sin(t * 0.17) * 0.2, -17);
       pins.set(seg(c, 3.72, 4.25), 1 - smooth(seg(c, 4.45, 4.6)));
 
       // ---- numbers for the readings ----

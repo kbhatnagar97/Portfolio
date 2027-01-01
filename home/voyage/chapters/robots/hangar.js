@@ -1,6 +1,7 @@
 // The quiet pale hall the crew stands in: a floor that takes their shadows, a dock for each, far columns, and their names in giant letters behind them.
 import * as THREE from 'three';
 import { createLettering } from '../../engine/lettering.js';
+import { painted } from '../../../lib/painted.js';
 import { box, cable, fuse, metal, piece, ring, rod } from './parts.js';
 
 const GAP = 2.3;
@@ -41,18 +42,15 @@ function dockShape() {
 }
 
 function floorPaint(crew, small) {
-  const per = small ? 205 : 410, W = per * crew.length, H = Math.round(per * 0.9), canvas = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = canvas.getContext('2d'), u = per / 410;
-  crew.forEach((member, i) => {
+  const per = small ? 205 : 410, u = per / 410;
+  return painted(per * crew.length, per * 0.9, (x, W, H) => crew.forEach((member, i) => {
     const cx = (i + 0.5) * per, cy = H * 0.42;
     x.strokeStyle = 'rgba(30,34,40,0.55)'; x.lineWidth = 5 * u; x.beginPath(); x.roundRect(cx - per * 0.36, cy - per * 0.3, per * 0.72, per * 0.6, 14 * u); x.stroke();
     x.fillStyle = member.accent; x.fillRect(cx - per * 0.36, cy + per * 0.34, per * 0.72, 9 * u);
     x.fillStyle = 'rgba(30,34,40,0.72)'; x.font = `800 ${92 * u}px Archivo, system-ui, sans-serif`; x.fontStretch = '75%'; x.textAlign = 'left'; x.fillText(member.number, cx - per * 0.36, cy + per * 0.34 + 96 * u);
     x.font = `500 ${17 * u}px "JetBrains Mono", monospace`; x.fontStretch = 'normal'; x.textAlign = 'right'; x.fillText(`BAY ${member.number}`, cx + per * 0.36, cy + per * 0.34 + 34 * u);
     for (let k = 0; k < 7; k++) { x.fillStyle = k % 2 ? 'rgba(30,34,40,0.7)' : '#f3c318'; x.fillRect(cx - per * 0.36 + k * per * 0.03, cy - per * 0.3 - 16 * u, per * 0.03, 9 * u); }
-  });
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  return map;
+  }));
 }
 
 export function createHangar(crew, { small }) {
@@ -70,6 +68,7 @@ export function createHangar(crew, { small }) {
   const docks = new THREE.InstancedMesh(dockShape(), Object.assign(metal(), { roughness: 0.45, metalness: 0.35 }), crew.length), m = new THREE.Matrix4();
   crew.forEach((_, i) => docks.setMatrixAt(i, m.makeScale(SIZE, SIZE, SIZE).setPosition((i - (crew.length - 1) / 2) * GAP, FLOOR, 0)));
   docks.castShadow = docks.receiveShadow = true;
+  docks.frustumCulled = false; // three asks only once how far they reach, and they roll aside later
   // far behind: columns and a beam, almost the color of the air
   const far = [];
   for (let i = -3; i <= 3; i++) far.push(piece(box(0.7, 16, 0.7, 0.05), '#ffffff', [i * 6.9, FLOOR + 8, -14]));
@@ -77,7 +76,7 @@ export function createHangar(crew, { small }) {
   const columns = new THREE.Mesh(fuse(far), new THREE.MeshBasicMaterial({ color: '#c9ced4', transparent: true, opacity: 0.2, depthWrite: false }));
   columns.renderOrder = -4;
   const names = crew.map((member, i) => {
-    const row = createLettering(member.call, { high: 1.34, color: member.accent, weight: 800, stretch: 'condensed' });
+    const row = createLettering(member.call, { high: 1.34, color: member.accent, weight: 800, stretch: 'condensed', sharp: small ? 384 : 640 }); // on a phone a name never fills more dots than that
     row.mesh.position.set((i - (crew.length - 1) / 2) * GAP, 0.72, -3.6);
     row.mesh.renderOrder = -1;
     return row;

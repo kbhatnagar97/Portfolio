@@ -104,7 +104,7 @@ export default {
     const sheet = new URL('./me.css', import.meta.url).href;
     if (!document.querySelector(`link[href="${sheet}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: sheet }));
     const room = createRoom({ stock, small, studio: { top: 5, side: 2.6, amb: '#a98c6c' }, power: 0.9, key: '#fff0dc', keyPower: 2.6, from: SUN, shadow: 0.55, reach: 8 });
-    const place = await createPlace({ stock }), skills = await createSkills({ stock, small });
+    const place = await createPlace({ stock, small }), skills = await createSkills({ stock, small });
     room.scene.add(room.light(place.group), room.light(skills.group));
     place.ground.receiveShadow = true;
     for (const mesh of place.far) mesh.castShadow = false;
@@ -116,6 +116,9 @@ export default {
     targets.push(print);
 
     const eye = new THREE.Vector3(), lit = SPOTS.map(() => 0), earth = skills.made[1], works = skills.made[2];
+    let unlit = false;
+    // far away the shadows go with the rest. Back again they are painted once, also from where they are otherwise left as they are
+    room.sun.userData.drop = () => { room.sun.dispose(); unlit = true; };
     const under = (ctx) => ctx.ptr.over(targets, ctx.camera)?.object.userData;
     return {
       scene: room.scene,
@@ -130,7 +133,8 @@ export default {
         // the light walks with you, so the shadows are fine wherever you stand
         room.sun.position.set(WALK + SUN[0], eye.y + SUN[1], along + SUN[2]);
         room.sun.target.position.set(WALK, eye.y - 0.4, along);
-        room.sun.shadow.autoUpdate = !far;
+        room.sun.shadow.autoUpdate = !far || unlit;
+        unlit = false;
         place.print.visible = eye.z > PHOTO.at[2] - 1;
         place.set(ctx, eye);
         // each thing wakes while you stand at it. One under the pointer wakes too, and the last stays awake

@@ -12,6 +12,7 @@ import { buildAhead } from './builder.js';
 import { createMenu } from './menu.js';
 import { createPages } from './pages/pages.js';
 import { showPlain } from './plain.js';
+import { createComeback } from './comeback.js';
 import { createSound } from './sound/sound.js';
 import { createSoundButton } from './sound-button.js';
 import { createPace } from '../lib/pace.js';
@@ -19,19 +20,21 @@ import { createFilms } from '../lib/films.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search), atWork = ['127.0.0.1', 'localhost'].includes(location.hostname), only = atWork ? params.get('only')?.split(',') : undefined;
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches || params.has('still'), small = innerWidth < 800;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches || params.has('still');
+const PHONE = 600; // px, more than the shorter side of any phone's screen
+const small = innerWidth < 800 || Math.min(screen.width, screen.height) < PHONE, near = small || matchMedia('(pointer: coarse)').matches; // a tablet gets a laptop's pictures, but has a phone's memory
 const rest = (ms) => new Promise((done) => setTimeout(done, ms));
 // the page's other letters. The first ones are already there: the name was written with them (hello/hello.js)
 const FONTS = ['800 40px Archivo', '640 40px Archivo', '400 20px "Instrument Serif"', 'italic 400 20px "Instrument Serif"', '400 14px "JetBrains Mono"', '500 14px "JetBrains Mono"'];
 const LETTERS_WAIT = 3500; // ms, after which we go on with the letters that are there
-const AHEAD = small && !(atWork && params.has('frame')) ? 10 : Infinity; // a phone builds only the chapters this many screens away, and the rest when you get there
+const AHEAD = near && !(atWork && params.has('frame')) ? 10 : Infinity; // a phone builds only the chapters this many screens away, and the rest when you get there
 const ADDRESS_BAR = 130; // px that a phone's address bar takes at most. A change smaller than that is not a new size
 const TELL_EVERY = 100; // ms between two readings of the numbers
 
 const road = $('#road'), stage = $('#stage');
-const films = createFilms({ calm }), pace = createPace(), veil = createVeil($('#veil'));
+const comeback = createComeback(), films = createFilms({ calm }), pace = createPace(comeback.lighter ? { start: 3, top: 3 } : {}), veil = createVeil($('#veil'));
 const sound = createSound({ told: createSoundButton($('#sound'), () => sound.toggle()) });
-let world, reach, travel, pages, menu, readout;
+let world, reach, travel, pages, menu, readout, over = false;
 
 // ---- size ----
 let W = 0, H = 0, refit = false;
@@ -71,6 +74,7 @@ const paint = (road, now, dt) => {
   return p;
 };
 const frame = (now) => {
+  if (over) return;
   requestAnimationFrame(frame);
   if (document.hidden || globalThis.ORBIT?.hold) return;
   const ms = now - last, dt = Math.min(0.05, ms / 1000 || 0.016);
@@ -80,6 +84,7 @@ const frame = (now) => {
   world.ctx.intro = travel.opened;
   const p = paint(road, calm ? 6 : now / 1000, dt);
   films.rest(now);
+  comeback.at(p, now);
   frames++;
   if (now - lastTold > TELL_EVERY) {
     if (ms < 200) rate += ((frames * 1000) / (now - lastTold) - rate) * 0.2;
@@ -97,10 +102,19 @@ const listen = () => {
   for (const hand of ['wheel', 'touchstart']) addEventListener(hand, travel.stop, { passive: true }); // the visitor's own hand always wins
   document.addEventListener('visibilitychange', () => { last = performance.now(); sound.rest(document.hidden); });
   $('#home').addEventListener('click', () => travel.goTo(0));
-  stage.addEventListener('webglcontextlost', () => { globalThis.ORBIT.hold = true; showPlain(films); }); // a phone short of memory takes the picture away
+};
+const instead = () => showPlain(films, { retry: () => { comeback.forget(); location.reload(); } });
+// The chip can take the picture away, when the phone is short of memory or the page was put aside for long. We start over where we were, as soon as someone looks
+const pictureLost = () => {
+  if (over) return;
+  over = true;
+  const again = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', again); comeback.fall(); };
+  document.addEventListener('visibilitychange', again);
+  again();
 };
 const putTogether = () => {
-  world = createWorld({ atWork, canvas: stage, story: STORY, lamps: LAMPS, calm, small, films, act, words: $('#words'), marks: $('#marks') });
+  stage.addEventListener('webglcontextlost', pictureLost);
+  world = createWorld({ atWork, canvas: stage, story: STORY, lamps: LAMPS, calm, small, near, lighter: comeback.lighter, films, act, words: $('#words'), marks: $('#marks') });
   reach = createReach(world.plan);
   travel = createTravel({ world, reach, veil, calm, hit: sound.hit });
   readout = createReadout({ world, where: $('#where'), reading: $('#reading'), cue: $('#cue') });
@@ -122,7 +136,7 @@ const openAsked = async () => {
   const asked = pages.address();
   if (!asked.page) return false;
   travel.skipWayIn();
-  await world.build(world.plan.find((one) => one.id === asked.page.chapter));
+  while (!world.ready(pages.placeOf(asked.page))) await rest(60);
   pages.startFrom(asked);
   return true;
 };
@@ -139,22 +153,25 @@ async function start({ told, leave }) {
   told(0.5);
   await world.warmCast();
   told(0.66);
-  await world.build(wanted[0]);
+  const resume = calm || only ? 0 : comeback.place; // after a fall we go on where it happened
+  if (resume) { travel.startAt(resume); world.ctx.p = resume; while (!world.ready(resume)) await rest(60); } else await world.build(wanted[0]);
   if (wanted[0].lost) throw new Error('The first stop could not be built');
   told(0.9);
   const onPage = await openAsked();
   listen();
-  if (!calm && !onPage) { world.ctx.intro = 0; world.frame(-travel.WAY_IN, 0, 0.016); } // the first picture is the slow one, so it is painted behind the name
+  if (resume && !onPage) world.frame(resume, 0, 0.016);
+  else if (!calm && !onPage) { world.ctx.intro = 0; world.frame(-travel.WAY_IN, 0, 0.016); } // the first picture is the slow one, so it is painted behind the name
   await leave();
   requestAnimationFrame((now) => { last = lastTold = now; travel.begin(now); frame(now); });
   for (const file of world.plan[1].chapter.files(small)) new Image().src = file;
-  while (travel.opened < 1 && !document.hidden && !globalThis.ORBIT.hold) await rest(60); // nothing may disturb the way in
-  await buildAhead({ world, wanted, bound: () => travel.bound, ahead: AHEAD, built: () => show.ready++ });
+  while (travel.opened < 1 && !document.hidden && !globalThis.ORBIT.hold && !over) await rest(60); // nothing may disturb the way in
+  await buildAhead({ world, wanted, bound: () => travel.bound, ahead: AHEAD, built: () => show.ready++, over: () => over });
 }
 
 // greeting: what stands on the screen until we are ready (hello/hello.js). told(part) moves it on, leave() ends it
 export function begin(greeting) {
   $('#first-words')?.remove(); // from here on the flight says it
-  const plainly = () => { showPlain(films); return greeting.leave(); };
+  const plainly = (show = showPlain) => { over = true; show(films); return greeting.leave(); };
+  if (comeback.givenUp) return plainly(instead);
   return params.has('plain') ? plainly() : start(greeting).catch((err) => { console.error(err); return plainly(); });
 }

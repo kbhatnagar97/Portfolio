@@ -7,7 +7,7 @@ const study = (c) => `
   <p class="label">${escape(c.kicker)}</p>
   <h2>${escape(c.title)}</h2>
   <p class="lead">${escape(c.deck)}</p>
-  ${picture(`home/img/case-${c.slug}.jpg`, c.title)}
+  ${picture(`home/img/case-${c.slug}.webp`, c.title)}
   <p>${escape(c.client)}. ${escape(c.role)}, ${escape(c.year)}.</p>
   ${figures(c.impact.map((q) => [q.value, `${capital(q.label)} ${capital(q.kind)}.`]))}
   ${c.summary.map((p) => `<p>${escape(p)}</p>`).join('')}

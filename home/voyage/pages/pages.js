@@ -121,7 +121,7 @@ export function createPages({ world, veil, films, calm, sound }) {
   };
 
   return {
-    open, close, address,
+    open, close, address, placeOf: (page) => clockOf(page, 0),
     get isOpen() { return !!here || !!trip; },
     // someone followed a link to a page: start there
     startFrom({ page, at }) {

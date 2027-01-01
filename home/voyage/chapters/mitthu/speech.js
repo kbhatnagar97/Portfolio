@@ -1,6 +1,7 @@
 // What Mitthu says. Rings of sound push out of his beak, each carries one piece of a Hindi word, and the pieces settle into the word beside him.
 // A word is drawn whole, once, so its joined letters stay joined. The pieces are windows onto that one drawing.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { clamp, lerp, seg, smooth, swing } from '../../engine/clock.js';
 
 export const HINDI = '"Kohinoor Devanagari", "Noto Sans Devanagari", "Nirmala UI", "Devanagari Sangam MN", "Mangal", sans-serif';
@@ -20,28 +21,32 @@ const VERTEX = 'varying vec2 at; uniform vec4 window; void main() { at = window.
 // a few looks behind the letter, down and to the right, make it a block with a side
 const FRAGMENT = `varying vec2 at; uniform sampler2D map; uniform vec3 face, side; uniform vec2 deep; uniform float amount;
   void main() {
-    float front = texture2D(map, at).a, back = 0.0;
-    for (int i = 1; i <= 7; i++) back = max(back, texture2D(map, at - deep * float(i) / 7.0).a);
+    float front = texture2D(map, at).r, back = 0.0;
+    for (int i = 1; i <= 7; i++) back = max(back, texture2D(map, at - deep * float(i) / 7.0).r);
     float a = max(front, back) * amount;
     if (a < 0.02) discard;
     gl_FragColor = vec4(mix(side, face, front), a);
   }`;
 
+const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); // only for measuring
+
 function draw({ pieces }) {
-  const text = pieces.join(''), canvas = document.createElement('canvas'), x = canvas.getContext('2d'), font = (px) => `700 ${px}px ${HINDI}`;
-  x.font = font(100);
-  const px = Math.min(SHARPEST, Math.floor((WIDEST - 8) / (x.measureText(text).width / 100 + PAD * 2)));
-  x.font = font(px);
-  const edges = pieces.map((_, i) => x.measureText(pieces.slice(0, i).join('')).width), wide = x.measureText(text).width;
-  Object.assign(canvas, { width: Math.ceil(wide + PAD * 2 * px), height: Math.ceil(px * LINE) });
-  x.font = font(px);
-  x.fillStyle = '#fff';
-  x.textBaseline = 'alphabetic';
-  x.fillText(text, PAD * px, px * BASE);
-  const map = new THREE.CanvasTexture(canvas);
-  map.anisotropy = 8;
-  map.colorSpace = THREE.NoColorSpace;
-  return { map, edges: [...edges, wide], w: canvas.width, h: canvas.height, px };
+  const text = pieces.join(''), font = (px) => `700 ${px}px ${HINDI}`;
+  pen.font = font(100);
+  const px = Math.min(SHARPEST, Math.floor((WIDEST - 8) / (pen.measureText(text).width / 100 + PAD * 2)));
+  pen.font = font(px);
+  const edges = pieces.map((_, i) => pen.measureText(pieces.slice(0, i).join('')).width), wide = pen.measureText(text).width, w = Math.ceil(wide + PAD * 2 * px), h = Math.ceil(px * LINE);
+  // white on black: how much of a dot is inked is then one number, and the picture takes a quarter of the memory of one with four numbers a dot
+  const map = painted(w, h, (x) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, w, h);
+    x.font = font(px);
+    x.fillStyle = '#fff';
+    x.textBaseline = 'alphabetic';
+    x.fillText(text, PAD * px, px * BASE);
+  }, { color: false });
+  map.format = THREE.RedFormat;
+  return { map, edges: [...edges, wide], w, h, px };
 }
 
 // One word. high: how tall a letter stands in the scene. Its pieces lie along x, around the middle of the word

@@ -5,12 +5,15 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { when } from '../../pages/html.js';
 import { during, seg, smooth } from '../../engine/clock.js';
 import { breath } from '../../../lib/breath.js';
+import { painted } from '../../../lib/painted.js';
 import { FRAME, HOLD, MOUNT, PRINTS } from './hang.js';
 
 const LIP = 0.028, THICK = 0.1; // the gold lip inside the frame, and how thick the frame is
 const PLATE = { wide: 1.9, high: 0.25, below: 0.2 };
 const WIRE = 2.6; // how far up the wires can be seen before they are lost in the dark. Longer, and they would cross the prints that hang higher
 const HOUSE = 0.45; // how bright all of them are while we come in and see them hanging together
+// a phone shows a print on under 620 dots and its plate on under 360, so the print is no wider than this and the plate is painted on this part of its dots
+const PHONE = { print: 640, plate: 0.5 };
 
 // a flat ring with bevelled edges: the frame, seen from the front
 function border(wide, high, band, thick, bevel) {
@@ -27,33 +30,34 @@ function fading(wire) {
   return wire;
 }
 
-// the brass plate: letters cut into brushed metal. Gives the color and the height of the cut
-function engraved(cred) {
-  const w = 1024, h = Math.round((w * PLATE.high) / PLATE.wide), make = () => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); return [c, c.getContext('2d')]; }, [face, x] = make(), [cut, y] = make();
-  const brass = x.createLinearGradient(0, 0, 0, h);
-  brass.addColorStop(0, '#d9b05a'); brass.addColorStop(0.5, '#b98a36'); brass.addColorStop(1, '#cfa04a');
-  x.fillStyle = brass;
-  x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${i % 2 ? '255,240,200' : '60,36,8'},${0.05 + (i % 5) * 0.012})`; x.fillRect(0, (i * 53) % h, w, 1); }
-  y.fillStyle = '#fff';
-  y.fillRect(0, 0, w, h);
-  for (const [ctx, ink] of [[x, '#2a1a06'], [y, '#000']]) {
-    ctx.fillStyle = ink;
-    ctx.textAlign = 'center';
-    ctx.font = '700 50px Archivo';
-    ctx.fillText(cred.title, w / 2, h * 0.47, w - 110);
-    ctx.font = '500 30px "JetBrains Mono"';
-    ctx.fillText(`${cred.issuer}, ${when(cred.date)}`, w / 2, h * 0.8, w - 110);
-    for (const sx of [34, w - 34]) { ctx.beginPath(); ctx.arc(sx, h / 2, 9, 0, 7); ctx.fill(); }
-  }
-  const map = new THREE.CanvasTexture(face), bump = new THREE.CanvasTexture(cut);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = bump.anisotropy = 8;
+// the brass plate: letters cut into brushed metal. Gives the color and the height of the cut. fine below 1 paints the same plate on fewer dots
+function engraved(cred, fine) {
+  const w = 1024, h = Math.round((w * PLATE.high) / PLATE.wide);
+  const letters = (x, ink) => {
+    x.fillStyle = ink;
+    x.textAlign = 'center';
+    x.font = '700 50px Archivo';
+    x.fillText(cred.title, w / 2, h * 0.47, w - 110);
+    x.font = '500 30px "JetBrains Mono"';
+    x.fillText(`${cred.issuer}, ${when(cred.date)}`, w / 2, h * 0.8, w - 110);
+    for (const sx of [34, w - 34]) { x.beginPath(); x.arc(sx, h / 2, 9, 0, 7); x.fill(); }
+  };
+  const sheet = (draw, color) => painted(w * fine, h * fine, (x, across, down) => { x.scale(across / w, down / h); draw(x); }, { color });
+  const map = sheet((x) => {
+    const brass = x.createLinearGradient(0, 0, 0, h);
+    brass.addColorStop(0, '#d9b05a'); brass.addColorStop(0.5, '#b98a36'); brass.addColorStop(1, '#cfa04a');
+    x.fillStyle = brass;
+    x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${i % 2 ? '255,240,200' : '60,36,8'},${0.05 + (i % 5) * 0.012})`; x.fillRect(0, (i * 53) % h, w, 1); }
+    letters(x, '#2a1a06');
+  }, true);
+  const bump = sheet((x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); letters(x, '#000'); }, false);
+  bump.format = THREE.RedFormat; // a height is one number
   return { map, bump };
 }
 
-export async function createGallery({ stock }) {
-  const group = new THREE.Group(), pictures = await Promise.all(PRINTS.map((p) => stock.picture(p.cred.pic, { apart: true })));
+export async function createGallery({ stock, small }) {
+  const group = new THREE.Group(), pictures = await Promise.all(PRINTS.map((p) => stock.picture(p.cred.pic, { apart: true, most: small ? PHONE.print : Infinity })));
   await Promise.all([document.fonts.load('700 50px Archivo'), document.fonts.load('500 30px "JetBrains Mono"')]);
   const bronze = new THREE.MeshPhysicalMaterial({ color: '#4a3418', metalness: 1, roughness: 0.38, envMapIntensity: 1.2 }), gold = new THREE.MeshPhysicalMaterial({ color: '#f0b54a', metalness: 1, roughness: 0.16, envMapIntensity: 1.6 }), wire = new THREE.MeshBasicMaterial({ vertexColors: true });
   const wires = [];
@@ -66,7 +70,7 @@ export async function createGallery({ stock }) {
     const mount = new THREE.Mesh(new THREE.BoxGeometry(wide + MOUNT * 2 + 0.02, high + MOUNT * 2 + 0.02, 0.02), new THREE.MeshStandardMaterial({ color: '#8c8371', emissive: '#efe4cc', emissiveIntensity: 0.05, roughness: 0.92 }));
     const outer = new THREE.Mesh(border(wide + MOUNT * 2, high + MOUNT * 2, FRAME, THICK, 0.018), bronze), lip = new THREE.Mesh(border(wide + MOUNT * 2 - LIP * 2, high + MOUNT * 2 - LIP * 2, LIP, THICK * 0.7, 0.008), gold);
     lip.position.z = 0.02;
-    const { map: face, bump } = engraved(p.cred), plate = new THREE.Mesh(new THREE.BoxGeometry(PLATE.wide, PLATE.high, 0.03), [gold, gold, gold, gold, new THREE.MeshPhysicalMaterial({ map: face, bumpMap: bump, bumpScale: 1.5, metalness: 1, roughness: 0.34, emissive: '#ffffff', emissiveMap: face, emissiveIntensity: 0.05 }), gold]);
+    const { map: face, bump } = engraved(p.cred, small ? PHONE.plate : 1), plate = new THREE.Mesh(new THREE.BoxGeometry(PLATE.wide, PLATE.high, 0.03), [gold, gold, gold, gold, new THREE.MeshPhysicalMaterial({ map: face, bumpMap: bump, bumpScale: 1.5, metalness: 1, roughness: 0.34, emissive: '#ffffff', emissiveMap: face, emissiveIntensity: 0.05 }), gold]);
     plate.position.set(0, -high / 2 - MOUNT - FRAME - PLATE.below - PLATE.high / 2, 0.02);
     one.add(paper, mount, outer, lip, plate);
     one.updateMatrix();

@@ -3,6 +3,7 @@
 // and leaning against it the rings of the equator. In the middle two gimbals carry a glass globe of stars with the chart plate in it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { painted } from '../../../lib/painted.js';
 import { engravedBrass, brass } from './brass.js';
 import { paintBand, ENAMEL, ACROSS } from './band.js';
 import { createGlobe } from './globe.js';
@@ -52,9 +53,8 @@ function screws(spots, size = 0.022) {
 }
 
 // the birth chart as north India draws it: a square, its diagonals and a diamond, and the twelve houses numbered
-function chartPicture(size) {
-  const canvas = document.createElement('canvas'), x = canvas.getContext('2d'), e = size * 0.19, m = size / 2, f = size - e;
-  canvas.width = canvas.height = size;
+const chartPicture = (size) => painted(size, size, (x) => {
+  const e = size * 0.19, m = size / 2, f = size - e;
   x.fillStyle = '#03051a';
   x.fillRect(0, 0, size, size);
   for (const [wide, color] of [[size * 0.02, 'rgba(255,170,60,.22)'], [size * 0.006, '#ffcf7a']]) {
@@ -73,11 +73,7 @@ function chartPicture(size) {
   x.font = `500 ${size * 0.045}px "JetBrains Mono"`;
   const s = (f - e) / 4;
   [[m, e + s], [e + s, e + s * 0.45], [e + s * 0.45, e + s], [e + s, m], [e + s * 0.45, f - s], [e + s, f - s * 0.45], [m, f - s], [f - s, f - s * 0.45], [f - s * 0.45, f - s], [f - s, m], [f - s * 0.45, e + s], [f - s, e + s * 0.45]].forEach(([X, Y], i) => x.fillText(String(i + 1), X, Y));
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return map;
-}
+});
 
 // readings: { mars: { lon, ... } } from the ephemeris: where each wanderer stands in the zodiac
 // clear: the wanderer the lens goes to see, which nothing may hide

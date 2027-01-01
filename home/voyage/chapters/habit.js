@@ -201,7 +201,7 @@ export default {
         const shown = smoother(seg(c, ...WHEN.screen));
         screen.mesh.visible = shown > 0.001;
         screen.mesh.position.y = 0.28 + SCREEN_HIGH * (shown - 0.5);
-        if (screen.mesh.visible) { screen.play(); if (screen.u.map.value.isVideoTexture) screen.u.map.value.needsUpdate = true; } // a film in a page that is not in front would stay black
+        if (screen.mesh.visible) screen.play();
         motes.set(ctx);
       },
       // a click ticks the day for good, or takes the tick away again

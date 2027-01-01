@@ -8,7 +8,7 @@ export const WORK_ID = { orbitalspace: 'orbitalspace', hapnin: 'hapnin', astrole
 const CHAPTER = { orbitalspace: 'earth' };
 
 const letter = (app) => `mailto:${PROFILE.email}?subject=${encodeURIComponent('About ' + app.name)}`;
-const film = (app, calm) => `<video data-film="${app.film}" poster="home/img/film-${app.id}.jpg" aria-label="The ${escape(app.name)} film" muted loop playsinline controls ${calm ? '' : 'autoplay'}></video>`;
+const film = (app, calm) => `<video data-film="${app.film}" poster="home/img/film-${app.id}.webp" aria-label="The ${escape(app.name)} film" muted loop playsinline controls ${calm ? '' : 'autoplay'}></video>`;
 
 const html = (app, calm) => {
   const work = WORK.find((w) => w.id === WORK_ID[app.id]), after = APPS[(APPS.indexOf(app) + 1) % APPS.length];

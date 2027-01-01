@@ -1,29 +1,33 @@
-// The graphics card's memory. All chapters at once are too much for a phone, so what a far one keeps there is given back.
-// Nothing is lost by it: three sends a shape or a picture to the card again by itself the next time it is drawn.
+// Memory. All stops at once are too much for a phone: its browser ends a page that takes too much, and starts it again from the top.
+// So a stop far away gives back what it holds on the graphics card, and has it all again before anyone gets there.
+// A shape is sent again by three itself the next time it is drawn. Anything else says for itself how it goes and comes back:
+//   userData.again: brings back what the card will ask for, such as a file that has to be unpacked. May take a while, and does nothing if it is still there
+//   userData.drop: lets go of more than the card's copy
+// Pictures painted on a canvas need neither (see lib/painted.js).
+// A thing in the scene, or its material, may keep more than can be seen on it: a scene of its own, what it paints into, a picture only its shader knows of. Those stand in its userData.holds.
 
-// every shape and picture a scene has put on the card. What is painted by the page itself while it runs (render targets) cannot be sent again, so it stays
 export function goodsOf(scene) {
-  const goods = new Set(), keep = (v) => { if (v?.isTexture && !v.isRenderTargetTexture && !v.isVideoTexture) goods.add(v); };
-  scene.traverse((o) => {
-    if (o.geometry) goods.add(o.geometry);
-    if (o.isInstancedMesh) goods.add(o);
-    for (const m of [o.material, o.customDepthMaterial].flat()) {
-      if (!m) continue;
-      Object.values(m).forEach(keep);
-      for (const u of Object.values(m.uniforms || {})) [u?.value].flat().forEach(keep);
-    }
-  });
+  const goods = new Set();
+  // what the card paints itself can only go if it can be painted again. How deep the picture is belongs to all stops
+  const keep = (v) => { if (v?.isTexture && !v.isDepthTexture && (!v.isRenderTargetTexture || v.userData.again)) goods.add(v); };
+  const holds = ({ userData: { holds: list = [] } }) => { for (const held of list) if (held.isScene) gather(held); else if (held.isTexture) keep(held); else goods.add(held); };
+  const gather = (from) => {
+    if (from.userData.room) goods.add(from.userData.room);
+    from.traverse((o) => {
+      if (o.geometry) goods.add(o.geometry);
+      if (o.isInstancedMesh || o.shadow) goods.add(o);
+      for (const m of [o.material, o.customDepthMaterial].flat()) {
+        if (!m) continue;
+        Object.values(m).forEach(keep);
+        holds(m);
+        if (m.uniforms) for (const { value } of Object.values(m.uniforms)) [value].flat().forEach(keep);
+      }
+      holds(o);
+    });
+  };
+  gather(scene);
   return goods;
 }
 
-export const giveBack = (goods, kept) => { for (const thing of goods) if (!kept.has(thing)) thing.dispose(); };
-
-// about how many bytes it all takes, for the bench
-export function weigh(goods) {
-  let shapes = 0, pictures = 0;
-  const lists = (g) => [...Object.values(g.attributes || {}), g.index, g.instanceMatrix, g.instanceColor].filter(Boolean);
-  for (const thing of goods) {
-    if (thing.isTexture) { const { width = 0, height = 0 } = thing.image || {}; pictures += width * height * 4 * (thing.generateMipmaps ? 4 / 3 : 1); } else shapes += lists(thing).reduce((sum, a) => sum + (a.array || a.data.array).byteLength, 0);
-  }
-  return { shapes, pictures };
-}
+const drop = (thing) => (thing.userData?.drop ? thing.userData.drop() : thing.dispose());
+export const giveBack = (goods, kept) => { for (const thing of goods) if (!kept.has(thing)) drop(thing); };

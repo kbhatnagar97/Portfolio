@@ -1,6 +1,6 @@
 // The place: a warm floor that is lost in the light a little way out, his photo as a large framed print standing on it, whole and plain, and his name in giant letters far behind.
 import * as THREE from 'three';
-import { block, matte, metal, paint, put } from '../cases/cases-kit.js';
+import { block, fineFor, matte, metal, paint, put } from '../cases/cases-kit.js';
 import { createLettering } from '../../engine/lettering.js';
 import { drift } from '../../engine/clock.js';
 
@@ -18,20 +18,20 @@ const LETTERS = [
 ];
 
 // the floor fades into the room, so there is no line where it ends
-const fading = () => paint(512, 512, (x, w) => {
+const fading = (small) => paint(512, 512, (x, w) => {
   const fade = x.createRadialGradient(w / 2, w / 2, (w / 2) * GROUND.clear, w / 2, w / 2, (w / 2) * GROUND.gone);
   fade.addColorStop(0, '#fff'); fade.addColorStop(1, '#000');
   x.fillStyle = fade; x.fillRect(0, 0, w, w);
-}, { color: false });
+}, { color: false, fine: fineFor(small) });
 
-export async function createPlace({ stock }) {
+export async function createPlace({ stock, small }) {
   const group = new THREE.Group();
 
-  const ground = put(group, new THREE.CircleGeometry(GROUND.wide / 2, 96), new THREE.MeshStandardMaterial({ color: '#f1b47a', roughness: 0.62, alphaMap: fading(), transparent: true, depthWrite: false }), [4, FLOOR, -8], [-Math.PI / 2, 0, 0]);
+  const ground = put(group, new THREE.CircleGeometry(GROUND.wide / 2, 96), new THREE.MeshStandardMaterial({ color: '#f1b47a', roughness: 0.62, alphaMap: fading(small), transparent: true, depthWrite: false }), [4, FLOOR, -8], [-Math.PI / 2, 0, 0]);
   ground.renderOrder = -3;
 
   // his photo, as it is: a print on pale card in a thin brass frame, on a low step
-  const photo = await stock.picture('home/img/me.jpg', { apart: true }), print = new THREE.Group(), brass = metal('#c79a45', 0.32), card = matte('#fbf4e8', 0.8), plaster = matte('#f6e3cb', 0.86);
+  const photo = await stock.picture('home/img/me.webp', { apart: true }), print = new THREE.Group(), brass = metal('#c79a45', 0.32), card = matte('#fbf4e8', 0.8), plaster = matte('#f6e3cb', 0.86);
   const face = put(print, new THREE.PlaneGeometry(PHOTO.wide, PHOTO.high), new THREE.MeshBasicMaterial({ map: photo, color: '#ededed', toneMapped: false }), [0, 0, 0.066]);
   put(print, block(PHOTO.wide + MAT * 2, PHOTO.high + MAT * 2, 0.12, 0.012), card);
   put(print, block(PHOTO.wide + (MAT + RIM) * 2, PHOTO.high + (MAT + RIM) * 2, 0.2, 0.03), brass, [0, 0, -0.06]);

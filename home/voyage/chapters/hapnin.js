@@ -12,6 +12,7 @@ import { createNames } from './hapnin/names.js';
 const APP = APPS.find((a) => a.id === 'hapnin');
 const PAPER = 30.95; // where the map we dive through lies, in this chapter's measure
 const STREET = GROUND + 0.42; // the height of the eye in the street shot
+const FAR_SHARP = 250; // dots for a line of the far row of names on a phone, where a capital never covers more than 170 of the screen's own
 const SUN = [-10, 6.2, 5.5], DAYLIGHT = 3.4; // a low afternoon sun from the side, so every house lays a long shadow on the next
 const DUSK_SKY = { top: '#6f78b6', low: '#e9a886', band: '#ffc79a' }, NIGHT_SKY = { top: '#060918', low: '#141126', band: '#4a2f4c' };
 // where the tram is along the street: it goes with the scroll, always the same way
@@ -96,7 +97,7 @@ export default {
     const city = createCity({ small }), screen = await createScreen(films, 'hapnin', { high: SCREEN.high, corner: 0.02 });
     // one row of cities above the roofs. The address hangs between the houses and only lights up with the evening, so the two never run into each other
     const names = createNames([
-      { names: ['Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Pune', 'Jaipur', 'Goa'], high: 2.2, y: 5.6, z: -11, gap: 3.2, glide: -5, creep: -0.12, day: '#b8402a', dusk: '#ffd2a6', amount: [1, 0.9], stretch: 'expanded' },
+      { names: ['Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Pune', 'Jaipur', 'Goa'], high: 2.2, y: 5.6, z: -11, gap: 3.2, glide: -5, creep: -0.12, day: '#b8402a', dusk: '#ffd2a6', amount: [1, 0.9], stretch: 'expanded', ...(small && { sharp: FAR_SHARP }) },
       { names: ['hapnin.city'], high: 0.9, y: 2.35, z: -1.36, gap: 9.6, glide: 2.2, creep: 0.1, day: '#ff9a66', dusk: '#ff9a66', amount: [0, 1] },
     ]);
     room.light(city.group);

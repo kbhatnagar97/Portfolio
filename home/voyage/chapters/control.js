@@ -10,7 +10,7 @@ import { createDesk } from './control/desk.js';
 import { createGlance } from './control/glance.js';
 import { createGlass } from './robots/glass.js';
 
-const small = innerWidth < 800;
+const small = innerWidth < 800; // too narrow for the wide layout. A phone held sideways is not, and still gets a phone's pictures
 const EYE = 0.4, FAR = small ? 8 : 11.74, FOV = 32; // where we stand in front of the screen
 const PART = small ? { wide: 0.95, high: 0.76, top: 0.105 } : { wide: 0.82, high: 0.78, top: 0.06 }; // how much of the window the program takes, and how far from the top it starts
 const DOCK = [0.46, 2.14]; // on the chapter's clock: we stand still in front of the screen
@@ -105,16 +105,16 @@ export default {
       lines: () => [`${String(live.screen.passed).padStart(3, '0')} stages passed`, `${FLOW.length} flows, ${STAGES} stages`] },
   ],
 
-  async build({ stock, small: tiny, calm, act, one }) {
+  async build({ stock, small: phone, calm, act, one }) {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./control.css', import.meta.url).href }));
-    const room = createRoom({ stock, small: tiny, studio: { top: 1.6, side: 0.9, amb: '#141a22', warm: '#ffd9a8' }, power: 0.55, key: '#cfe0ff', keyPower: 1.4, from: [-6, 11, 15], shadow: 0.6, reach: 13 });
-    const screen = createScreen({ small: tiny, calm, act }), desk = createDesk({ small: tiny, flows: FLOW });
+    const room = createRoom({ stock, small: phone, studio: { top: 1.6, side: 0.9, amb: '#141a22', warm: '#ffd9a8' }, power: 0.55, key: '#cfe0ff', keyPower: 1.4, from: [-6, 11, 15], shadow: 0.6, reach: 13 });
+    const screen = createScreen({ small, calm, act }), desk = createDesk({ small, flows: FLOW });
     const glass = createGlass(), lamp = new THREE.Vector3();
     room.scene.add(desk.group, glass.mesh);
     Object.assign(live, { screen, one, fit: createFit(screen.element) });
     slot.append(screen.element);
 
-    const mainGlance = createGlance(tiny ? 384 : 768, tiny ? 640 : 480), wingGlances = desk.wings.map(() => createGlance(384, 240));
+    const mainGlance = createGlance(small ? 384 : 768, small ? 640 : 480), wingGlances = desk.wings.map(() => createGlance(384, 240));
     desk.main.material.map = mainGlance.map;
     desk.reflect(mainGlance.map);
     desk.wings.forEach((w, i) => { w.glass.material.map = wingGlances[i].map; });
@@ -178,12 +178,12 @@ export default {
         if (frame % (docked ? 12 : 3) === 0) {
           const [w] = screen.size(), scale = mainGlance.map.image.width / w;
           Object.assign(spots, { of: screen.spots(), scale, top: 54 * scale });
-          bars[0] = 54 * scale; bars[1] = 62 * scale; bars[2] = tiny ? 0 : Math.min(330, Math.max(270, w * 0.27)) * scale;
+          bars[0] = 54 * scale; bars[1] = 62 * scale; bars[2] = small ? 0 : Math.min(330, Math.max(270, w * 0.27)) * scale;
           box[1] = bars[0]; box[2] = mainGlance.map.image.width - bars[2]; box[3] = mainGlance.map.image.height - bars[1];
           mainJob.flow = flow; mainJob.packets = screen.run.packets;
           mainGlance.draw(mainJob);
         }
-        if ((frame % 8 === 1 || frame < 4) && (!docked || !tiny || frame < 4)) {
+        if ((frame % 8 === 1 || frame < 4) && (!docked || !small || frame < 4)) {
           const n = wing++ % 4, other = FLOW[others[n]];
           firstOf = order[others[n]];
           now = Math.floor(t * 1.3 + n * 5) % other.run.length;

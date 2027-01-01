@@ -1,25 +1,26 @@
 // Giant letters that stand in the scene, so things can pass in front of them and the lens can blur them.
 import * as THREE from 'three';
+import { painted } from '../../lib/painted.js';
 
 const MOST = 4096; // wider pictures than this do not fit on every graphics chip
 const PAD = 0.12;
 
-// text: one line. high: how tall the letters are, in the scene's own measure. stretch: condensed, normal or expanded
+const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); // only for measuring
+
+// text: one line. high: how tall the letters are, in the scene's own measure. stretch: condensed, normal or expanded. sharp: dots for the height of a line
 export function createLettering(text, { high = 1, color = '#ffffff', font = 'Archivo', weight = 800, stretch = 'normal', style = '', tracking = -0.035, sharp = 640, outline = 0, depthWrite = false } = {}) {
-  const canvas = document.createElement('canvas'), x = canvas.getContext('2d'), set = (size) => { x.font = `${style} ${weight} ${size}px ${font}`; x.fontStretch = stretch; x.letterSpacing = `${tracking * size}px`; };
-  set(200);
-  const per = x.measureText(text).width / 200, size = Math.min(sharp, (MOST - 8) / (per + PAD * 2)), w = Math.ceil((per + PAD * 2) * size), h = Math.ceil(size * 1.24);
-  Object.assign(canvas, { width: w, height: h });
-  set(size);
-  x.textBaseline = 'alphabetic';
+  const set = (x, size) => { x.font = `${style} ${weight} ${size}px ${font}`; x.fontStretch = stretch; x.letterSpacing = `${tracking * size}px`; };
+  set(pen, 200);
+  const per = pen.measureText(text).width / 200, size = Math.min(sharp, (MOST - 8) / (per + PAD * 2)), w = Math.ceil((per + PAD * 2) * size), h = Math.ceil(size * 1.24);
   // white on black: how much of a dot is inked is then one number, and the picture takes a quarter of the memory of one with four numbers a dot
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, w, h);
-  x.fillStyle = x.strokeStyle = '#fff';
-  if (outline) { x.lineJoin = 'round'; x.lineWidth = outline * size; x.strokeText(text, PAD * size, size * 0.94); } else x.fillText(text, PAD * size, size * 0.94);
-  const map = new THREE.CanvasTexture(canvas);
-  map.anisotropy = 8;
-  map.colorSpace = THREE.NoColorSpace;
+  const map = painted(w, h, (x) => {
+    set(x, size);
+    x.textBaseline = 'alphabetic';
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, w, h);
+    x.fillStyle = x.strokeStyle = '#fff';
+    if (outline) { x.lineJoin = 'round'; x.lineWidth = outline * size; x.strokeText(text, PAD * size, size * 0.94); } else x.fillText(text, PAD * size, size * 0.94);
+  }, { color: false });
   map.format = THREE.RedFormat;
   const cap = 0.7, wide = (w / size / cap) * high, tall = (h / size / cap) * high, value = (v) => ({ value: v });
   const u = { map: value(map), tint: value(new THREE.Color(color)), amount: value(1), wipe: value(1) };

@@ -72,6 +72,7 @@ export function engravedBrass({ around, across, ticks = 360, medium = 5, long = 
   };
   const material = new THREE.MeshPhysicalMaterial({ color, metalness: 1, roughness: rough });
   material.defines = { ...material.defines, USE_UV: '' };
+  if (figures) material.userData.holds = figures; // only the shader knows of them
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.fragmentShader = shader.fragmentShader

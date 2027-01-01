@@ -1,2 +1,2 @@
 // written by tools/pack.mjs, read by lib/packed.js
-export const STAMPS = {"man":"fa5a23f8","mitthu":"4b7cddfe","robot":"4b11dcd5","suit":"dbc98546"};
+export const STAMPS = {"man":"8f23c26d","mitthu":"4b7cddfe","robot":"92572939","suit":"198efcf7"};

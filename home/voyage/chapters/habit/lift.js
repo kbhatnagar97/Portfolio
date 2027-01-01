@@ -1,5 +1,6 @@
 // The lift under a block of keys: a lit shaft, the slab the keys ride on, and the exercise man from the app, who comes up on them out of the dark into his own light.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { roundedBox } from '../../../lib/rounded.js';
 import { makeMan } from '../../../lib/apps/man.js';
 import { TOP } from './keys.js';
@@ -14,12 +15,12 @@ const DROP = 0.2; // metres the bar must go down, and come back up, for a squat 
 
 // the walls of the shaft: dark, with bands of light the lift passes on its way
 function walls() {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 512 }), x = canvas.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, 8, 512);
-  for (let i = 0; i < 6; i++) { x.fillStyle = i ? '#3a3a3a' : '#ffffff'; x.fillRect(0, 6 + i * 84, 8, i ? 5 : 12); }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
+  const map = painted(8, 512, (x) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, 8, 512);
+    for (let i = 0; i < 6; i++) { x.fillStyle = i ? '#3a3a3a' : '#ffffff'; x.fillRect(0, 6 + i * 84, 8, i ? 5 : 12); }
+  });
+  map.anisotropy = 1;
   return new THREE.MeshStandardMaterial({ color: '#06180e', roughness: 0.6, emissive: '#45e070', emissiveMap: map, emissiveIntensity: 1.6, side: THREE.BackSide });
 }
 

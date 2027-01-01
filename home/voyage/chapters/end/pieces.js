@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { roundedBox } from '../../../lib/rounded.js';
 import { breath } from '../../../lib/breath.js';
+import { painted } from '../../../lib/painted.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const CELLS = 4; // the picture of legends holds 4 by 4 of them
@@ -24,6 +25,7 @@ const join = (parts) => { const g = mergeGeometries(parts); g.computeBoundingSph
 // A sign the page's own letters lack sends the browser looking through every font it has, which freezes the page for a moment.
 // So a worker paints those signs on glass, and the page only lays the glass over its own legends
 const FROM_ANOTHER_FONT = /[^\x20-\x7e]/;
+const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); // only for measuring
 const PAINTER = `onmessage = ({ data: { size, jobs } }) => {
   const x = new OffscreenCanvas(size, size).getContext('2d');
   x.textAlign = 'center';
@@ -33,12 +35,12 @@ const PAINTER = `onmessage = ({ data: { size, jobs } }) => {
 };`;
 function paintedApart(size, jobs) {
   const address = URL.createObjectURL(new Blob([PAINTER], { type: 'text/javascript' }));
+  const worker = new Worker(address);
   return new Promise((done, failed) => {
-    const worker = new Worker(address);
     worker.onmessage = ({ data }) => done(data);
     worker.onerror = failed;
     worker.postMessage({ size, jobs });
-  }).finally(() => URL.revokeObjectURL(address));
+  }).finally(() => { worker.terminate(); URL.revokeObjectURL(address); });
 }
 
 // what to print for each legend and where: [text, font, color, x, y]
@@ -50,25 +52,28 @@ function legendJobs(cell) {
   });
 }
 
-async function legends() {
-  const size = 512, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = canvas.getContext('2d');
-  const jobs = legendJobs(size / CELLS), slow = jobs.filter(([text]) => FROM_ANOTHER_FONT.test(text));
-  const print = ([text, font, color, cx, cy]) => { x.fillStyle = color; x.font = font; x.fillText(text, cx, cy); };
-  x.fillStyle = '#fff';
-  x.fillRect(0, 0, size, size);
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  jobs.filter((job) => !slow.includes(job)).forEach(print);
+// The glass is painted just before the card asks for the legends, and closed once the card has them
+function legends() {
+  const size = 512, jobs = legendJobs(size / CELLS), slow = jobs.filter(([text]) => FROM_ANOTHER_FONT.test(text));
+  let glass = null, onCard = false;
+  const map = painted(size, size, (x) => {
+    const print = ([text, font, color, cx, cy]) => { x.fillStyle = color; x.font = font; x.fillText(text, cx, cy); };
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, size, size);
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    jobs.filter((job) => !slow.includes(job)).forEach(print);
+    if (glass) x.drawImage(glass, 0, 0); else slow.forEach(print);
+  }), empty = map.onUpdate;
   // the worker has no Archivo to take the middle of a line from, so it is told where the foot of each line is
   const footed = ([text, font, color, cx, cy]) => {
-    x.font = font;
-    const high = (baseline) => { x.textBaseline = baseline; return x.measureText('x').actualBoundingBoxAscent; };
+    pen.font = font;
+    const high = (baseline) => { pen.textBaseline = baseline; return pen.measureText('x').actualBoundingBoxAscent; };
     return [text, font, color, cx, cy + high('alphabetic') - high('middle')];
   };
-  try { x.drawImage(await paintedApart(size, slow.map(footed)), 0, 0); } catch { for (const job of slow) { print(job); await breath(); } }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.onUpdate = () => { empty(); onCard = true; glass?.close(); glass = null; };
+  map.addEventListener('dispose', () => { onCard = false; });
+  map.userData.again = async () => { if (!onCard) glass ||= await paintedApart(size, slow.map(footed)).catch(() => null); };
   return map;
 }
 // where in the picture a legend lies, for a face whose own measure runs from 0 to 1 (the picture is laid top row first)
@@ -91,20 +96,20 @@ function coinShape() {
 }
 // what is struck into the coin: his initial on one side, an orbit on the other, a row of beads round both
 function coinRelief() {
-  const w = 512, h = 256, canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = canvas.getContext('2d');
-  x.fillStyle = '#707070';
-  x.fillRect(0, 0, w, h);
-  for (const side of [0, 1]) {
-    const cx = 128 + side * 256, cy = 128;
-    x.strokeStyle = '#b8b8b8'; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, 104, 0, 7); x.stroke();
-    x.fillStyle = '#d8d8d8';
-    for (let i = 0; i < 40; i++) { x.beginPath(); x.arc(cx + Math.cos(i * 0.157) * 116, cy + Math.sin(i * 0.157) * 116, 3.4, 0, 7); x.fill(); }
-    if (side) { x.lineWidth = 7; x.strokeStyle = '#e8e8e8'; x.beginPath(); x.ellipse(cx, cy, 76, 30, -0.5, 0, 7); x.stroke(); x.beginPath(); x.arc(cx, cy, 26, 0, 7); x.fillStyle = '#2c2c2c'; x.fill(); x.stroke(); } else { x.fillStyle = '#f0f0f0'; x.font = '800 150px Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('K', cx, cy + 8); }
-  }
-  x.filter = 'blur(1.2px)';
-  x.drawImage(canvas, 0, 0);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.NoColorSpace;
+  const map = painted(512, 256, (x, w, h, canvas) => {
+    x.fillStyle = '#707070';
+    x.fillRect(0, 0, w, h);
+    for (const side of [0, 1]) {
+      const cx = 128 + side * 256, cy = 128;
+      x.strokeStyle = '#b8b8b8'; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, 104, 0, 7); x.stroke();
+      x.fillStyle = '#d8d8d8';
+      for (let i = 0; i < 40; i++) { x.beginPath(); x.arc(cx + Math.cos(i * 0.157) * 116, cy + Math.sin(i * 0.157) * 116, 3.4, 0, 7); x.fill(); }
+      if (side) { x.lineWidth = 7; x.strokeStyle = '#e8e8e8'; x.beginPath(); x.ellipse(cx, cy, 76, 30, -0.5, 0, 7); x.stroke(); x.beginPath(); x.arc(cx, cy, 26, 0, 7); x.fillStyle = '#2c2c2c'; x.fill(); x.stroke(); } else { x.fillStyle = '#f0f0f0'; x.font = '800 150px Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('K', cx, cy + 8); }
+    }
+    x.filter = 'blur(1.2px)';
+    x.drawImage(canvas, 0, 0);
+  }, { color: false });
+  map.anisotropy = 1;
   return map;
 }
 
@@ -181,14 +186,14 @@ const KINDS = [
 
 // gives back one drawn-many-times mesh for each kind, and for every single piece which kind it is and how big
 export async function createPieces({ small, random }) {
-  const map = await legends(), value = (v) => ({ value: v }), toFire = value(new THREE.Vector3(0, 0, -1));
+  const map = legends(), value = (v) => ({ value: v }), toFire = value(new THREE.Vector3(0, 0, -1));
   const printed = new THREE.MeshStandardMaterial({ map, roughness: 0.48, metalness: 0, vertexColors: true });
   printed.onBeforeCompile = (shader) => { shader.vertexShader = 'attribute vec2 cell;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv = vMapUv / ${CELLS.toFixed(1)} + cell;`); };
   const gold = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 1, roughness: 0.27, bumpMap: coinRelief(), bumpScale: 2.2, vertexColors: true });
   // steel is not all mirror: seen against the fire a pure mirror is a black shape
-  const metal = new THREE.MeshStandardMaterial({ metalness: 0.8, roughness: 0.4, vertexColors: true }), painted = new THREE.MeshStandardMaterial({ metalness: 0.15, roughness: 0.36, vertexColors: true });
+  const metal = new THREE.MeshStandardMaterial({ metalness: 0.8, roughness: 0.4, vertexColors: true }), lacquer = new THREE.MeshStandardMaterial({ metalness: 0.15, roughness: 0.36, vertexColors: true });
   const glass = new THREE.ShaderMaterial({ ...BEAD, uniforms: { toFire } });
-  const shapes = { key: [keyShape, printed], coin: [coinShape, gold], pin: [pinShape, painted], screw: [screwShape, metal], tile: [tileShape, printed], gear: [gearShape, metal], nut: [nutShape, metal], bead: [() => new THREE.SphereGeometry(1, 22, 14), glass], man: [manShape, painted] };
+  const shapes = { key: [keyShape, printed], coin: [coinShape, gold], pin: [pinShape, lacquer], screw: [screwShape, metal], tile: [tileShape, printed], gear: [gearShape, metal], nut: [nutShape, metal], bead: [() => new THREE.SphereGeometry(1, 22, 14), glass], man: [manShape, lacquer] };
   const group = new THREE.Group(), kinds = [], color = new THREE.Color();
   for (const kind of KINDS) {
     const count = Math.max(2, Math.round(kind.count * (small ? 0.34 : 1))), [shape, material] = shapes[kind.name], geometry = shape(), mesh = new THREE.InstancedMesh(geometry, material, count), sizes = new Float32Array(count);

@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
-import { pack, SKIN_STEPS } from './pack.mjs';
+import { pack, skin, SKIN_STEPS } from './pack.mjs';
 
 const [from, move = 'squat'] = process.argv.slice(2), OUT = fileURLToPath(new URL('../public/home/shapes/man.pack', import.meta.url));
 const load = (path) => import(pathToFileURL(resolve(from, path)));
@@ -84,5 +84,5 @@ const parts = { position, turn, light, held: bones, shares, muscle, red, index: 
 if (n > 65535) throw new Error('too many corners');
 const head = { corners: n, frames: FRAMES, seconds: reel.seconds, bones: file.bones, muscles: M, lo: file.lo, size: file.size };
 // the moves are fractions, so they are only kept with their bytes sorted
-const kilobytes = pack(OUT, head, parts, { ...SKIN_STEPS, turns: 0, grips: 0 });
+const kilobytes = pack(OUT, head, skin(parts), { ...SKIN_STEPS, turns: 0, grips: 0 });
 console.log({ corners: n, of: file.corners, triangles: faces.length / 3, kilobytes });

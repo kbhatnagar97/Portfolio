@@ -6,10 +6,11 @@ import { PROFILE } from '../../../content.js';
 import { clamp, damp, drift, during, lerp, seg, smooth } from '../../engine/clock.js';
 import { RACE } from '../../pages/html.js';
 
-const PHOTO = new URL('./me.jpg', import.meta.url).href; // the same photo as on the page about him, large enough to stay sharp at this size
+const PHOTO = new URL('./me.webp', import.meta.url).href; // the same photo as on the page about him, large enough to stay sharp at this size
 const COMES = [1.3, 1.75]; // when the print glides in beside the hole
 const HOME = [2.75, 3.16]; // when it all moves into the hole's shadow
 const CROSS = [2.76, 2.9, 3.24, 3.4]; // the words would cross the bright disc on that way, so they go out and come back
+const MOST = 640; // on a phone the print is never shown on more dots than this across
 const DEPTH = 3.4; // how far in front of the lens the print hangs
 const SHAPE = 0.8, EDGE = 0.014, THICK = 0.035; // the photo is 4 wide and 5 high. The frame, measured in heights of the photo
 const TOP = 104, BIG = 0.6, WORDS = 330, GAP = 44, LINES = 270; // beside the hole: where the print begins under the bar, its height in parts of the screen, how wide the words are, the space between, and how high the words stand
@@ -63,8 +64,8 @@ const GLASS = {
   fragmentShader: 'varying vec2 vUv; varying vec3 vN, vV; uniform float slide; void main() { float band = exp(-pow((vUv.x * 0.8 + vUv.y * 0.5 - 0.65 + slide) * 3.4, 2.0)); float rim = pow(1.0 - max(0.0, dot(normalize(vN), vV)), 3.0); gl_FragColor = vec4(vec3(1.0, 0.93, 0.84) * (band * 0.045 + rim * 0.2), 0.0); }',
 };
 
-export async function createCard({ stock }) {
-  const print = new THREE.Group(), slide = { value: 0 }, face = new THREE.PlaneGeometry(SHAPE, 1), map = await stock.picture(PHOTO, { apart: true });
+export async function createCard({ stock, small }) {
+  const print = new THREE.Group(), slide = { value: 0 }, face = new THREE.PlaneGeometry(SHAPE, 1), map = await stock.picture(PHOTO, { apart: true, most: small ? MOST : Infinity });
   const picture = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.93, 0.93, 0.93), toneMapped: false }));
   const glass = new THREE.Mesh(face, new THREE.ShaderMaterial({ ...GLASS, uniforms: { slide }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }));
   const frame = new THREE.Mesh(roundedBox(SHAPE + EDGE * 2, 1 + EDGE * 2, THICK, 3, 0.012), new THREE.MeshStandardMaterial({ color: '#4a4338', metalness: 1, roughness: 0.34 }));

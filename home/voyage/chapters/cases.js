@@ -119,7 +119,9 @@ export default {
       return box;
     });
     const eye = new THREE.Vector3();
-    let warm = 0;
+    let warm = 0, unlit = false;
+    // far away the shadows go with the rest. Back again they are painted once, also from where they are otherwise left as they are
+    room.sun.userData.drop = () => { room.sun.dispose(); unlit = true; };
     const under = (ctx) => ctx.ptr.over(boxes, ctx.camera)?.object.userData.job;
     return {
       scene: room.scene, things,
@@ -136,7 +138,8 @@ export default {
         // only the things near the walker are drawn; from far outside the whole table shows
         const whole = eye.z > WHOLE, gone = eye.length() > GONE;
         for (let i = 0; i < things.length; i++) things[i].group.visible = !gone && (whole || Math.abs(x - X[i]) < 13);
-        room.sun.shadow.autoUpdate = !whole;
+        room.sun.shadow.autoUpdate = !whole || unlit;
+        unlit = false;
         things[0].set(ctx, warm);
         things[1].set(ctx);
         things[2].set(ctx, warm, seg(c, FLAPS_TURN[0], FLAPS_TURN[1]));

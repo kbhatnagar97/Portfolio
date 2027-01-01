@@ -34,10 +34,13 @@ const JUMP = 1; // more screens than this in one picture is not a journey but a 
 const AIR = { top: '#07143c', low: '#02040e', mist: '#1f48c8', misty: 0.6, stars: 1, ink: '#f4f1ea', accent: '#e0a33e', dust: 0.6, dustA: '#5f8dff', dustB: '#bfe0ff', dustSolid: 0, room: 40, glow: 0.12, dim: 0.35, sun: [0.4, 0.5, 0.6], sunTint: '#ffffff', sunPower: 2.4, fill: 0.5, rim: '#000000', mirror: 0 };
 const BITE = 2; // things drawn for the first time in one go
 const TRIES = 3, TRY_AGAIN = 1500; // how often a chapter that fails is asked for, and the ms before the next try, longer each time
-const FAR = { phone: 5, laptop: 14 }; // screens away from which a chapter gives back its memory
+const FAR = { lighter: [1.4, 0.9], phone: [2.4, 1.6], stills: [3.4, 2.4], laptop: [12, 7] }; // screens from where a chapter is seen: farther than the first it gives back its memory, nearer than the second it gets it again. From one still to the next is up to 2.1
+const SEEN = 4; // of 255: a smaller change of the page's colors cannot be seen, and for each one the browser works out the look of every word again
+const TIDY = 20; // pictures between two looks at who is far away
 const LENS = { focus: null, opening: 0, blur: 0.022 };
 
-export function createWorld({ atWork, canvas, story, lamps, calm, small, films, act, words: wordsRoot, marks: marksRoot }) {
+// small: a phone's pictures. near: only what is near is kept. lighter: for a device that has run out of memory before
+export function createWorld({ atWork, canvas, story, lamps, calm, small, near, lighter, films, act, words: wordsRoot, marks: marksRoot }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
   renderer.info.autoReset = false;
@@ -45,8 +48,8 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // the lights are painted in a second round, which needs no new shadows
-  const camera = new THREE.PerspectiveCamera(32, 1.6, 0.05, 4000), picture = createPicture(renderer, { samples: 4, taps: small ? 14 : 22 }), sky = createSky(), dust = createDust({ small }), pointer = createPointer({ element: canvas }), words = createWords(wordsRoot, { act, calm }), marks = createMarks(marksRoot), stock = createStock(renderer);
-  const KEEP = small ? FAR.phone : FAR.laptop;
+  const camera = new THREE.PerspectiveCamera(32, 1.6, 0.05, 4000), picture = createPicture(renderer, { samples: lighter ? 2 : 4, taps: small ? 14 : 22 }), sky = createSky(), dust = createDust({ small }), pointer = createPointer({ element: canvas }), words = createWords(wordsRoot, { act, calm }), marks = createMarks(marksRoot), stock = createStock(renderer, { small });
+  const [KEEP, BACK] = FAR[!near && !lighter ? 'laptop' : calm ? 'stills' : lighter ? 'lighter' : 'phone'];
   const ctx = { t: 0, dt: 0, p: 0, speed: 0, aside: 0, heat: 0, W: 1, H: 1, D: 1, sharp: 1.5, tall: false, wider: 1, small, calm, camera, renderer, ptr: pointer, lens: { focusAt: 10, opening: 0, mostBlur: 0.02 }, moved: new THREE.Vector3(), intro: 1, air: {}, spark: null, suit: null, up: new THREE.Vector3(0, 1, 0), forward: new THREE.Vector3(0, 0, -1), films, deep: picture.deep };
 
   // ---- the road: where every chapter starts, and its moments moved into the one world ----
@@ -89,7 +92,7 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
 
   // ---- who goes along ----
   const suit = createSuit({ lamps }), suitScene = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff', 2.4), fill = new THREE.HemisphereLight('#fff', '#000', 0.6), spark = createSpark({ small });
-  suitScene.environment = stock.room({ top: 3.4, side: 1.6, amb: '#1a1f2c' });
+  stock.dress(suitScene, { top: 3.4, side: 1.6, amb: '#1a1f2c' });
   suitScene.add(suit.root, sun, sun.target, fill);
   ctx.suit = { at: suit.root.position, root: suit.root, suit };
   ctx.spark = { at: spark.at, power: 1 };
@@ -97,15 +100,20 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
   // ---- building the chapters, a few before the page opens and the rest while you look ----
   const gently = async () => { if (painted) await breath(); }; // before the page opens there is nothing to hold up
   const warm = (scene, within) => compileFor(renderer, picture.main, scene, camera, { within, breath: gently });
-  // Uploads every shape and picture and draws it once, a few at a time into a single dot, so the first real sight of a chapter is not the slow one
-  const rehearse = async (one, scene) => {
-    const things = [], were = [];
+  // Sends the card what it does not have yet, one thing at a time, or a stop with many pictures holds the page up
+  const send = async (goods, pause) => {
+    for (const thing of goods) {
+      await thing.userData?.again?.();
+      if (thing.isTexture && !thing.isVideoTexture) renderer.initTexture(thing);
+      await pause();
+    }
+  };
+  // Draws everything once, a few things at a time into a single dot, so the first real sight of a chapter is not the slow one
+  const rehearse = async (scene) => {
+    await send(goodsOf(scene), gently);
+    const things = [], were = [], { main } = picture;
     scene.traverse((o) => { if (o.isLight) return; were.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.visible = true; o.frustumCulled = false; if (o.isMesh || o.isPoints || o.isLine) { things.push(o); o.layers.mask = 0; } });
-    // a chapter that is suddenly needed ends its rehearsal at once
-    one.wake = () => { one.wake = null; for (const [o, visible, culled, mask] of were) { o.visible = visible; o.frustumCulled = culled; o.layers.mask = mask; } };
-    for (const thing of one.goods) { if (!one.wake) return; if (thing.isTexture) { renderer.initTexture(thing); await gently(); } } // one at a time, or a stop with many pictures holds the page up
-    const { main } = picture;
-    for (let i = 0; one.wake && i < things.length; i += BITE) {
+    for (let i = 0; i < things.length; i += BITE) {
       const some = things.slice(i, i + BITE);
       for (const o of some) o.layers.enableAll();
       camera.layers.enableAll();
@@ -120,20 +128,29 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
       for (const o of some) o.layers.mask = 0;
       await gently();
     }
-    one.wake?.();
+    for (const [o, visible, culled, mask] of were) { o.visible = visible; o.frustumCulled = culled; o.layers.mask = mask; }
   };
+  // how far a place is from where a chapter is seen
+  const awayFrom = ({ seen: [from, to] }, p) => Math.max(0, from - p, p - to);
+  // and how far that is from the visitor, or from the place the visitor waits for
+  const waited = { p: 0, until: 0 };
+  const distance = (one) => Math.min(awayFrom(one, ctx.p), pictures < waited.until ? awayFrom(one, waited.p) : Infinity);
+  // what the chapters nearby hold or are getting right now, so that nobody far away takes it from them
+  const heldNear = () => new Set(plan.filter((one) => one.scene && (!one.away || one.coming) && distance(one) <= KEEP).flatMap((one) => [...goodsOf(one.scene)]));
+  const sendAway = (one) => { one.away = true; giveBack(goodsOf(one.scene), heldNear()); };
   const make = async (one) => {
     const made = await one.chapter.build({ renderer, small, calm, films, act, stock, one, sky: sky.u });
-    if (calm) await made.later?.(async () => () => {}); // a still picture is painted once, so nothing may be missing from it
+    if (calm) await made.later?.(async () => async () => {}); // a still picture is painted once, so nothing may be missing from it
     const holder = new THREE.Group();
     holder.applyMatrix4(one.matrix);
     holder.add(...made.scene.children);
     made.scene.add(holder);
     await warm(made.scene);
-    one.goods = goodsOf(made.scene);
-    one.away = awayFrom(one, ctx.p) > KEEP;
-    if (!one.away) await rehearse(one, made.scene);
+    one.scene = made.scene;
+    const far = distance(one) > KEEP;
+    if (!far) await rehearse(made.scene);
     one.live = made;
+    if (far) sendAway(one);
   };
   // A chapter whose model did not arrive is asked for again after a while. In the end it is lost: a gap in the road that is flown over, with its words still there
   const build = (one) => one.building ||= (async () => {
@@ -151,32 +168,39 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
     const { later, scene } = one.live;
     await later(async (piece) => {
       await warm(piece, scene);
-      for (const thing of goodsOf(piece)) if (thing.isTexture) { renderer.initTexture(thing); await breath(); }
+      await one.coming; // who is on the way back has already counted what it needs
+      if (one.away) return async () => {}; // it comes with the rest of the chapter
+      await send(goodsOf(piece), breath);
       const things = [];
       piece.traverse((o) => { if (o.isMesh) { things.push([o, o.layers.mask]); o.layers.mask = 0; } });
       return async () => { for (const [o, mask] of things) { o.layers.mask = mask; await nextPicture(); } };
     });
-    one.goods = goodsOf(scene);
+    if (one.away && !one.coming) sendAway(one);
   };
-  const awayFrom = (one, p) => Math.max(one.at - p, p - one.at - one.len);
-  const bring = (one) => { one.away = false; rehearse(one, one.live.scene); };
-  // far chapters give their memory back, and get it again before you reach them
-  const tidy = (p) => {
-    const held = new Set(plan.filter((one) => one.live && awayFrom(one, p) <= KEEP).flatMap((one) => [...one.goods]));
-    for (const one of plan) {
-      if (!one.live || one.wake) continue;
-      const far = awayFrom(one, p);
-      if (!one.away && far > KEEP) { giveBack(one.goods, held); one.away = true; } else if (one.away && far < KEEP * 0.6) bring(one);
-    }
+  // A far chapter gets its memory again. Until it has all of it, it counts as not there
+  const bring = (one) => one.coming ||= rehearse(one.scene).catch((err) => console.error(one.id, err)).finally(() => { one.away = false; one.coming = null; });
+  const tidy = () => {
+    for (const one of plan) if (one.live && !one.away && distance(one) > KEEP) sendAway(one);
+    if (plan.some((one) => one.coming)) return; // one after the other, the nearest first
+    const next = plan.filter((one) => one.live && one.away && distance(one) < BACK).sort((a, b) => distance(a) - distance(b))[0];
+    if (next) bring(next);
   };
   for (const one of plan) { words.add(one.id, one.chapter.words || []); marks.add(one, one.chapter.marks || []); }
 
   // ---- one picture ----
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), before = new THREE.Vector3(), aim = new THREE.Vector3(), side = new THREE.Vector3(), focus = new THREE.Vector3(), turned = new THREE.Quaternion(), color = new THREE.Color(), clocks = {}, inverse = new THREE.Matrix4();
-  let painted = false, pictures = 0, inked = '', accented = '', undered = '';
+  let painted = false, pictures = 0;
 
   const readAir = (p) => { for (const name in air) ctx.air[name] = air[name](p); };
   const css = (list) => '#' + color.fromArray(list).getHexString();
+  // the page's own colors follow the scene, in steps nobody can see
+  const dyed = {};
+  const dye = (name, list) => {
+    const hex = color.fromArray(list).getHex(), was = dyed[name];
+    if (was !== undefined && [16, 8, 0].every((at) => Math.abs(((hex >> at) & 255) - ((was >> at) & 255)) < SEEN)) return;
+    dyed[name] = hex;
+    document.documentElement.style.setProperty(name, css(list));
+  };
   const placeCamera = (p, dt) => {
     before.copy(camera.position);
     eye.fromArray(cam.at(p));
@@ -234,8 +258,8 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
 
   // where on the road a chapter is seen: from the way in until the way out has ended
   plan.forEach((one, i) => { one.seen = [one.at - (i ? plan[i - 1].travel : 0) - (one.chapter.early || 0) - 0.02, one.at + one.len + one.travel + (one.chapter.late || 0)]; });
-  const awake = (p) => plan.filter(({ seen: [from, to] }) => p > from && p < to), missing = (one) => !one.lost && (!one.live || one.away || !!one.wake);
-  const fetch = (one) => { if (!one.live) build(one); else if (one.away) bring(one); };
+  const awake = (p) => plan.filter(({ seen: [from, to] }) => p > from && p < to), there = (one) => one.live && !one.away, missing = (one) => !one.lost && !there(one);
+  const fetch = (one) => { if (one.live) bring(one); else build(one); };
 
   const frame = (p, t, dt, given) => {
     if (Math.abs(p - ctx.p) > JUMP) painted = false;
@@ -247,8 +271,7 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
     readAir(p);
     placeCamera(p, dt);
     const here = awake(p), pressed = pointer.pressed;
-    for (const one of here) if (one.live) { one.wake?.(); one.away = false; }
-    if (++pictures % 60 === 0) tidy(p);
+    if (++pictures % TIDY === 0) tidy();
     sky.set(ctx.air, camera, ctx.up, t);
     worlds.set(here, camera, ctx);
     ctx.spark.power = sparkTrack.power(p)[0];
@@ -260,7 +283,7 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
     for (const one of here) {
       const c = p - one.at;
       clocks[one.id] = c;
-      if (!one.live) continue;
+      if (!there(one)) continue;
       ctx.inverse = inverse.copy(one.matrix).invert(); // from the world into the chapter
       one.live.set(c, ctx, one);
       if (c > -0.3 && c < one.len + 0.3) {
@@ -273,23 +296,21 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
     camera.layers.set(0);
     picture.shoot(() => {
       renderer.render(sky.scene, camera);
-      for (const one of here) if (one.live) { renderer.shadowMap.needsUpdate = true; renderer.render(one.live.scene, camera); }
+      for (const one of here) if (there(one)) { renderer.shadowMap.needsUpdate = true; renderer.render(one.live.scene, camera); }
       renderer.shadowMap.needsUpdate = false;
       if (suit.root.visible) renderer.render(suitScene, camera);
     }, () => {
       camera.layers.set(LIGHT);
-      for (const one of here) if (one.live) { one.live.scene.matrixWorldAutoUpdate = false; renderer.render(one.live.scene, camera); one.live.scene.matrixWorldAutoUpdate = true; }
+      for (const one of here) if (there(one)) { one.live.scene.matrixWorldAutoUpdate = false; renderer.render(one.live.scene, camera); one.live.scene.matrixWorldAutoUpdate = true; }
       renderer.render(dust.scene, camera);
       renderer.render(spark.scene, camera);
       camera.layers.set(0);
     }, { ...ctx.lens, glow: ctx.air.glow[0], split: calm ? 0 : 0.0012 + ctx.heat * 0.005, dim: ctx.air.dim[0], grain: 0.022, pull: ctx.pull || 0, wash: ctx.wash, time: t });
     words.set(clocks, ctx);
     marks.set(clocks, ctx);
-    const ink = css(ctx.air.ink), accent = css(ctx.air.accent);
-    if (ink !== inked) document.documentElement.style.setProperty('--ink', (inked = ink));
-    if (accent !== accented) document.documentElement.style.setProperty('--accent', (accented = accent));
-    const under = css(ctx.air.low);
-    if (under !== undered) document.documentElement.style.setProperty('--under', (undered = under));
+    dye('--ink', ctx.air.ink);
+    dye('--accent', ctx.air.accent);
+    dye('--under', ctx.air.low);
     painted = true;
     return here;
   };
@@ -302,7 +323,12 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
     renderer, plan, total, ctx, build, finish, frame, suit, spark, words, picture, stock, colorsOf, chapterAt,
     colorsAt: (p) => colorsOf(chapterAt(p)),
     // makes what is seen from a place, out of turn if need be. Gives back true once it is all there
-    ready(p) { const wanted = awake(p).filter(missing); wanted.forEach(fetch); return !wanted.length; },
+    ready(p) {
+      Object.assign(waited, { p, until: pictures + 2 * TIDY });
+      const wanted = awake(p).filter(missing);
+      wanted.forEach(fetch);
+      return !wanted.length;
+    },
     // how far the road is open from one place towards another: up to the first chapter that is not all there
     openTo(from, to) {
       const ahead = to > from, edge = ahead ? 0 : 1;
@@ -312,7 +338,7 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, films, 
       fetch(stop);
       return stop.seen[edge];
     },
-    size(W, H, D) { const tall = W / H < 0.82; Object.assign(ctx, { W, H, D, tall, wider: widerOn(W, H, tall) }); renderer.setPixelRatio(D); renderer.setSize(W, H, false); document.documentElement.classList.toggle('tall', ctx.tall); },
+    size(W, H, D) { const tall = W / H < 0.82; Object.assign(ctx, { W, H, D, tall, wider: widerOn(W, H, tall) }); renderer.setDrawingBufferSize(W, H, D); document.documentElement.classList.toggle('tall', ctx.tall); },
     warmCast: async () => { for (const scene of [sky.scene, dust.scene, spark.scene, suitScene]) await warm(scene); },
   };
 }

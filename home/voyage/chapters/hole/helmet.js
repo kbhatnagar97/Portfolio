@@ -26,8 +26,9 @@ const FRAGMENT = `precision highp float; in vec2 p; out vec4 o;
       float mist = breath * smoothstep(1.0, 0.25, length((q - vec2(0.0, -0.95)) / vec2(wide * 0.9, 0.62))) * (0.45 + 0.55 * cloud(q * 3.0 + vec2(time * 0.05, -time * 0.08)) * cloud(q * 9.0 - time * 0.03));
       // the display: pale lines, one gold thing per reading
       vec3 pale = vec3(0.55, 0.8, 1.0), gold = vec3(1.0, 0.72, 0.3); float lines = 0.0, warm = 0.0;
+      // the level. On a narrow screen it would be a line across the middle of everything
       vec2 h = mat2(cos(roll), -sin(roll), sin(roll), cos(roll)) * q; float span = abs(h.x) / wide;
-      lines += stroke(h.y, dot0) * step(0.3, span) * step(span, 0.62) * 0.5 + stroke(span - 0.62, dot0) * step(abs(h.y), 0.022) * 0.7 + stroke(span - 0.3, dot0) * step(abs(h.y), 0.012) * 0.7;
+      if (tall < 0.5) lines += stroke(h.y, dot0) * step(0.3, span) * step(span, 0.62) * 0.5 + stroke(span - 0.62, dot0) * step(abs(h.y), 0.022) * 0.7 + stroke(span - 0.3, dot0) * step(abs(h.y), 0.012) * 0.7;
       // a scale along the lower rim that runs on as the scroll does
       float low = smoothstep(0.95, 0.75, abs(turn)), mark = fract(turn / 0.045 + slide), fifth = step(fract((floor(turn / 0.045 + slide) + 0.5) / 5.0), 0.2);
       lines += (stroke(rim - 0.8, dot0) * 0.55 + step(mark, 0.1) * step(0.8 - 0.018 - 0.018 * fifth, rim) * step(rim, 0.8) * 0.8) * low;

@@ -25,7 +25,7 @@ export const REST = {
   footLift: [0, 0], footStep: [0, 0],
 };
 
-// quality: { layers }, how many shells the coat on his head is drawn in. His shapes come baked (shapes.js), so only look `a` of looks.js can be made
+// quality: { layers, fine: { head, body } }, how many shells the coat on his head is drawn in, and how fine the pictures on each coat are (see furryMesh). His shapes come baked (shapes.js), so only look `a` of looks.js can be made
 export async function makeRig(renderer, look, quality) {
   const bird = await readBird(), head = makeHead(renderer, look, quality, bird);
   await breath();

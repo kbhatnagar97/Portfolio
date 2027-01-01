@@ -1,6 +1,7 @@
 // A camera lens in black metal: ribbed focus ring, engraved scales, a coral line, a bright mount, and a front glass you can look into.
 // It is built standing on its mount and then laid down, so in here "up" is the way the lens looks.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 
 const TAU = Math.PI * 2;
 export const CORAL = '#ff6a55';
@@ -23,13 +24,11 @@ const lathe = (points, material, around = 128) => new THREE.Mesh(new THREE.Lathe
 
 // a strip of paint that runs once round the barrel. draw(x, w, h, place) with place(share of a turn) giving pixels
 function band(radius, from, to, draw) {
-  const w = 4096, h = Math.max(64, Math.round((w * (to - from)) / (TAU * radius) / 4) * 4), canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = canvas.getContext('2d');
-  x.fillStyle = '#0c0c0e';
-  x.fillRect(0, 0, w, h);
-  draw(x, w, h);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  const map = painted(4096, Math.max(64, Math.round((4096 * (to - from)) / (TAU * radius) / 4) * 4), (x, w, h) => {
+    x.fillStyle = '#0c0c0e';
+    x.fillRect(0, 0, w, h);
+    draw(x, w, h);
+  });
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, to - from, 160, 1, true), new THREE.MeshPhysicalMaterial({ map, metalness: 0.55, roughness: 0.42, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.22 }));
   mesh.position.y = (from + to) / 2;
   return mesh;
@@ -52,16 +51,16 @@ function ribbed(radius, deep, from, to, ribs, material) {
 
 // the name, cut into the flat ring round the glass
 function nameRing(inner, outer) {
-  const size = 2048, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = canvas.getContext('2d'), text = `VIDEONOTE   ${FOCAL}mm   1:${WIDEST}   \u00d8 58        `.repeat(2), r = ((inner + outer) / 2 / outer) * (size / 2);
-  x.fillStyle = '#0c0c0e';
-  x.fillRect(0, 0, size, size);
-  x.font = `600 ${Math.round(((outer - inner) / outer) * size * 0.25)}px "JetBrains Mono"`;
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  [...text].forEach((letter, i) => { x.save(); x.translate(size / 2, size / 2); x.rotate((i / text.length) * TAU); x.fillStyle = letter === ':' || /\d/.test(letter) ? '#ffd9cf' : '#f3ece8'; x.fillText(letter, 0, -r); x.restore(); });
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  const text = `VIDEONOTE   ${FOCAL}mm   1:${WIDEST}   \u00d8 58        `.repeat(2);
+  const map = painted(2048, 2048, (x, size) => {
+    const r = ((inner + outer) / 2 / outer) * (size / 2);
+    x.fillStyle = '#0c0c0e';
+    x.fillRect(0, 0, size, size);
+    x.font = `600 ${Math.round(((outer - inner) / outer) * size * 0.25)}px "JetBrains Mono"`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    [...text].forEach((letter, i) => { x.save(); x.translate(size / 2, size / 2); x.rotate((i / text.length) * TAU); x.fillStyle = letter === ':' || /\d/.test(letter) ? '#ffd9cf' : '#f3ece8'; x.fillText(letter, 0, -r); x.restore(); });
+  });
   const mesh = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 128), new THREE.MeshPhysicalMaterial({ map, metalness: 0.5, roughness: 0.45, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 }));
   mesh.rotation.x = -Math.PI / 2;
   return mesh;

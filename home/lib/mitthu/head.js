@@ -101,7 +101,7 @@ function makeBrow(look, list, side) {
 export function makeHead(renderer, look, quality, bird) {
   const c = look.colours, places = eyePlaces(look), { uniforms, recolour } = coatUniforms(HEAD_COLOURS, c);
   uniforms.uEye = { value: new T.Vector3(...normalize(places[0].opening)) };
-  const coat = furryMesh(renderer, { skin: bird.headCoat, wisps: bird.headWisps }, { pattern: HEAD_COAT, uniforms, blocker: HEAD, layers: quality.layers, ...look.head.fur });
+  const coat = furryMesh(renderer, { skin: bird.headCoat, wisps: bird.headWisps }, { pattern: HEAD_COAT, uniforms, blocker: HEAD, fine: quality.fine?.head, layers: quality.layers, ...look.head.fur });
   const growing = (list, options) => plumage(list, { pattern: HEAD_COAT, uniforms, blocker: HEAD, ...options });
   const hair = growing(bird.headHair, look.head.hair), feathers = growing(bird.headFeathers, look.head.plumes), beak = makeBeak(look, bird);
   const eyes = [makeEye(look, 1, bird.lashesLeft), makeEye(look, -1, bird.lashesRight)], crest = makeCrest(look, bird.crest);

@@ -26,9 +26,9 @@ export function createDesk({ small, flows }) {
   frame.castShadow = true;
   group.add(main, frame);
 
-  // ---- side monitors: an inner pair on each side for the other workflows, an outer pair for their numbers ----
+  // ---- side monitors: an inner pair on each side for the other workflows, an outer pair for their numbers. A phone is too narrow to ever see the outer ones ----
   const wingShape = roundedBox(WING[0] + 0.26, WING[1] + 0.26, 0.2, 3, 0.05), wingGlass = new THREE.PlaneGeometry(...WING);
-  const wings = Array.from({ length: 8 }, (_, i) => {
+  const wings = Array.from({ length: small ? 4 : 8 }, (_, i) => {
     const holder = new THREE.Group(), glass = new THREE.Mesh(wingGlass, glassOf(null)), box = new THREE.Mesh(wingShape, steel);
     glass.position.z = 0.105;
     box.castShadow = true;
@@ -149,7 +149,6 @@ export function createDesk({ small, flows }) {
         const a = w.side * (half + each + (w.outer ? each * 2 + 0.03 : 0.02));
         polar(WALL, a, middle + w.row * (WING[1] / 2 + 0.2), w.holder.position);
         w.holder.rotation.y = -a;
-        w.holder.visible = !small || !w.outer;
       }
     },
     // which of the five large keys is lit, in that workflow's color

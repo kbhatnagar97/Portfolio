@@ -2,6 +2,7 @@
 // Everything that changes with the evening hangs on one number, night, from 0 (afternoon) to 1 (dark).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { painted } from '../../../lib/painted.js';
 import { clamp, rng, seg, smooth } from '../../engine/clock.js';
 import { createFittings, many } from './fittings.js';
 import { createFolk } from './folk.js';
@@ -112,43 +113,42 @@ function houses(list, night) {
 
 // the sheet the city stands on: its own map, printed
 function sheet() {
-  const W = 2048, H = Math.round((W * SLAB.deep) / SLAB.wide), canvas = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = canvas.getContext('2d');
-  const k = W / SLAB.wide, X = (v) => (v + SLAB.wide / 2) * k, Z = (v) => (v - SLAB.middle + SLAB.deep / 2) * k, R = rng(5);
-  const rect = (x0, z0, x1, z1, color) => { x.fillStyle = color; x.fillRect(X(x0), Z(z0), (x1 - x0) * k, (z1 - z0) * k); };
-  const line = (x0, z0, x1, z1, color, wide = 0.012, dash) => { x.strokeStyle = color; x.lineWidth = wide * k; x.setLineDash(dash ? dash.map((d) => d * k) : []); x.beginPath(); x.moveTo(X(x0), Z(z0)); x.lineTo(X(x1), Z(z1)); x.stroke(); };
-  const INK = 'rgba(30,23,18,0.55)', FAINT = 'rgba(30,23,18,0.16)';
-  rect(-11, -7.7, 11, 5.7, '#efe5d3');
-  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,100,80'},${0.03 + R() * 0.05})`; x.fillRect(R() * W, R() * H, 1 + R() * 2, 1 + R() * 2); } // paper grain
-  rect(-11, -7.7, 11, 1.2, '#e7dcc7');
-  // pavements, the street, the rails with their sleepers
-  rect(-11, 1.2, 11, STREET[0], '#eadfcc'); rect(-11, STREET[1], 11, 3.9, '#eadfcc');
-  for (let v = -11; v < 11; v += 0.22) { line(v, 1.2, v, STREET[0], FAINT, 0.006); line(v + 0.11, STREET[1], v + 0.11, 3.9, FAINT, 0.006); }
-  rect(-11, STREET[0], 11, STREET[1], '#faf5ea');
-  line(-11, STREET[0], 11, STREET[0], INK, 0.016); line(-11, STREET[1], 11, STREET[1], INK, 0.016);
-  for (let v = -11; v < 11; v += 0.13) line(v, RAILS[0] - 0.06, v, RAILS[1] + 0.06, 'rgba(120,104,88,0.35)', 0.02);
-  for (const z of RAILS) line(-11, z, 11, z, '#6f6357', 0.022);
-  line(-11, 2.05, 11, 2.05, 'rgba(184,64,42,0.5)', 0.012, [0.16, 0.12]);
-  for (const cx of [VENUE.x, SCREEN.x]) for (let v = -0.45; v <= 0.45; v += 0.15) rect(cx + v - 0.04, STREET[0] + 0.05, cx + v + 0.04, STREET[1] - 0.05, 'rgba(30,23,18,0.5)'); // crossings
-  // the square in front of the screen
-  rect(3.7, -1.5, 6.9, 1.9, '#f2e9d8');
-  for (let v = 3.7; v <= 6.9; v += 0.2) line(v, -1.5, v, 1.9, FAINT, 0.006);
-  for (let v = -1.5; v <= 1.9; v += 0.2) line(3.7, v, 6.9, v, FAINT, 0.006);
-  // this side of the street: a park with a pond, a paved place, paths
-  rect(-6.4, 3.9, 8.2, 5.7, '#ece2cf');
-  x.fillStyle = '#cdd6b2'; x.beginPath(); x.roundRect(X(-6.1), Z(4.05), 5.4 * k, 1.45 * k, 0.3 * k); x.fill();
-  x.fillStyle = '#c3d8dc'; x.beginPath(); x.ellipse(X(-4.3), Z(4.85), 0.8 * k, 0.42 * k, 0.2, 0, 7); x.fill();
-  x.strokeStyle = INK; x.lineWidth = 0.008 * k; x.stroke();
-  x.strokeStyle = '#f6f0e3'; x.lineWidth = 0.12 * k; x.beginPath(); x.moveTo(X(-6.1), Z(4.3)); x.bezierCurveTo(X(-4), Z(5.9), X(-2.6), Z(3.6), X(-0.7), Z(5.3)); x.stroke();
-  for (let v = 0.2; v <= 8.0; v += 0.3) line(v, 3.9, v, 5.7, FAINT, 0.006);
-  for (let v = 3.9; v <= 5.7; v += 0.3) line(0.2, v, 8.0, v, FAINT, 0.006);
-  rect(-0.5, STREET[1], 0.2, 5.7, '#faf5ea'); line(-0.5, STREET[1], -0.5, 5.7, INK, 0.012); line(0.2, STREET[1], 0.2, 5.7, INK, 0.012);
-  // what a printed map carries at its edge
-  x.strokeStyle = INK; x.lineWidth = 0.02 * k; x.setLineDash([]); x.strokeRect(0.12 * k, 0.12 * k, W - 0.24 * k, H - 0.24 * k);
-  for (let v = -10.5; v <= 10.5; v += 0.5) line(v, 5.52, v, 5.58, INK, 0.01);
-  x.fillStyle = 'rgba(30,23,18,0.7)'; x.font = `700 ${0.2 * k}px Archivo`; x.textBaseline = 'middle'; x.fillText('hapnin.city', X(5.4), Z(5.3));
-  x.font = `500 ${0.11 * k}px Archivo`; x.fillText('Delhi', X(7.3), Z(5.3));
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = painted(2048, (2048 * SLAB.deep) / SLAB.wide, (x, W, H) => {
+    const k = W / SLAB.wide, X = (v) => (v + SLAB.wide / 2) * k, Z = (v) => (v - SLAB.middle + SLAB.deep / 2) * k, R = rng(5);
+    const rect = (x0, z0, x1, z1, color) => { x.fillStyle = color; x.fillRect(X(x0), Z(z0), (x1 - x0) * k, (z1 - z0) * k); };
+    const line = (x0, z0, x1, z1, color, wide = 0.012, dash) => { x.strokeStyle = color; x.lineWidth = wide * k; x.setLineDash(dash ? dash.map((d) => d * k) : []); x.beginPath(); x.moveTo(X(x0), Z(z0)); x.lineTo(X(x1), Z(z1)); x.stroke(); };
+    const INK = 'rgba(30,23,18,0.55)', FAINT = 'rgba(30,23,18,0.16)';
+    rect(-11, -7.7, 11, 5.7, '#efe5d3');
+    for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,100,80'},${0.03 + R() * 0.05})`; x.fillRect(R() * W, R() * H, 1 + R() * 2, 1 + R() * 2); } // paper grain
+    rect(-11, -7.7, 11, 1.2, '#e7dcc7');
+    // pavements, the street, the rails with their sleepers
+    rect(-11, 1.2, 11, STREET[0], '#eadfcc'); rect(-11, STREET[1], 11, 3.9, '#eadfcc');
+    for (let v = -11; v < 11; v += 0.22) { line(v, 1.2, v, STREET[0], FAINT, 0.006); line(v + 0.11, STREET[1], v + 0.11, 3.9, FAINT, 0.006); }
+    rect(-11, STREET[0], 11, STREET[1], '#faf5ea');
+    line(-11, STREET[0], 11, STREET[0], INK, 0.016); line(-11, STREET[1], 11, STREET[1], INK, 0.016);
+    for (let v = -11; v < 11; v += 0.13) line(v, RAILS[0] - 0.06, v, RAILS[1] + 0.06, 'rgba(120,104,88,0.35)', 0.02);
+    for (const z of RAILS) line(-11, z, 11, z, '#6f6357', 0.022);
+    line(-11, 2.05, 11, 2.05, 'rgba(184,64,42,0.5)', 0.012, [0.16, 0.12]);
+    for (const cx of [VENUE.x, SCREEN.x]) for (let v = -0.45; v <= 0.45; v += 0.15) rect(cx + v - 0.04, STREET[0] + 0.05, cx + v + 0.04, STREET[1] - 0.05, 'rgba(30,23,18,0.5)'); // crossings
+    // the square in front of the screen
+    rect(3.7, -1.5, 6.9, 1.9, '#f2e9d8');
+    for (let v = 3.7; v <= 6.9; v += 0.2) line(v, -1.5, v, 1.9, FAINT, 0.006);
+    for (let v = -1.5; v <= 1.9; v += 0.2) line(3.7, v, 6.9, v, FAINT, 0.006);
+    // this side of the street: a park with a pond, a paved place, paths
+    rect(-6.4, 3.9, 8.2, 5.7, '#ece2cf');
+    x.fillStyle = '#cdd6b2'; x.beginPath(); x.roundRect(X(-6.1), Z(4.05), 5.4 * k, 1.45 * k, 0.3 * k); x.fill();
+    x.fillStyle = '#c3d8dc'; x.beginPath(); x.ellipse(X(-4.3), Z(4.85), 0.8 * k, 0.42 * k, 0.2, 0, 7); x.fill();
+    x.strokeStyle = INK; x.lineWidth = 0.008 * k; x.stroke();
+    x.strokeStyle = '#f6f0e3'; x.lineWidth = 0.12 * k; x.beginPath(); x.moveTo(X(-6.1), Z(4.3)); x.bezierCurveTo(X(-4), Z(5.9), X(-2.6), Z(3.6), X(-0.7), Z(5.3)); x.stroke();
+    for (let v = 0.2; v <= 8.0; v += 0.3) line(v, 3.9, v, 5.7, FAINT, 0.006);
+    for (let v = 3.9; v <= 5.7; v += 0.3) line(0.2, v, 8.0, v, FAINT, 0.006);
+    rect(-0.5, STREET[1], 0.2, 5.7, '#faf5ea'); line(-0.5, STREET[1], -0.5, 5.7, INK, 0.012); line(0.2, STREET[1], 0.2, 5.7, INK, 0.012);
+    // what a printed map carries at its edge
+    x.strokeStyle = INK; x.lineWidth = 0.02 * k; x.setLineDash([]); x.strokeRect(0.12 * k, 0.12 * k, W - 0.24 * k, H - 0.24 * k);
+    for (let v = -10.5; v <= 10.5; v += 0.5) line(v, 5.52, v, 5.58, INK, 0.01);
+    x.fillStyle = 'rgba(30,23,18,0.7)'; x.font = `700 ${0.2 * k}px Archivo`; x.textBaseline = 'middle'; x.fillText('hapnin.city', X(5.4), Z(5.3));
+    x.font = `500 ${0.11 * k}px Archivo`; x.fillText('Delhi', X(7.3), Z(5.3));
+  });
   const side = new THREE.MeshStandardMaterial({ color: '#dccfb8', roughness: 0.95 }), top = new THREE.MeshStandardMaterial({ map, roughness: 0.92 });
   const group = new THREE.Group(), slab = new THREE.Mesh(new THREE.BoxGeometry(SLAB.wide, 0.5, SLAB.deep), [side, side, top, side, side, side]);
   slab.position.set(0, GROUND - 0.25, SLAB.middle);
@@ -170,10 +170,13 @@ function fuse(group) {
 }
 
 const glowDisc = () => {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), x = canvas.getContext('2d'), fill = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  fill.addColorStop(0, 'rgba(255,255,255,1)'); fill.addColorStop(0.35, 'rgba(255,255,255,0.45)'); fill.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = fill; x.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(canvas);
+  const map = painted(128, 128, (x) => {
+    const fill = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fill.addColorStop(0, 'rgba(255,255,255,1)'); fill.addColorStop(0.35, 'rgba(255,255,255,0.45)'); fill.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = fill; x.fillRect(0, 0, 128, 128);
+  }, { color: false });
+  map.anisotropy = 1;
+  return map;
 };
 
 export function createCity({ small }) {
@@ -268,6 +271,7 @@ export function createCity({ small }) {
   const near = (x) => list.filter((b) => b.front === 1.2).reduce((best, b) => (Math.abs(b.x - x) < Math.abs(best.x - x) ? b : best));
   const stands = [[V.x, GROUND + V.high, V.front - 0.6], [SCREEN.x, GROUND + SCREEN.foot + SCREEN.high + 0.1, SCREEN.z], ...[-8, -4.9, 2.1, 8.7].map((x) => { const b = near(x); return [b.x, GROUND + b.high, b.z]; })];
   const red = std('#ff4b38', 0.3), needle = new THREE.InstancedMesh(new THREE.ConeGeometry(0.11, 0.34, 20).rotateX(Math.PI).translate(0, 0.17, 0), red, stands.length), ball = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 20, 14).translate(0, 0.4, 0), red, stands.length);
+  needle.frustumCulled = ball.frustumCulled = false; // they fall and hop: where they were when first drawn says nothing about where they are
   group.add(needle, ball);
 
   // ---- balconies, coolers, signs, and strings of bulbs from the hall across the street and along the far pavement ----

@@ -156,7 +156,7 @@ export default {
     if (!document.querySelector('link[href$="hole.css"]')) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./hole.css', import.meta.url).href }));
     const hole = createHole(renderer, { sheets: small ? 3 : 4, sky }), backdrop = createBackdrop(renderer, hole.quad, { part: small ? 0.6 : 0.58 });
     scene.add(backdrop.mesh);
-    scene.environment = stock.room({ top: 3.6, side: 2.2, amb: '#3a3632', warm: '#fff0da' });
+    stock.dress(scene, { top: 3.6, side: 2.2, amb: '#3a3632', warm: '#fff0da' });
     scene.environmentIntensity = 0.75;
     const fire = new THREE.PointLight('#ff9d4d', 60, 0, 1.6), key = new THREE.DirectionalLight('#fff1dc', 1.6);
     scene.add(fire, key, key.target);
@@ -172,7 +172,8 @@ export default {
     const goods = { orbitalspace: async () => ({ earth: await stock.earth() }), habit: async () => ({ man: await makeMan() }), mitthu: async () => ({ bird: await createMitthu(renderer, { most: 700, small }) }) };
     const fill = async (i, ready, grown = 0) => {
       const b = beads[i], mini = makeMini(b.id, await goods[b.id]?.()), more = shed.mesh.geometry.attributes.more, eaten = dissolving(mini.g, TINTS[b.id]);
-      sprinkle(mini.shape || mini.g, per, 60 + i).forEach(({ at }, k) => more.array.set([i, at.x * 0.72, at.y * 0.72, at.z * 0.72], (i * per + k) * 4));
+      sprinkle(mini.shape || mini.g, per, 60 + i).forEach((at, k) => more.array.set([i, at.x * 0.72, at.y * 0.72, at.z * 0.72], (i * per + k) * 4));
+      mini.shape = null; // it was only there to be sprinkled
       const show = await ready(mini.g);
       more.needsUpdate = true;
       b.inner.add(mini.g);

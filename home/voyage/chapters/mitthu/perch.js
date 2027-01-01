@@ -1,17 +1,21 @@
 // What Mitthu stands on: a round lacquered plinth with a brass line set into it. He is painted apart from the scene and cannot throw a real shadow, so the plinth carries a soft one for him.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 
 const RADIUS = 1.62, THICK = 0.24;
 
 // a soft round dark, strongest under his feet
 function shade() {
-  const size = 256, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = canvas.getContext('2d'), fall = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  fall.addColorStop(0, 'rgba(255,255,255,0.9)');
-  fall.addColorStop(0.45, 'rgba(255,255,255,0.5)');
-  fall.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = fall;
-  x.fillRect(0, 0, size, size);
-  return new THREE.CanvasTexture(canvas);
+  const map = painted(256, 256, (x, size) => {
+    const fall = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    fall.addColorStop(0, 'rgba(255,255,255,0.9)');
+    fall.addColorStop(0.45, 'rgba(255,255,255,0.5)');
+    fall.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = fall;
+    x.fillRect(0, 0, size, size);
+  }, { color: false });
+  map.anisotropy = 1;
+  return map;
 }
 
 // top: the height of the face he stands on

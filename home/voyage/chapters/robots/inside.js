@@ -3,6 +3,7 @@
 // All measures are the model's own (about a metre to one).
 import * as THREE from 'three';
 import { breath } from '../../../lib/breath.js';
+import { painted } from '../../../lib/painted.js';
 import { WINDOW } from './body.js';
 import { box, cable, fuse, metal, paint, piece, ring, rod, spring } from './parts.js';
 import { createMovement } from './movement.js';
@@ -16,33 +17,32 @@ const HALF_PI = Math.PI / 2;
 const BEAM = 0.046; // how far forward the beam across the shoulders lies
 const REST = { board: 0.012, gears: 0.092, fan: 0.045 }, OUT = { board: 0.2, gears: 0.25, fan: 0.42 }; // where each layer lies when the chest is shut, and how far it comes out
 
-// the board: its picture, and the same traces alone to light up
-function paintBoard(labels, seed) {
-  const W = 1024, H = 1280, U = 2, make = () => { const c = Object.assign(document.createElement('canvas'), { width: W, height: H }); return [c, c.getContext('2d')]; }, [face, x] = make(), [glow, g] = make(), random = rng(seed);
-  x.fillStyle = '#0c2430'; x.fillRect(0, 0, W, H);
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  x.scale(U, U); g.scale(U, U);
+// the board, 512 by 640 in its own measure: its picture, or the same traces and lamps alone to light up. Both come from the same seed, so they lie on each other
+function paintBoard(x, W, H, { labels, seed }, glow) {
+  const random = rng(seed), r = rng(seed + 1), [color, wide] = glow ? ['#ffd27a', 4] : ['#c79a45', 5];
+  x.fillStyle = glow ? '#000' : '#0c2430'; x.fillRect(0, 0, W, H);
+  x.scale(W / 512, H / 640);
   const chips = [[70, 80, 150, 110], [300, 70, 130, 130], [90, 300, 110, 150], [280, 320, 170, 100], [200, 500, 150, 90]];
   // traces run square from chip to chip
-  for (const [ctx, color, wide] of [[x, '#c79a45', 5], [g, '#ffd27a', 4]]) {
-    const r = rng(seed + 1);
-    ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    for (let i = 0; i < 26; i++) {
-      const a = chips[Math.floor(r() * chips.length)], b = chips[Math.floor(r() * chips.length)], x0 = a[0] + r() * a[2], y0 = a[1] + r() * a[3], x1 = b[0] + r() * b[2], y1 = b[1] + r() * b[3], bend = 20 + r() * 40;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y0 + bend); ctx.lineTo(x1 - bend, y0 + bend); ctx.lineTo(x1 - bend, y1); ctx.lineTo(x1, y1); ctx.stroke();
-      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x1 - bend, y0 + bend, wide * 1.3, 0, 7); ctx.fill();
-    }
+  x.strokeStyle = color; x.lineWidth = wide; x.lineJoin = 'round'; x.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const a = chips[Math.floor(r() * chips.length)], b = chips[Math.floor(r() * chips.length)], x0 = a[0] + r() * a[2], y0 = a[1] + r() * a[3], x1 = b[0] + r() * b[2], y1 = b[1] + r() * b[3], bend = 20 + r() * 40;
+    x.beginPath(); x.moveTo(x0, y0); x.lineTo(x0, y0 + bend); x.lineTo(x1 - bend, y0 + bend); x.lineTo(x1 - bend, y1); x.lineTo(x1, y1); x.stroke();
+    x.fillStyle = color; x.beginPath(); x.arc(x1 - bend, y0 + bend, wide * 1.3, 0, 7); x.fill();
   }
-  chips.forEach(([cx, cy, w, h], i) => {
+  if (!glow) chips.forEach(([cx, cy, w, h], i) => {
     x.fillStyle = '#c9ccd0'; for (let p = 8; p < w - 4; p += 12) { x.fillRect(cx + p, cy - 7, 6, h + 14); } for (let p = 8; p < h - 4; p += 12) x.fillRect(cx - 7, cy + p, w + 14, 6);
     x.fillStyle = '#15171b'; x.beginPath(); x.roundRect(cx, cy, w, h, 6); x.fill();
     x.fillStyle = '#8f959d'; x.font = '500 15px "JetBrains Mono", monospace'; x.fillText((labels[i] || '').toUpperCase(), cx + 8, cy + h / 2 + 5, w - 14);
     x.beginPath(); x.arc(cx + 10, cy + 10, 3, 0, 7); x.fill();
   });
-  for (let i = 0; i < 14; i++) { const lx = 30 + random() * (W / U - 60), ly = 30 + random() * (H / U - 60), on = ['#63f0a0', '#ffb347', '#6ab8ff'][i % 3]; x.fillStyle = '#e6e8ea'; x.fillRect(lx - 5, ly - 3, 10, 6); g.fillStyle = on; g.beginPath(); g.arc(lx, ly, 5, 0, 7); g.fill(); }
-  x.strokeStyle = '#d7dadd'; x.lineWidth = 2; x.strokeRect(8, 8, W / U - 16, H / U - 16);
-  for (const [sx, sy] of [[22, 22], [W / U - 22, 22], [22, H / U - 22], [W / U - 22, H / U - 22]]) { x.fillStyle = '#c79a45'; x.beginPath(); x.arc(sx, sy, 10, 0, 7); x.fill(); x.fillStyle = '#0c2430'; x.beginPath(); x.arc(sx, sy, 4, 0, 7); x.fill(); }
-  return [face, glow];
+  for (let i = 0; i < 14; i++) {
+    const lx = 30 + random() * 452, ly = 30 + random() * 580;
+    if (glow) { x.fillStyle = ['#63f0a0', '#ffb347', '#6ab8ff'][i % 3]; x.beginPath(); x.arc(lx, ly, 5, 0, 7); x.fill(); } else { x.fillStyle = '#e6e8ea'; x.fillRect(lx - 5, ly - 3, 10, 6); }
+  }
+  if (glow) return;
+  x.strokeStyle = '#d7dadd'; x.lineWidth = 2; x.strokeRect(8, 8, 496, 624);
+  for (const [sx, sy] of [[22, 22], [490, 22], [22, 618], [490, 618]]) { x.fillStyle = '#c79a45'; x.beginPath(); x.arc(sx, sy, 10, 0, 7); x.fill(); x.fillStyle = '#0c2430'; x.beginPath(); x.arc(sx, sy, 4, 0, 7); x.fill(); }
 }
 
 // from a place in the board's picture to the board itself
@@ -64,8 +64,7 @@ function boardParts() {
 }
 
 // the plate on the clockwork that says whose it is
-function paintPlate(canvas, lines) {
-  const x = canvas.getContext('2d'), { width: W, height: H } = canvas;
+function paintPlate(x, W, H, { lines }) {
   x.fillStyle = '#14171c'; x.fillRect(0, 0, W, H);
   x.strokeStyle = '#d9b566'; x.lineWidth = 4; x.strokeRect(6, 6, W - 12, H - 12);
   x.fillStyle = '#e6c477'; x.textBaseline = 'alphabetic';
@@ -73,7 +72,8 @@ function paintPlate(canvas, lines) {
   x.font = '500 26px "JetBrains Mono", monospace'; x.fillText(lines[1] || '', 20, 96, W - 40);
 }
 
-export async function createInside() {
+// small: on a phone. The board is never seen on more dots than it gets there
+export async function createInside({ small }) {
   const steel = metal(), color = paint(), time = { value: 0 }, random = rng(21);
   const mesh = (pieces, material) => new THREE.Mesh(fuse(pieces), material);
 
@@ -107,9 +107,9 @@ export async function createInside() {
   await breath();
 
   // ---- layers that come forward out of the chest: the board, the gears, the fan ----
-  let pictures = paintBoard([], 3);
-  const face = new THREE.CanvasTexture(pictures[0]), glow = new THREE.CanvasTexture(pictures[1]);
-  face.colorSpace = glow.colorSpace = THREE.SRGBColorSpace; face.anisotropy = glow.anisotropy = 8;
+  // whose they are changes with every choice. So these pictures are painted from the robot that is chosen at the moment the card asks, also after the stop was far away
+  const chosen = { labels: [], seed: 3, lines: [] }, [W, H] = small ? [640, 800] : [1024, 1280];
+  const face = painted(W, H, (x) => paintBoard(x, W, H, chosen, false)), glow = painted(W, H, (x) => paintBoard(x, W, H, chosen, true));
   const boardMaterial = new THREE.MeshStandardMaterial({ map: face, emissiveMap: glow, emissive: '#ffffff', emissiveIntensity: 2.4, roughness: 0.42, metalness: 0.25 });
   // light runs along the traces
   boardMaterial.onBeforeCompile = (s) => { s.uniforms.time = time; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 0.18 + 1.5 * smoothstep(0.55, 1.0, sin((vMapUv.x * 2.0 + vMapUv.y * 3.0) * 6.2832 - time * 2.0) * 0.5 + 0.5);'); };
@@ -117,8 +117,7 @@ export async function createInside() {
   board.position.set(-0.052, CY - 0.01, REST.board);
 
   await breath();
-  const movement = await createMovement(), gears = movement.group, plateCanvas = Object.assign(document.createElement('canvas'), { width: 320, height: 120 }), plateMap = new THREE.CanvasTexture(plateCanvas);
-  plateMap.colorSpace = THREE.SRGBColorSpace; plateMap.anisotropy = 8;
+  const movement = await createMovement(), gears = movement.group, plateMap = painted(320, 120, (x, w, h) => paintPlate(x, w, h, chosen));
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 0.015), new THREE.MeshStandardMaterial({ map: plateMap, roughness: 0.4, metalness: 0.6 }));
   plate.position.set(0.04, 0.071, 0.0004);
   gears.add(plate);
@@ -158,10 +157,8 @@ export async function createInside() {
     // fit it into another robot, and print that robot's steps on the board
     fit(robot, labels, seed, lines = []) {
       for (const [name, holder] of Object.entries(holders)) robot.fix(name, holder);
-      paintPlate(plateCanvas, lines);
-      plateMap.needsUpdate = true;
-      pictures = paintBoard(labels, seed);
-      face.image = pictures[0]; glow.image = pictures[1]; face.needsUpdate = glow.needsUpdate = true;
+      Object.assign(chosen, { labels, seed, lines });
+      face.needsUpdate = glow.needsUpdate = plateMap.needsUpdate = true;
     },
     show(on) { for (const holder of Object.values(holders)) holder.visible = on; },
     // out: 0..1 how far the layers have come forward. latch: 0..1 how far the latches are turned. Gives back the fan's turns a minute and the clockwork's ticks a second

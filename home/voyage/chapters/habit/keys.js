@@ -1,6 +1,7 @@
 // The field of keys: a sculpted cap for every day, a block of letters to type on, switches under them and a plate that lets light through.
 // The chapter says how far down each key is and how bright its tick burns. This file only draws that.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from '../../engine/clock.js';
@@ -46,35 +47,46 @@ function capShape({ corner, rings, inner }) {
 
 // every legend on one sheet. Red holds numbers and letters, green holds the tick that lights up
 function legends(cell) {
-  const [cols, rows] = ATLAS, canvas = Object.assign(document.createElement('canvas'), { width: cols * cell, height: rows * cell }), x = canvas.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, canvas.width, canvas.height);
-  x.globalCompositeOperation = 'lighter';
-  x.filter = `blur(${(cell / 260).toFixed(2)}px)`;
-  x.lineCap = x.lineJoin = 'round';
-  const write = (n, text, size, px, py, align = 'center', weight = 700) => {
-    x.font = `${weight} ${size * cell}px Archivo`;
-    x.textAlign = align;
-    x.textBaseline = 'middle';
-    x.fillStyle = '#f00';
-    x.fillText(text, ((n % cols) + px) * cell, (Math.floor(n / cols) + py) * cell);
-  };
-  for (let day = 1; day <= 31; day++) {
-    write(day, String(day), 0.3, 0.17, 0.3, 'left');
-    const ox = (day % cols) * cell, oy = Math.floor(day / cols) * cell;
-    x.strokeStyle = '#0f0';
-    x.lineWidth = cell * 0.085;
-    x.beginPath();
-    x.moveTo(ox + cell * 0.4, oy + cell * 0.63);
-    x.lineTo(ox + cell * 0.53, oy + cell * 0.76);
-    x.lineTo(ox + cell * 0.8, oy + cell * 0.45);
-    x.stroke();
-  }
-  MONTHS.forEach((name, i) => write(MONTH + i, name, 0.27, 0.5, 0.53, 'center', 800));
-  for (let i = 0; i < 26; i++) write(LETTER + i, String.fromCharCode(65 + i), 0.46, 0.5, 0.54);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.NoColorSpace;
-  map.anisotropy = 8;
+  const [cols, rows] = ATLAS;
+  const map = painted(cols * cell, rows * cell, (x, wide, high) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, wide, high);
+    x.globalCompositeOperation = 'lighter';
+    x.filter = `blur(${(cell / 260).toFixed(2)}px)`;
+    x.lineCap = x.lineJoin = 'round';
+    // the blur is worked out for all that a stroke may touch, which is the whole sheet unless the stroke is kept to its own cell
+    const inCell = (n, draw) => {
+      const ox = (n % cols) * cell, oy = Math.floor(n / cols) * cell;
+      x.save();
+      x.beginPath();
+      x.rect(ox, oy, cell, cell);
+      x.clip();
+      draw(ox, oy);
+      x.restore();
+    };
+    const write = (n, text, size, px, py, align = 'center', weight = 700) => inCell(n, (ox, oy) => {
+      x.font = `${weight} ${size * cell}px Archivo`;
+      x.textAlign = align;
+      x.textBaseline = 'middle';
+      x.fillStyle = '#f00';
+      x.fillText(text, ox + px * cell, oy + py * cell);
+    });
+    for (let day = 1; day <= 31; day++) {
+      write(day, String(day), 0.3, 0.17, 0.3, 'left');
+      inCell(day, (ox, oy) => {
+        x.strokeStyle = '#0f0';
+        x.lineWidth = cell * 0.085;
+        x.beginPath();
+        x.moveTo(ox + cell * 0.4, oy + cell * 0.63);
+        x.lineTo(ox + cell * 0.53, oy + cell * 0.76);
+        x.lineTo(ox + cell * 0.8, oy + cell * 0.45);
+        x.stroke();
+      });
+    }
+    MONTHS.forEach((name, i) => write(MONTH + i, name, 0.27, 0.5, 0.53, 'center', 800));
+    for (let i = 0; i < 26; i++) write(LETTER + i, String.fromCharCode(65 + i), 0.46, 0.5, 0.54);
+  }, { color: false });
+  map.format = THREE.RGFormat; // only red and green are read, so the card keeps half as much
   return map;
 }
 
@@ -94,6 +106,7 @@ function plastic() {
 
 function capMaterial(sheet) {
   const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.52, clearcoat: 0.3, clearcoatRoughness: 0.42, normalMap: plastic(), normalScale: new THREE.Vector2(0.22, 0.22) });
+  m.userData.holds = [sheet]; // only the shader knows of the sheet
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { legends: { value: sheet }, lamp: { value: new THREE.Color(LAMP) }, darkInk: { value: new THREE.Color('#0d2b18') }, paleInk: { value: new THREE.Color(PAPER) }, groove: { value: new THREE.Color('#c3c8b8') } });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 key; varying vec3 vKey; varying vec2 vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKey = key; vFace = uv;');
@@ -112,6 +125,7 @@ function capMaterial(sheet) {
 // the plate: dark metal, and between the keys the light of whatever burns under them
 function plateMaterial(state, { origin, size, hole }) {
   const m = new THREE.MeshStandardMaterial({ color: '#0b2616', roughness: 0.46, metalness: 0.45 });
+  m.userData.holds = [state]; // only the shader knows of it
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { state: { value: state }, lamp: { value: new THREE.Color(LAMP) }, origin: { value: origin }, cells: { value: size }, hole: { value: hole } });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');

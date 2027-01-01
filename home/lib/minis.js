@@ -18,17 +18,24 @@ const pivot = (at, ...kids) => { const g = new THREE.Group(); g.position.copy(at
 const whole = (...kids) => { const g = new THREE.Group(); kids.forEach((k) => g.add(k)); return g; };
 const spots = (list) => list.map(([x, y, z, more]) => ({ x, y, z, ...more }));
 
+// One row of chance runs through the map, the windows and the town, each taking up where the one before left off.
+// A picture may be painted again at any time, so each starts the row anew and skips what came before it
+const MAP_DRAWS = 28, WINDOW_DRAWS = 96;
+const chance = (skip) => { const R = rng(5); for (let i = 0; i < skip; i++) R(); return R; };
+
 // a paper map that unfolds, with the city standing up out of it
 function city() {
-  const R = rng(5), W = 0.42, map = paint(512, 512, (x, w) => {
+  const W = 0.42, map = paint(512, 512, (x, w) => {
+    const R = chance(0);
     x.fillStyle = '#f7f0e2'; x.fillRect(0, 0, w, w); x.strokeStyle = '#9cc7e8'; x.lineWidth = 46; x.beginPath(); x.moveTo(-10, 330); x.bezierCurveTo(160, 250, 250, 430, 530, 300); x.stroke();
     x.fillStyle = '#bfe0a8'; for (let i = 0; i < 7; i++) x.fillRect(R() * w, R() * w, 36 + R() * 46, 30 + R() * 40);
     x.strokeStyle = '#d8cbb2'; for (let i = 0; i < 18; i++) { x.lineWidth = i % 5 ? 3 : 9; x.beginPath(); x.moveTo((i / 17) * w, 0); x.lineTo((i / 17) * w, w); x.moveTo(0, (i / 17) * w); x.lineTo(w, (i / 17) * w); x.stroke(); }
     x.strokeStyle = '#ff4b38'; x.lineWidth = 6; x.setLineDash([14, 10]); x.beginPath(); x.moveTo(30, 470); x.lineTo(210, 260); x.lineTo(330, 280); x.lineTo(480, 60); x.stroke();
   });
-  const windows = paint(128, 256, (x) => { x.fillStyle = '#20222a'; x.fillRect(0, 0, 128, 256); for (let j = 0; j < 16; j++) for (let i = 0; i < 6; i++) { const v = R(); x.fillStyle = v < 0.17 ? '#ffd08a' : v < 0.24 ? '#fff1d6' : v < 0.42 ? '#6b4c2c' : '#0f1014'; x.fillRect(i * 21 + 4, j * 16 + 3, 13, 9); } });
+  const windows = paint(128, 256, (x) => { const R = chance(MAP_DRAWS); x.fillStyle = '#20222a'; x.fillRect(0, 0, 128, 256); for (let j = 0; j < 16; j++) for (let i = 0; i < 6; i++) { const v = R(); x.fillStyle = v < 0.17 ? '#ffd08a' : v < 0.24 ? '#fff1d6' : v < 0.42 ? '#6b4c2c' : '#0f1014'; x.fillRect(i * 21 + 4, j * 16 + 3, 13, 9); } });
   const wall = std('#ffffff', { map: windows, emissive: '#ffffff', emissiveMap: windows, emissiveIntensity: 1.3, roughness: 0.4 }), roof = std('#30323b', { metalness: 0.4, roughness: 0.4 }), red = std('#ff4b38', { emissive: '#ff4b38', emissiveIntensity: 0.5, roughness: 0.3, clearcoat: 0.6 }), paper = std('#ffffff', { map, roughness: 0.85 }), edge = std('#e6d9bf', { roughness: 0.9 });
   wall.userData.shard = new THREE.Color('#ffb45e');
+  const R = chance(MAP_DRAWS + WINDOW_DRAWS);
   const strips = [-1.5, -0.5, 0.5, 1.5].map((i, n) => {
     const sheet = new THREE.BoxGeometry(W, 0.016, 1.36), uv = sheet.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (n + uv.getX(k)) / 4);
     const blocks = []; for (let a = 0; a < 3; a++) for (let b = 0; b < 9; b++) { const z = -0.6 + b * 0.15, x = -0.13 + a * 0.13, far = Math.hypot(i * W + x, z); if (R() < 0.16 || Math.abs(z - i * 0.18) < 0.05) continue; const h = 0.07 + Math.pow(clamp(1 - far / 0.95), 1.4) * 0.72 * (0.35 + R() * 0.8), s = 0.078 + R() * 0.03; blocks.push(new THREE.Mesh(new THREE.BoxGeometry(s, h, s).translate(x, h / 2, z), R() < 0.1 ? red : [wall, wall, roof, roof, wall, wall])); if (h > 0.4) blocks.push(cyl(0.004, 0.14, steel(), x, h + 0.07, z, 6), rbox(s * 0.6, 0.03, s * 0.6, 0.005, roof, x, h + 0.015, z)); }
@@ -106,10 +113,10 @@ function parrot({ bird }) {
 // a thick coin that opens like a locket on a tiny stage
 function coin() {
   const b = metal('#d9a441', 0.3), deepGold = metal('#a8772a', 0.38), red = gloss('#d2452d'), paperMat = std('#ebddbe', { roughness: 0.9 }), blue = std('#2a7a8c', { roughness: 0.85 }), R = 0.82;
-  const faceMap = (word) => paint(512, 512, (x, w) => { const m = w / 2; x.fillStyle = '#808080'; x.fillRect(0, 0, w, w); x.strokeStyle = '#ffffff'; x.lineWidth = 10; x.beginPath(); x.arc(m, m, 226, 0, TAU); x.stroke(); x.fillStyle = '#ffffff'; for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU; x.beginPath(); x.arc(m + Math.cos(a) * 204, m + Math.sin(a) * 204, 6, 0, TAU); x.fill(); } x.font = '800 250px "Bricolage Grotesque", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(word, m, m + 14); });
-  const plate = (word) => { const map = faceMap(word), m = metal('#e0ac49', 0.3, { bumpMap: map, bumpScale: 9 }); map.colorSpace = THREE.NoColorSpace; return m; };
-  const rim = fuse(hoop(R, R - 0.1, 0.15, b, 0, 0.018, 128), many(new THREE.BoxGeometry(0.012, 0.13, 0.02), deepGold, around(110, R + 0.001)), cyl(R - 0.1, 0.02, blue, 0, -0.055, 0, 96)), back = mesh(new THREE.CircleGeometry(R - 0.05, 96).rotateX(PI / 2), plate('2¢'), 0, -0.076, 0);
-  const lid = whole(fuse(hoop(R, R - 0.08, 0.05, b, 0, 0.012, 128), many(new THREE.BoxGeometry(0.012, 0.042, 0.02), deepGold, around(110, R + 0.001)), cyl(R - 0.07, 0.016, deepGold, 0, 0, 0, 96)), mesh(new THREE.CircleGeometry(R - 0.06, 96).rotateX(-PI / 2), plate('2¢'), 0, 0.02, 0)), lidHinge = pivot(V(0, 0.1, -R)); lid.position.set(0, 0, R); lidHinge.add(lid);
+  const struck = paint(512, 512, (x, w) => { const m = w / 2; x.fillStyle = '#808080'; x.fillRect(0, 0, w, w); x.strokeStyle = '#ffffff'; x.lineWidth = 10; x.beginPath(); x.arc(m, m, 226, 0, TAU); x.stroke(); x.fillStyle = '#ffffff'; for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU; x.beginPath(); x.arc(m + Math.cos(a) * 204, m + Math.sin(a) * 204, 6, 0, TAU); x.fill(); } x.font = '800 250px "Bricolage Grotesque", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('2¢', m, m + 14); }, { color: false });
+  const plate = () => metal('#e0ac49', 0.3, { bumpMap: struck, bumpScale: 9 }); // both faces are struck from one picture
+  const rim = fuse(hoop(R, R - 0.1, 0.15, b, 0, 0.018, 128), many(new THREE.BoxGeometry(0.012, 0.13, 0.02), deepGold, around(110, R + 0.001)), cyl(R - 0.1, 0.02, blue, 0, -0.055, 0, 96)), back = mesh(new THREE.CircleGeometry(R - 0.05, 96).rotateX(PI / 2), plate(), 0, -0.076, 0);
+  const lid = whole(fuse(hoop(R, R - 0.08, 0.05, b, 0, 0.012, 128), many(new THREE.BoxGeometry(0.012, 0.042, 0.02), deepGold, around(110, R + 0.001)), cyl(R - 0.07, 0.016, deepGold, 0, 0, 0, 96)), mesh(new THREE.CircleGeometry(R - 0.06, 96).rotateX(-PI / 2), plate(), 0, 0.02, 0)), lidHinge = pivot(V(0, 0.1, -R)); lid.position.set(0, 0, R); lidHinge.add(lid);
   const hinge = fuse([-0.16, 0, 0.16].map((x) => cyl(0.032, 0.12, steel(), x, 0.06, -R - 0.012, 20).rotateZ(PI / 2)));
   const drape = (s) => { const folds = Array.from({ length: 7 }, (_, i) => mesh(new THREE.CapsuleGeometry(0.032, 0.62 - i * 0.05, 5, 12).rotateX(PI / 2), red, s * (0.52 - i * 0.045), 0.02 + (i % 2) * 0.014, 0.0)); return fuse(folds); }, curtains = [drape(-1), drape(1)];
   const stage = fuse(rbox(1.02, 0.05, 0.12, 0.01, copper(), 0, -0.01, 0.42), many(new THREE.SphereGeometry(0.018, 12, 8), light('#ffe2a0', 3), Array.from({ length: 11 }, (_, i) => ({ x: (i - 5) * 0.09, y: 0.03, z: 0.4 }))), many(new THREE.SphereGeometry(1, 14, 8).scale(0.075, 0.03, 0.06), red, Array.from({ length: 9 }, (_, i) => ({ x: (i - 4) * 0.125, y: 0.03, z: -0.46 + Math.abs(i - 4) * 0.028 }))));

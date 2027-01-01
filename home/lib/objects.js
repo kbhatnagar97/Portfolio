@@ -15,7 +15,12 @@ export function glyph(commands, { depth = 0.5, bevel = 0.05 } = {}) {
   return g;
 }
 
-export function studio(renderer, { top = 6, side = 2.4, warm = '#fff1dc', cool = '#dfeaff', amb = '#777' } = {}) {
+// One maker of soft rooms is enough: each keeps a working copy as big as its result
+const makers = new WeakMap();
+const makerFor = (renderer) => { if (!makers.has(renderer)) makers.set(renderer, new THREE.PMREMGenerator(renderer)); return makers.get(renderer); };
+
+// size: how many dots wide each of the room's six sides is
+export function studio(renderer, { top = 6, side = 2.4, warm = '#fff1dc', cool = '#dfeaff', amb = '#777', size = 256 } = {}) {
   const room = new THREE.Scene(), light = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide });
   const panel = (w, h, x, y, z, material) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material); p.position.set(x, y, z); p.lookAt(0, 0, 0); room.add(p); };
   room.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), new THREE.MeshBasicMaterial({ color: amb, side: THREE.BackSide })));
@@ -23,5 +28,7 @@ export function studio(renderer, { top = 6, side = 2.4, warm = '#fff1dc', cool =
   panel(4, 9, -11, 3, 4, light(cool, side));
   panel(3, 10, 11, 2, -2, light(warm, side * 1.3));
   panel(10, 2, 0, 2, 12, light('#fff', side * 0.7));
-  return new THREE.PMREMGenerator(renderer).fromScene(room, 0.02).texture;
+  const made = makerFor(renderer).fromScene(room, 0.02, 0.1, 100, { size }).texture;
+  for (const { geometry, material } of room.children) { geometry.dispose(); material.dispose(); }
+  return made;
 }

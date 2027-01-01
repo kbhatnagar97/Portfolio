@@ -32,11 +32,7 @@ def load(path: Path, size=FULL, mode="RGB") -> np.ndarray:
 def save(name: str, pixels: np.ndarray, out: Path, quality: int) -> None:
     image = Image.fromarray((np.clip(pixels, 0, 1) * 255 + 0.5).astype(np.uint8))
     for size, tag in ((LARGE, "4k"), (SMALL, "2k")):
-        scaled = image.resize(size, Image.LANCZOS)
-        if image.mode == "RGB" or size == LARGE:
-            scaled.save(out / f"{name}-{tag}.webp", quality=quality, method=4)
-        else:
-            scaled.save(out / f"{name}-{tag}.jpg", quality=quality, optimize=True)
+        image.resize(size, Image.LANCZOS).save(out / f"{name}-{tag}.webp", quality=quality, method=6)
 
 
 def day(src: Path) -> np.ndarray:

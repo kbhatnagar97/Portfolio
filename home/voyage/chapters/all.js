@@ -134,15 +134,15 @@ export default {
       lines: () => (state.list === 'all' ? ['all four kinds', `${liveOf(WORK)} of ${ROWS} live`] : [`${Math.round((LISTS[state.list].length / ROWS) * 100)}% of everything`, `${liveOf(LISTS[state.list])} of ${LISTS[state.list].length} live`]) },
   ],
 
-  async build({ stock, small: tiny, calm, act, one }) {
+  async build({ stock, small: phone, calm, act, one }) {
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./all.css', import.meta.url).href });
     document.head.append(css);
-    const room = createRoom({ stock, small: tiny, studio: { top: 2.6, side: 1.5, amb: '#1c2028', warm: '#ffe9cc' }, power: 0.85, key: '#fff0dc', keyPower: 2.2, shadow: 0.62, reach: 14 });
+    const room = createRoom({ stock, small: phone, studio: { top: 2.6, side: 1.5, amb: '#1c2028', warm: '#ffe9cc' }, power: 0.85, key: '#fff0dc', keyPower: 2.2, shadow: 0.62, reach: 14 });
     room.sun.position.set(MX - 9, MY + 12, 16);
     room.sun.target.position.set(MX, MY, 0);
-    const flaps = createFlaps({ cells: plan.cells, small: tiny });
+    const flaps = createFlaps({ cells: plan.cells, small: phone });
     await breath();
-    const board = await createBoard(plan, { small: tiny });
+    const board = await createBoard(plan, { small, phone });
     board.fetchAll(WORK);
     room.light(board.group);
     board.group.add(flaps.mesh);
@@ -158,7 +158,7 @@ export default {
 
     const said = new Array(ROWS).fill(''), caster = new THREE.Raycaster(), wall = new THREE.Plane(), spot = new THREE.Vector3(), normal = new THREE.Vector3(), origin = new THREE.Vector3(), ndc = new THREE.Vector2();
     const topMost = plan.outer.top - 0.52, lowMost = plan.outer.bottom + 0.52 + plan.car.high;
-    let rideY = topMost, lifted = -1, lift = 0, slid = tiny ? AWAY_X : 0, stirred = 0;
+    let rideY = topMost, lifted = -1, lift = 0, slid = small ? AWAY_X : 0, stirred = 0;
 
     // where a point of the screen meets the face of the board, in the board's own measure
     const touch = (ctx, x, y) => {
@@ -205,13 +205,13 @@ export default {
         lift = damp(lift, whole ? 1 : 0, 9, dt);
         flaps.u.lift.value.set(lifted, lift * 0.2);
         marker.position.y = damp(marker.position.y, plan.rowY(state.line), 12, dt);
-        marker.visible = !tiny;
+        marker.visible = !small;
         board.show(list[state.line] || list[0]);
 
         // ---- the carriage: beside the lines being read on the way down, at rest at the top once the board stands whole ----
-        const eye = spot.copy(ctx.camera.position).applyMatrix4(one.inverse), goal = whole || tiny ? (tiny ? plan.rowY(list.length) - 0.3 : topMost) : clamp(eye.y - 0.6 + plan.car.high / 2, lowMost, topMost);
+        const eye = spot.copy(ctx.camera.position).applyMatrix4(one.inverse), goal = whole || small ? (small ? plan.rowY(list.length) - 0.3 : topMost) : clamp(eye.y - 0.6 + plan.car.high / 2, lowMost, topMost);
         rideY = c < 0 || dt <= 0 ? goal : damp(rideY, goal, 6, dt);
-        slid = tiny ? damp(slid, whole && list.length < 11 ? 0 : AWAY_X, 7, dt) : 0;
+        slid = small ? damp(slid, whole && list.length < 11 ? 0 : AWAY_X, 7, dt) : 0;
         board.ride.position.set(plan.car.x + slid, rideY, 0);
         flaps.u.ride.value.set(plan.car.x + slid, rideY, plan.car.z);
 

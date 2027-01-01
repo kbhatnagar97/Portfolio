@@ -1,7 +1,7 @@
 /* The words and readings over the picture. Colors come from the scene: --ink and --accent change as you travel. */
 :root { --ink: #f4f1ea; --accent: #e0a33e; --edge: clamp(20px, 3.4vw, 60px); --head: Archivo, system-ui, sans-serif; --voice: "Instrument Serif", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, monospace; color-scheme: dark; }
 * { box-sizing: border-box; }
-html { background: #020308; scrollbar-width: none; -webkit-text-size-adjust: 100%; }
+html { background: #020308; scrollbar-width: none; overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
 html::-webkit-scrollbar { display: none; }
 body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-behavior-y: none; }
 #road { position: relative; pointer-events: none; }
@@ -22,7 +22,7 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
 .at-c { top: 50%; translate: -50% -50%; }
 .at-bl, .at-b, .at-br { bottom: clamp(72px, 11vh, 120px); }
 .row { display: block; white-space: nowrap; }
-.word, .bit { display: inline-block; will-change: transform; }
+.word, .bit { display: inline-block; }
 .masked :is(.huge, .title, .figure) .row { overflow: hidden; padding: 0.1em 0.08em 0.17em; margin: -0.1em -0.08em -0.17em; }
 .huge { font: 800 clamp(58px, 14.5vw, 270px)/0.86 var(--head); letter-spacing: -0.052em; }
 .title { font: 640 clamp(40px, 6.6vw, 124px)/0.95 var(--head); letter-spacing: -0.045em; }
@@ -74,6 +74,7 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
 .plain-road :is(h2, p) { margin: 0; max-width: 22ch; text-wrap: balance; }
 .plain-road .title, .plain-road .huge { font: 640 clamp(38px, 6vw, 96px)/0.98 var(--head); letter-spacing: -0.04em; }
 .plain-road p { max-width: 52ch; }
+.plain-road .retry { min-height: 0; padding-top: 96px; }
 
 /* ---- phones ---- */
 .tall .phone-tl, .tall .phone-l, .tall .phone-bl { left: var(--edge); right: auto; translate: none; align-items: flex-start; text-align: left; }
@@ -83,6 +84,7 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
 .tall :is(.phone-l, .phone-r) { top: 50%; bottom: auto; translate: 0 -50%; }
 .tall .phone-c { top: 50%; bottom: auto; translate: -50% -50%; }
 .tall :is(.phone-bl, .phone-b, .phone-br) { top: auto; bottom: 84px; }
+.tall #cue i { height: 40px; } /* ends below the words that stand lowest */
 .tall .beat { max-width: calc(100vw - 2 * var(--edge)); }
 .tall .huge { font-size: 21vw; }
 .tall .title { font-size: 11.6vw; }

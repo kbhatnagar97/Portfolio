@@ -46,9 +46,6 @@ function tiles(open = 0) {
   return g;
 }
 
-// as grains of light the land shines and the sea stays deep, or the continents would not show
-const landAndSea = (color) => (color.b > color.r * 1.25 ? color.lerp(new THREE.Color('#0d47a8'), 0.8) : color.multiplyScalar(2.6).addScalar(0.08));
-
 export function makePlanet({ earth }, r = 0.74) {
   const open = { value: 0 }, time = { value: 0 }, g = new THREE.Group(), turning = new THREE.Group();
   const skin = std('#ffffff', { map: earth.day, vertexColors: true, roughness: 0.55, clearcoat: 0.25, emissive: '#ffc677', emissiveMap: earth.night, emissiveIntensity: 1.1, side: THREE.DoubleSide });
@@ -67,7 +64,6 @@ export function makePlanet({ earth }, r = 0.74) {
   g.add(turning);
   // the same globe with its tiles standing up, for whoever needs to know where it is solid
   const still = new THREE.Mesh(tiles(0.55), std('#ffffff', { map: earth.day }));
-  still.material.userData.asLight = landAndSea;
   still.scale.setScalar(r);
   still.rotation.y = 3.52; // Africa and Europe to the front
   const shape = new THREE.Group().add(still);

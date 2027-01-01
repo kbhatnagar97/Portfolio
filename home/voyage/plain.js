@@ -1,12 +1,12 @@
 // The same road as an ordinary page, for devices that cannot draw 3D: every chapter in its own colors with its words and buttons, and the pages behind them.
-// ?plain shows it on any device.
+// ?plain shows it on any device. retry: for one that could draw it and ran out of memory, a way back to the flight
 import { STORY } from './story.js';
 import { pageOf } from './pages/book.js';
 
 const make = (tag, name, text) => Object.assign(document.createElement(tag), { className: name, textContent: text ?? '' });
 const TAGS = { huge: 'h2', title: 'h2' };
 
-export function showPlain(films) {
+export function showPlain(films, { retry } = {}) {
   const dialog = document.querySelector('#page'), words = dialog.querySelector('#page-words'), root = make('main', 'plain-road');
   const open = (id, at) => {
     const page = pageOf(id);
@@ -24,6 +24,12 @@ export function showPlain(films) {
     el.addEventListener('click', () => (page ? open(page, at) : document.getElementById('plain-' + to)?.scrollIntoView({ behavior: 'smooth' })));
     return el;
   };
+  if (retry) {
+    const note = make('section', 'retry'), again = Object.assign(make('button', 'press', 'Try the flight again'), { type: 'button' });
+    again.addEventListener('click', retry);
+    note.append(make('p', 'say', 'This device ran out of memory for the flight. Here is the same journey as a page.'), again);
+    root.append(note);
+  }
   for (const { chapter } of STORY) {
     const section = make('section', ''), { top, low, ink, accent } = chapter.world || {}, parts = (chapter.words || []).flatMap((beat) => beat.parts);
     section.id = 'plain-' + chapter.id;

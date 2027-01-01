@@ -2,6 +2,7 @@
 // fine shading (the slope of every edge), and wear: bright where fingers reach, dark and dull where they do not. Its edge is reeded.
 import * as THREE from 'three';
 import { heads, tails } from './strike.js';
+import { painted } from '../../../lib/painted.js';
 import { breath } from '../../../lib/breath.js';
 import { compileFor } from '../../engine/compile.js';
 
@@ -48,11 +49,20 @@ async function createSlopes(renderer, size) {
   await compileFor(renderer, sample, scene, eye);
   sample.dispose();
   return (die) => {
-    const to = target(), was = renderer.getRenderTarget();
-    uniforms.die.value = die;
-    renderer.setRenderTarget(to);
-    renderer.render(scene, eye);
-    renderer.setRenderTarget(was);
+    const to = target();
+    let there = false;
+    const paint = () => {
+      if (there) return;
+      const was = renderer.getRenderTarget();
+      uniforms.die.value = die;
+      renderer.setRenderTarget(to);
+      renderer.render(scene, eye);
+      renderer.setRenderTarget(was);
+      there = true;
+    };
+    paint();
+    // nobody far from the coin pays for its slopes: they are painted from the die again (voyage/engine/memory.js)
+    Object.assign(to.texture.userData, { again: paint, drop() { to.dispose(); there = false; } });
     return to.texture;
   };
 }
@@ -117,8 +127,12 @@ function edgeGeometry(per) {
 export async function createCoin(renderer, { small }) {
   const size = small ? 1024 : 2048, g = new THREE.Group(), [rings, around] = small ? [64, 180] : [110, 300], slopesOf = await createSlopes(renderer, size);
   const face = (draw, way) => {
-    const die = new THREE.CanvasTexture(draw(size));
-    die.colorSpace = THREE.NoColorSpace;
+    // a die is grey, so one number a dot says all of it
+    const die = painted(size, size, draw, { color: false });
+    die.format = THREE.RedFormat;
+    die.anisotropy = 1;
+    // striking a die again would hold the page up for longer than a picture lasts, so the card keeps its small copy. The slopes are painted from it
+    die.userData.drop = () => {};
     const mesh = new THREE.Mesh(faceGeometry(rings, around), copper(slopesOf(die), die));
     mesh.position.z = way * HALF;
     mesh.rotation.y = way > 0 ? 0 : Math.PI;

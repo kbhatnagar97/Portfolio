@@ -19,7 +19,9 @@ function restored(sorted, { kind, count, step }) {
     const plane = sorted.subarray(k * count, (k + 1) * count);
     for (let i = 0; i < count; i++) bytes[i * wide + k] = plane[i];
   }
-  for (let i = step || count; i < count; i++) list[i] += list[i - step];
+  if (step === 'newest') { // the corners of triangles, each as how far it lies below the next corner never used before
+    for (let i = 0, newest = 0; i < count; i++) { list[i] = newest - list[i]; if (list[i] === newest) newest++; }
+  } else for (let i = step || count; i < count; i++) list[i] += list[i - step];
   return list;
 }
 

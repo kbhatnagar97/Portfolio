@@ -1,6 +1,7 @@
 // The conversations that cross: small lit capsules on the rail along the girder, each carrying one line of a real chat.
 // A capsule drops out of the first AI's screen in its colour, rides the rail, and rises into the second's screen in that one's colour, where it is counted.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { RAIL, SPAN } from './bridge.js';
 import { clamp, seg, smooth } from '../../engine/clock.js';
 
@@ -10,17 +11,20 @@ export const TAG_SIZE = [2.15, 0.25];
 const TAG = { wide: TAG_SIZE[0], high: TAG_SIZE[1], lift: 0.31, sharp: 420 };
 const LONG = ENDS.to - ENDS.from;
 
+const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); // only for measuring
+
 // one line of the chat as a pill. dark: the visitor's own words, pale on dark
 export function tag(line, family, dark = false) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: TAG.wide * TAG.sharp, height: TAG.high * TAG.sharp }), c = canvas.getContext('2d'), h = canvas.height;
-  const write = (size) => { c.font = `600 ${size}px ${family}`; return c.measureText(line).width + h * 0.9; };
-  const fits = Math.min(1, canvas.width / write(h * 0.44)), wide = write(h * 0.44 * fits); // a long line is set smaller, never cut
-  c.fillStyle = dark ? '#14110a' : '#fffdf4';
-  c.beginPath(); c.roundRect((canvas.width - wide) / 2, h * 0.06, wide, h * 0.88, h * 0.44); c.fill();
-  c.fillStyle = dark ? '#fffdf4' : '#14110a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(line, canvas.width / 2, h * 0.53);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const across = TAG.wide * TAG.sharp, h = TAG.high * TAG.sharp;
+  const write = (c, size) => { c.font = `600 ${size}px ${family}`; return c.measureText(line).width + h * 0.9; };
+  const fits = Math.min(1, across / write(pen, h * 0.44)), wide = write(pen, h * 0.44 * fits); // a long line is set smaller, never cut
+  const map = painted(across, h, (c) => {
+    write(c, h * 0.44 * fits);
+    c.fillStyle = dark ? '#14110a' : '#fffdf4';
+    c.beginPath(); c.roundRect((across - wide) / 2, h * 0.06, wide, h * 0.88, h * 0.44); c.fill();
+    c.fillStyle = dark ? '#fffdf4' : '#14110a'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(line, across / 2, h * 0.53);
+  });
   map.userData.wide = wide / TAG.sharp;
   return map;
 }
@@ -40,6 +44,7 @@ export function createCapsules({ lines, from, to, rise }) {
     g.add(one);
     return { one, glow, label, lap: 0, start: (i / COUNT) * LONG, line };
   });
+  g.userData.holds = tags; // a capsule shows one at a time, and the others go and come with the stop all the same
   const live = {
     g, carried: 0, all,
     // the line that left last and the one that arrived last, how many have, and how many seconds ago

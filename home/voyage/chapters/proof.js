@@ -68,8 +68,8 @@ export default {
 
   async build({ renderer, stock, small, act, one }) {
     await document.fonts.load('800 200px Archivo');
-    const scene = new THREE.Scene(), gold = await createGold(renderer, small ? { part: 0.6, steps: [44, 14], edge: 0.1, broad: 1 } : { part: 0.64, steps: [72, 26] }), gallery = await createGallery({ stock }), melt = createMelt();
-    scene.environment = stock.room({ top: 3.2, side: 1.8, amb: '#1c1408', warm: '#ffe6bc', cool: '#ffe9d2' });
+    const scene = new THREE.Scene(), gold = await createGold(renderer, small ? { part: 0.6, steps: [44, 14], edge: 0.1, broad: 1 } : { part: 0.64, steps: [72, 26] }), gallery = await createGallery({ stock, small }), melt = createMelt();
+    stock.dress(scene, { top: 3.2, side: 1.8, amb: '#1c1408', warm: '#ffe6bc', cool: '#ffe9d2' });
     scene.environmentIntensity = 0.7;
 
     // the light on the pool, rising: gold points that go up with us into what comes next

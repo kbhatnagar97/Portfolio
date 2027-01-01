@@ -114,7 +114,7 @@ const value = (v) => ({ value: v });
 // side: the grains fill a square picture this wide, so there are side times side of them
 export function createSea(renderer, { side = 512 } = {}) {
   const memory = () => new THREE.WebGLRenderTarget(side, side, { count: 2, type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-  let now = memory(), next = memory();
+  let now = memory(), next = memory(), calm = false; // calm: both pictures are there and say that nobody has touched the sea yet
   const shared = { flow: value(0), born: value(1), side: value(side) };
 
   const push = { ...shared, offs: value(null), speeds: value(null), rayAt: value(new THREE.Vector3()), rayWay: value(new THREE.Vector3(0, 0, -1)), sweep: value(new THREE.Vector3()), wave: value(new THREE.Vector4()), dt: value(0), push: value(0) };
@@ -129,9 +129,21 @@ export function createSea(renderer, { side = 512 } = {}) {
   mesh.frustumCulled = false;
   mesh.layers.set(LIGHT);
 
-  const wave = { age: WAVE_LASTS, x: 0, z: 0 }, before = new THREE.Vector3(), inside = new THREE.Vector3(), turned = new THREE.Matrix4();
+  const wave = { age: WAVE_LASTS, x: 0, z: 0 }, before = new THREE.Vector3(), inside = new THREE.Vector3(), turned = new THREE.Matrix4(), clear = new THREE.Color();
+
+  const settle = () => {
+    const was = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
+    renderer.getClearColor(clear);
+    renderer.setClearColor(0, 0);
+    for (const memory of [now, next]) { renderer.setRenderTarget(memory); renderer.clear(); }
+    renderer.setClearColor(clear, alpha);
+    renderer.setRenderTarget(was);
+    calm = true;
+  };
+  mesh.userData.holds = [{ dispose() { now.dispose(); next.dispose(); calm = false; } }];
 
   const step = (dt) => {
+    if (!calm) settle();
     push.offs.value = now.textures[0];
     push.speeds.value = now.textures[1];
     push.dt.value = dt;

@@ -8,17 +8,19 @@ const SEEN = 46; // a row is at least this long, so that a name leaves and comes
 export function createNames(rows) {
   const group = new THREE.Group(), tint = new THREE.Color();
   const lines = rows.map(({ names, high, y, z, gap = high * 0.9, glide, creep, day, dusk, amount = [1, 1], ...looks }) => {
+    // a name is painted once: its copies along the row show the same picture through the same material
+    const made = names.map((name) => createLettering(name, { high, color: day, sharp: 300, ...looks }));
     const one = names.reduce((sum, name) => sum + name.length * high * 0.62 + gap, 0), times = Math.ceil(SEEN / one), words = [];
     let from = 0;
-    for (let k = 0; k < times; k++) for (const name of names) {
-      const word = createLettering(name, { high, color: day, sharp: 300, ...looks });
-      word.mesh.position.set(0, y, z);
-      word.mesh.renderOrder = -1;
-      group.add(word.mesh);
-      words.push({ word, from: from + word.wide / 2 });
-      from += word.wide + gap;
+    for (let k = 0; k < times; k++) for (const { mesh: first, wide } of made) {
+      const mesh = k ? new THREE.Mesh(first.geometry, first.material) : first;
+      mesh.position.set(0, y, z);
+      mesh.renderOrder = -1;
+      group.add(mesh);
+      words.push({ mesh, from: from + wide / 2 });
+      from += wide + gap;
     }
-    return { words, total: from, glide, creep, day: new THREE.Color(day), dusk: new THREE.Color(dusk), amount };
+    return { words, inks: made.map((word) => word.u), total: from, glide, creep, day: new THREE.Color(day), dusk: new THREE.Color(dusk), amount };
   });
   return {
     group,
@@ -27,11 +29,8 @@ export function createNames(rows) {
       for (const line of lines) {
         const shift = c * line.glide + ctx.t * line.creep - ctx.ptr.sx * 0.5;
         tint.copy(line.day).lerp(line.dusk, night);
-        for (const { word, from } of line.words) {
-          word.mesh.position.x = ((((from + shift) % line.total) + line.total) % line.total) - line.total / 2;
-          word.u.tint.value.copy(tint);
-          word.u.amount.value = line.amount[0] + (line.amount[1] - line.amount[0]) * night;
-        }
+        for (const { mesh, from } of line.words) mesh.position.x = ((((from + shift) % line.total) + line.total) % line.total) - line.total / 2;
+        for (const u of line.inks) { u.tint.value.copy(tint); u.amount.value = line.amount[0] + (line.amount[1] - line.amount[0]) * night; }
       }
     },
   };

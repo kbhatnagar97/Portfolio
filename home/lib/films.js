@@ -1,6 +1,6 @@
 // The films that play inside the picture and on the pages.
 // Each is fetched whole and played from memory: a shared copy of this page may only play films it already holds.
-const RESTS_AFTER = 700; // milliseconds after which a film nobody shows stops
+const RESTS_AFTER = 700, GOES_AFTER = 15000; // milliseconds after which a film nobody shows stops, and after which it is let go: a few ready films are a lot of memory on a phone
 
 export function createFilms({ calm }) {
   const reels = new Map(), addresses = new Map();
@@ -16,8 +16,8 @@ export function createFilms({ calm }) {
   const reelOf = (id) => {
     if (!reels.has(id)) {
       const video = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'auto' });
-      reels.set(id, { video, asked: 0 });
-      address(id).then((from) => { video.src = from; });
+      reels.set(id, { video, asked: performance.now() });
+      address(id).then((from) => { if (reels.get(id)?.video === video) video.src = from; });
     }
     return reels.get(id);
   };
@@ -34,8 +34,13 @@ export function createFilms({ calm }) {
       if (video.src && video.paused) video.play().catch(() => {});
       return video.readyState > 1 ? video : null;
     },
-    // stops the ones nobody has shown for a while
-    rest(time) { for (const { video, asked } of reels.values()) if (!video.paused && time - asked > RESTS_AFTER) video.pause(); },
+    // stops the ones nobody has shown for a while, and then forgets them. The file stays, so they are back in a moment
+    rest(time) {
+      for (const [id, { video, asked }] of reels) {
+        if (!video.paused && time - asked > RESTS_AFTER) video.pause();
+        if (time - asked > GOES_AFTER) { reels.delete(id); video.removeAttribute('src'); video.load(); }
+      }
+    },
     // gives every film inside a piece of a page its picture. The film is named in data-film
     fill(root) { for (const video of root.querySelectorAll('video[data-film]')) address(video.dataset.film).then((from) => { video.src = from; if (video.autoplay) video.play().catch(() => {}); }); },
   };

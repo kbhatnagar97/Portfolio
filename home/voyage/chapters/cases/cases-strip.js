@@ -62,7 +62,7 @@ function ribbon(curve, steps) {
   return { g, long };
 }
 
-const slate = (job) => paint(1024, 780, (x, w, h) => {
+const slate = (job, small) => paint(1024, 780, (x, w, h) => {
   x.fillStyle = '#16171a'; x.fillRect(0, 0, w, h);
   x.strokeStyle = x.fillStyle = '#efeadf'; x.lineWidth = 5;
   x.strokeRect(34, 34, w - 68, h - 68);
@@ -77,12 +77,12 @@ const slate = (job) => paint(1024, 780, (x, w, h) => {
   x.fillText(job.big, w / 2, 452);
   x.font = `400 40px ${HEAD}`;
   x.fillText(job.of, w / 2, 560);
-});
-const stripes = () => paint(1024, 96, (x, w, h) => {
+}, { fine: fineFor(small) });
+const stripes = (small) => paint(1024, 96, (x, w, h) => {
   x.fillStyle = '#f1ede4'; x.fillRect(0, 0, w, h);
   x.fillStyle = '#17181b';
   for (let i = -1; i < 9; i++) { x.beginPath(); x.moveTo(i * 128, h); x.lineTo(i * 128 + 64, h); x.lineTo(i * 128 + 64 + 70, 0); x.lineTo(i * 128 + 70, 0); x.fill(); }
-});
+}, { fine: fineFor(small) });
 
 export function createStrip({ job, small }) {
   const group = new THREE.Group(), value = (v) => ({ value: v }), u = { head: value(0), lift: value(0) };
@@ -103,7 +103,7 @@ export function createStrip({ job, small }) {
   const can = new THREE.LatheGeometry([[0, 0], [0.93, 0], [0.95, 0.02], [0.95, 0.2], [0.93, 0.24], [0.88, 0.24], [0.86, 0.225], [0.62, 0.225], [0.6, 0.238], [0.55, 0.238], [0.53, 0.225], [0, 0.225]].map(([r, y]) => new THREE.Vector2(r, y)), 72), tin = metal('#c2c5c9', 0.36, 2);
   put(group, can, tin, [-0.95, TOP, -0.75]);
   put(group, can, tin, [-0.88, TOP + 0.24, -0.7], [0, 0.7, 0]);
-  const board = new THREE.Group(), dark = matte('#16171a', 0.62), face = new THREE.MeshStandardMaterial({ map: slate(job), roughness: 0.66 }), bars = new THREE.MeshStandardMaterial({ map: stripes(), roughness: 0.5 });
+  const board = new THREE.Group(), dark = matte('#16171a', 0.62), face = new THREE.MeshStandardMaterial({ map: slate(job, small), roughness: 0.66 }), bars = new THREE.MeshStandardMaterial({ map: stripes(small), roughness: 0.5 });
   put(board, block(2.3, 1.75, 0.07, 0.02), [dark, dark, dark, dark, face, dark], [0, 0.875, 0]);
   put(board, block(2.3, 0.2, 0.09, 0.02), [dark, dark, dark, dark, bars, dark], [0, 1.86, 0]);
   const arm = new THREE.Group();

@@ -9,6 +9,7 @@ import { createLens, distanceAt, openingFor, stopOf, widthOf } from './videonote
 import { createFilm } from './videonote/film.js';
 
 const APP = APPS.find((a) => a.id === 'videonote');
+const POSTER = 'home/img/film-videonote.webp'; // the film's still picture. The glass shows it, and the strip and the card backs are painted from its file
 const WHEN = { whole: [0.5, 0.88], film: [1.2, 1.9], cards: [1.5, 1.96] }; // whole: the lens pulls the film back until all of it shows in the glass
 const STOPS = [1, 2, 4]; // a click closes the blades by one stop, then two, then opens them again
 const TURN = 0.75; // how far the pointer can turn the focus ring, in radians
@@ -97,7 +98,7 @@ export default {
       { text: 'VideoNote', high: 2.8, at: [0, NAME_HIGH, -9.5], glide: [5, -5], over: [0, 2.4], color: '#ff6a55' },
       { text: '1.4  2  2.8  4  5.6  8  11  16', high: 2.2, at: [0, -6.4, -20], glide: [-8, 8], over: [-0.4, 2.4], color: '#7a2420', font: 'JetBrains Mono', weight: 500, speed: 0.08 },
     ] });
-    const poster = await stock.picture('home/img/film-videonote.jpg'), lens = createLens({ film: poster, small }), film = createFilm({ still: poster.image, homes: HOMES.map((p) => new THREE.Vector3(...p)), tall: { homes: TALL_HOMES.map((p) => new THREE.Vector3(...p)), size: TALL.size }, face: FACE });
+    const [poster, still] = await Promise.all([stock.picture(POSTER, { apart: true }), fetch(POSTER).then((answer) => answer.blob())]), lens = createLens({ film: poster, small }), film = createFilm({ still, small, homes: HOMES.map((p) => new THREE.Vector3(...p)), tall: { homes: TALL_HOMES.map((p) => new THREE.Vector3(...p)), size: TALL.size }, face: FACE });
     const bokeh = createGrains({ count: small ? 220 : 520, seed: 31, place: BOKEH });
     room.scene.add(room.light(new THREE.Group().add(lens.lens, film.g)), bokeh.mesh);
     const touch = [lens.glass, lens.body, lens.focus];
@@ -121,7 +122,16 @@ export default {
         lens.set(ctx, { turn: live.turn, opening: live.opening, soft: clamp(Math.abs(live.turn) * 1.5 - 0.12), whole: smoother(seg(c, ...WHEN.whole)) });
         // the film plays once it truly runs. Until then its still picture stands in
         const reel = c > -0.3 && c < 1.7 ? films.now(APP.film) : null;
-        if (reel && reel.currentTime > 0.05) { moving ??= Object.assign(new THREE.VideoTexture(reel), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }); moving.needsUpdate = true; lens.u.film.value = moving; }
+        if (reel && reel.currentTime > 0.05) {
+          // the still picture is not needed while the film shows, so the card need not keep it
+          if (moving?.image !== reel) {
+            moving?.dispose();
+            moving = Object.assign(new THREE.VideoTexture(reel), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, needsUpdate: true });
+            moving.addEventListener('dispose', () => { moving = null; lens.u.film.value = poster; }); // its video may be gone by the time this is seen again
+            (poster.userData.drop ?? poster.dispose).call(poster);
+          }
+          lens.u.film.value = moving;
+        }
         live.far = openOf(c);
         film.set(ctx, smoother(seg(c, ...WHEN.film)), live.far);
         bokeh.set(ctx);

@@ -73,6 +73,8 @@ export function createTravel({ world, reach, veil, calm, hit }) {
     goToChapter: (id, at = 0) => { const one = world.plan.find((o) => o.id === id); if (one) goTo(one.at + at); },
     stop: () => { flight = null; },
     skipWayIn: () => { opened = 1; },
+    // begins in the middle of the road
+    startAt(p) { place = p; opened = 1; scrollTo(0, reach.scrollAt(p) * H); },
     begin: (now) => { moved = now; },
     get opened() { return opened; },
     get place() { return place; },
@@ -85,7 +87,9 @@ export function createTravel({ world, reach, veil, calm, hit }) {
       if (fall) { falling(dt); if (fall) return place; }
       if (!calm) return follow(now, dt);
       opened = 1;
-      return (place = stills[clamp(Math.round(scrolled() / STILL_STEP), 0, stills.length - 1)]);
+      place = stills[clamp(Math.round(scrolled() / STILL_STEP), 0, stills.length - 1)];
+      world.ready(place);
+      return place;
     },
   };
 }

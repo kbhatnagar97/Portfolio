@@ -70,7 +70,9 @@ export async function makeMan() {
   const found = await open();
   if (!found) return null;
   const { file, body } = found, { frames, corners } = file, count = file.bones.length;
-  const geometry = body.clone(), colors = new Uint8Array(corners * 6);
+  // nobody changes his shape, so every one of him reads the same lists. Only the colors are his own
+  const geometry = new THREE.BufferGeometry().setIndex(body.index), colors = new Uint8Array(corners * 6);
+  for (const [name, list] of Object.entries(body.attributes)) geometry.setAttribute(name, list);
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
   const skin = new THREE.SkinnedMesh(geometry, std('#ffffff', { vertexColors: true, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5 }));
   skin.material.userData.shard = new THREE.Color('#d8443a');

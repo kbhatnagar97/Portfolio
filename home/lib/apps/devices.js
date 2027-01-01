@@ -44,7 +44,6 @@ function screen(width, height, radius, draw, px) {
   const map = paint(px, Math.round((px * height) / width), draw);
   const lit = std('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.55, roughness: 0.35 });
   lit.userData.grains = 5;
-  lit.userData.asLight = (color) => (Math.max(color.r, color.g, color.b) < 0.03 ? color.set('#0a2a6e') : color.multiplyScalar(1.6));
   return new THREE.Mesh(g, lit);
 }
 

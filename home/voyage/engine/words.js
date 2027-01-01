@@ -30,7 +30,7 @@ function split(text, by) {
 }
 
 export function createWords(root, { act, calm }) {
-  const beats = [];
+  const beats = [], sections = new Map();
 
   const partOf = ([kind, content], beat, moving) => {
     if (kind === 'actions') {
@@ -66,7 +66,7 @@ export function createWords(root, { act, calm }) {
       const s = el.style;
       if (off <= 0) { s.transform = ''; s.opacity = ''; s.filter = ''; return; }
       const sign = leaving ? -1 : 1, far = part.soft ? 0.5 : 1;
-      s.transform = `translate3d(${(x * off * sign * far).toFixed(3)}em, ${(y * off * sign * far).toFixed(3)}em, 0)${turn ? ` rotate(${(turn * off * sign).toFixed(1)}deg)` : ''}${z ? ` scale(${Math.max(0.01, 1 + z * off * (leaving ? 1.2 : 1)).toFixed(3)})` : ''}`;
+      s.transform = `translate(${(x * off * sign * far).toFixed(3)}em, ${(y * off * sign * far).toFixed(3)}em)${turn ? ` rotate(${(turn * off * sign).toFixed(1)}deg)` : ''}${z ? ` scale(${Math.max(0.01, 1 + z * off * (leaving ? 1.2 : 1)).toFixed(3)})` : ''}`;
       s.opacity = masked && !part.soft ? '' : (1 - off).toFixed(3);
       s.filter = blur && !calm ? `blur(${(blur * off).toFixed(1)}px)` : '';
     });
@@ -77,6 +77,8 @@ export function createWords(root, { act, calm }) {
     add(chapter, list) {
       const section = make('section', 'chapter');
       section.dataset.chapter = chapter;
+      section.hidden = true;
+      sections.set(chapter, section);
       root.append(section);
       for (const beat of list) {
         const el = make('div', `beat at-${beat.place || 'c'} phone-${beat.phone || beat.place || 'c'} ${beat.className || ''}`), moving = [], enter = beat.enter || 'up', leave = beat.leave || enter;
@@ -90,6 +92,9 @@ export function createWords(root, { act, calm }) {
     },
     // clocks: chapter id to its clock, for the chapters on screen
     set(clocks, ctx) {
+      // Only the words of these chapters are laid out. The page's colors change with every picture, and then the browser works out the look of every word again:
+      // with all of them laid out, Safari held on to megabytes more for each second of scrolling
+      for (const [chapter, section] of sections) if (section.hidden !== !(chapter in clocks)) section.hidden = !section.hidden;
       for (const b of beats) {
         const c = clocks[b.chapter], [from, to] = b.at, first = b.in ?? 0.32, last = b.out ?? 0.26;
         // the opening words arrive by themselves, not by scrolling

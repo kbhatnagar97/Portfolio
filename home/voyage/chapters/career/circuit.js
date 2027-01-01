@@ -1,7 +1,8 @@
 // The floodlit circuit that winds up a hill, one stretch of road for each part of a career. The lie of the land and what stands beside it
 // come from the first page (lib/circuit). New here: a wet road that mirrors the lamps, boards in the page's own letters, and the engraved ring.
 import * as THREE from 'three';
-import { V, std, canvas, tex, rng, lerp, clamp, seg } from '../../../lib/kit.js';
+import { V, std, rng, lerp, clamp, seg } from '../../../lib/kit.js';
+import { painted } from '../../../lib/painted.js';
 import { mesh, many, rbox, metal } from '../../../lib/bits.js';
 import { group, herd, picture, bar } from '../../../lib/machines/workshop.js';
 import { fuse } from '../../../lib/fuse.js';
@@ -16,60 +17,48 @@ const LAMPS = 26; // how many masts the wet road can mirror
 const GLOW = 3.2; // the light the ring throws on the road
 
 // where water stands on a wet road: smooth in the picture of roughness, dark in the picture of color
-function puddles(x, y, w, h, random) {
+function puddles(x, w, h, random, rough) {
   for (let i = 0; i < 60; i++) {
-    const px = random() * w, py = random() * h, rx = (0.05 + random() * 0.16) * w, ry = rx * (1.2 + random() * 2.4);
-    const pool = y.createRadialGradient(px, py, 0, px, py, rx), dark = x.createRadialGradient(px, py, 0, px, py, rx);
-    pool.addColorStop(0, 'rgba(18,18,18,.95)'); pool.addColorStop(0.7, 'rgba(18,18,18,.6)'); pool.addColorStop(1, 'rgba(18,18,18,0)');
-    dark.addColorStop(0, 'rgba(0,0,0,.38)'); dark.addColorStop(1, 'rgba(0,0,0,0)');
-    for (const [ctx, fill] of [[y, pool], [x, dark]]) {
-      ctx.save(); ctx.translate(px, py); ctx.scale(1, ry / rx); ctx.translate(-px, -py);
-      ctx.fillStyle = fill; ctx.fillRect(px - rx, py - rx, rx * 2, rx * 2); ctx.restore();
-    }
+    const px = random() * w, py = random() * h, rx = (0.05 + random() * 0.16) * w, ry = rx * (1.2 + random() * 2.4), pool = x.createRadialGradient(px, py, 0, px, py, rx);
+    if (rough) { pool.addColorStop(0, 'rgba(18,18,18,.95)'); pool.addColorStop(0.7, 'rgba(18,18,18,.6)'); pool.addColorStop(1, 'rgba(18,18,18,0)'); } else { pool.addColorStop(0, 'rgba(0,0,0,.38)'); pool.addColorStop(1, 'rgba(0,0,0,0)'); }
+    x.save(); x.translate(px, py); x.scale(1, ry / rx); x.translate(-px, -py);
+    x.fillStyle = pool; x.fillRect(px - rx, py - rx, rx * 2, rx * 2); x.restore();
   }
 }
 
 // stone grain: small light and dark specks. The strength goes in globalAlpha, because a new color text for every speck is slow
-function grain(x, y, w, h, random, specks) {
+function grain(x, w, h, random, specks, strength) {
   for (let i = 0; i < specks; i++) {
     const shade = random() < 0.5 ? '#ffffff' : '#000000', a = 0.04 + random() * 0.1, px = random() * w, py = random() * h, s = 1 + random() * 2.2;
-    x.fillStyle = y.fillStyle = shade;
-    x.globalAlpha = a; y.globalAlpha = a * 1.6;
-    x.fillRect(px, py, s, s); y.fillRect(px, py, s, s);
+    x.fillStyle = shade;
+    x.globalAlpha = a * strength;
+    x.fillRect(px, py, s, s);
   }
-  x.globalAlpha = y.globalAlpha = 1;
+  x.globalAlpha = 1;
 }
 
 const edges = (ctx, w, h) => { ctx.fillRect(w * 0.027, 0, w * 0.025, h); ctx.fillRect(w * 0.948, 0, w * 0.025, h); };
 const repeating = (map) => { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 16; return map; };
+const roadPicture = (small, paint, color) => repeating(painted(small ? 512 : 1024, small ? 1024 : 2048, paint, { color }));
 
-// what every wet road has, whatever its color: puddles, grain and the line where everyone brakes, painted on glass, and how rough it all is
-function wear(small) {
-  const w = small ? 512 : 1024, h = w * 2, [glass, x] = canvas(w, h), [r, y] = canvas(w, h), random = rng(12);
-  y.fillStyle = '#8c8c8c';
-  y.fillRect(0, 0, w, h);
-  puddles(x, y, w, h, random);
-  grain(x, y, w, h, random, small ? 14000 : 52000);
+// what every wet road has, whatever its color: puddles, grain and the line where everyone brakes. rough: as it shows in the picture of roughness, else in the one of color.
+// Both come from the same seed, so a puddle is smooth where it is dark
+function wear(x, w, h, small, rough) {
+  const random = rng(12);
+  puddles(x, w, h, random, rough);
+  grain(x, w, h, random, small ? 14000 : 52000, rough ? 1.6 : 1);
+  if (rough) return;
   for (const at of [0.34, 0.6]) {
     const g = x.createLinearGradient(w * (at - 0.09), 0, w * (at + 0.09), 0);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
   }
-  y.fillStyle = '#b0b0b0';
-  edges(y, w, h);
-  return { glass, rough: repeating(tex(r, false)) };
 }
 
-// wet asphalt of one color with its edge lines, under the wear all roads share. Gives its color and how rough it is
-function asphalt(shade, line, { glass, rough }) {
-  const { width: w, height: h } = glass, [c, x] = canvas(w, h);
-  x.fillStyle = shade;
-  x.fillRect(0, 0, w, h);
-  x.drawImage(glass, 0, 0);
-  x.fillStyle = line;
-  edges(x, w, h);
-  return { map: repeating(tex(c)), rough };
-}
+// how rough a wet road is, the same for all of them
+const roughness = (small) => roadPicture(small, (x, w, h) => { x.fillStyle = '#8c8c8c'; x.fillRect(0, 0, w, h); wear(x, w, h, small, true); x.fillStyle = '#b0b0b0'; edges(x, w, h); }, false);
+// wet asphalt of one color with its edge lines, under the wear all roads share
+const asphalt = (shade, line, small) => roadPicture(small, (x, w, h) => { x.fillStyle = shade; x.fillRect(0, 0, w, h); wear(x, w, h, small, false); x.fillStyle = line; edges(x, w, h); }, true);
 
 // the lamps of the masts, mirrored in the wet: long streaks toward whoever looks
 function wet(material, lamps) {
@@ -109,14 +98,14 @@ function sign(name, when, figure) {
 
 // short grass, mown in bands
 function turf() {
-  const [c, x] = canvas(512, 512), random = rng(31);
-  x.fillStyle = '#c4c4c4';
-  x.fillRect(0, 0, 512, 512);
-  const greys = Array.from({ length: 256 }, (_, l) => `rgba(${l},${l},${l},.55)`); // the same text again costs the canvas nothing
-  for (let i = 0; i < 26000; i++) { x.fillStyle = greys[Math.floor(120 + random() * 135)]; x.fillRect(random() * 512, random() * 512, 1.5, 3 + random() * 7); }
-  x.fillStyle = 'rgba(255,255,255,.14)';
-  for (let i = 0; i < 4; i++) x.fillRect(0, i * 128, 512, 64);
-  const map = tex(c);
+  const map = picture(512, 512, (x) => {
+    const random = rng(31), greys = Array.from({ length: 256 }, (_, l) => `rgba(${l},${l},${l},.55)`); // the same text again costs the canvas nothing
+    x.fillStyle = '#c4c4c4';
+    x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 26000; i++) { x.fillStyle = greys[Math.floor(120 + random() * 135)]; x.fillRect(random() * 512, random() * 512, 1.5, 3 + random() * 7); }
+    x.fillStyle = 'rgba(255,255,255,.14)';
+    for (let i = 0; i < 4; i++) x.fillRect(0, i * 128, 512, 64);
+  });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(3, 2.2);
   return map;
@@ -151,7 +140,7 @@ export async function createCircuit(stops, { small = false, place }) {
   const mastAt = Array.from({ length: 30 }, (_, i) => (i + 0.35) / 30).filter((t) => t > 0.01 && stops.every((s) => Math.abs(t - s.a - 0.016) > 0.007)), across = (t) => (t < pitsEnd ? -1.95 : -1.02), tops = mastAt.map((t) => beside(t, across(t), side.MAST * 0.45)), light = lamplight(tops);
   const heads = mastAt.map((t) => beside(t, across(t) + 0.2, side.MAST + 0.02)), lampsInWorld = { value: Array.from({ length: LAMPS }, (_, i) => (heads[i] || V(0, -999, 0)).clone().applyMatrix4(place)) };
   const lit = (r, gr, b) => (p) => { const l = light(p); return [r * l, gr * l, b * l]; };
-  const surface = ({ map, rough }, more) => wet(std('#ffffff', { map, roughnessMap: rough, roughness: 1, vertexColors: true, envMapIntensity: 1.4, ...more }), lampsInWorld);
+  const rough = roughness(small), surface = (map) => wet(std('#ffffff', { map, roughnessMap: rough, roughness: 1, vertexColors: true, envMapIntensity: 1.4 }), lampsInWorld);
 
   // ---- ground and road ----
   const grass = std('#ffffff', { map: turf(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), n = small ? 700 : 1500;
@@ -164,9 +153,7 @@ export async function createCircuit(stops, { small = false, place }) {
   g.add(mesh(new THREE.CircleGeometry(36, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: land, transparent: true, depthWrite: false }), 0, FOOT - 0.02, 0));
 
   await breath();
-  const worn = wear(small);
-  await breath();
-  const plain = asphalt('#2b3331', WHITE, worn), last = asphalt('#7a6418', '#fff6cf', worn), roads = [];
+  const plain = asphalt('#2b3331', WHITE, small), last = asphalt('#7a6418', '#fff6cf', small), roads = [];
   for (const [i, s] of stops.entries()) { await breath(); const from = i ? s.a : -0.05, road = new THREE.Mesh(strip({ from, to: s.b, n: Math.ceil((s.b - from) * n), across: 6, along: 34, edge: flat(HALF, -HALF), color: lit(1, 1, 1) }), surface(i === stops.length - 1 ? last : plain)); roads.push(road); g.add(road); }
   await breath();
   // the pit lane beside the first stretch, with its painted boxes

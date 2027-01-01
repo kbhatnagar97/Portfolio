@@ -1,6 +1,7 @@
 // What stands on the zodiac band: for each of the twelve signs a field of enamel, and on it the sign's mark and its name in raised brass. Degrees are numbered above.
 // It is painted soft on purpose. The shader cuts it at its middle grey, so the edges stay clean at any distance and a little slope is left for the light.
 import * as THREE from 'three';
+import { empty, painted } from '../../../lib/painted.js';
 import { SIGNS } from './ephemeris.js';
 
 // one color of enamel for each sign: fire warm, earth green, air pale and blue, water deep
@@ -29,9 +30,9 @@ const HALF = 6, RAISED = '#ff0000', GLASS = '#00ff00', SOFT = 0.0045; // how sof
 
 // wide: pixels for half of the ring. long, high: the size of that half on the band, in the scene's measure
 export function paintBand({ wide = 4096, tall = 512, long, high }) {
-  const maps = [0, 1].map((half) => {
-    const sharp = document.createElement('canvas'), x = sharp.getContext('2d'), u = wide / long, cell = long / HALF;
-    Object.assign(sharp, { width: wide, height: tall });
+  // one half of the ring. s: the brush of the soft picture that is kept
+  const paint = (half) => (s) => {
+    const sharp = Object.assign(document.createElement('canvas'), { width: wide, height: tall }), x = sharp.getContext('2d'), u = wide / long, cell = long / HALF;
     x.fillStyle = '#000';
     x.fillRect(0, 0, wide, tall);
     // from here on the pen works in the scene's measure, x along the band and y up across it
@@ -72,14 +73,17 @@ export function paintBand({ wide = 4096, tall = 512, long, high }) {
       x.fill();
       for (const tens of [10, 20]) write(String(tens), left + (tens / 30) * cell, ACROSS.numbers * high, high * 0.08, 600, 'Archivo');
     }
-    const soft = document.createElement('canvas'), s = soft.getContext('2d');
-    Object.assign(soft, { width: wide, height: tall });
     s.filter = `blur(${Math.max(1, SOFT * tall).toFixed(1)}px)`;
     s.drawImage(sharp, 0, 0);
-    const map = new THREE.CanvasTexture(soft);
-    map.colorSpace = THREE.NoColorSpace;
+    empty(sharp);
+  };
+  return [0, 1].map((half) => {
+    const map = painted(wide, tall, paint(half), { color: false });
+    // the shader reads red and green only, so the card keeps two numbers a dot and not four
+    map.format = THREE.RGFormat;
     map.anisotropy = 16;
+    // painting a half again takes 30 ms and more, too long while someone scrolls. So the card keeps it when the stop is far, and only the canvas goes
+    map.userData.drop = () => {};
     return map;
   });
-  return maps;
 }

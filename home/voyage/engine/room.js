@@ -5,11 +5,12 @@ import { createLettering } from './lettering.js';
 import { clamp, drift, lerp } from './clock.js';
 
 const SHADOW = 7; // how far from the middle the shadows reach
+const PHONE_SHARP = 400; // dots for the height of a line of giant letters on a phone, where a line is never wider than the screen's own dots
 
 // rows: [{ text, high, at: [x, y, z], glide: [from, to], color, over: [from, to] on the clock, speed: how far it drifts by itself in a second, ...how the letters look (see lettering.js) }]
 export function createRoom({ stock, small, rows = [], studio = {}, power = 1, key = '#ffffff', keyPower = 2.6, from = [-4, 7, 6], shadow = 0.5, reach = SHADOW }) {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(key, keyPower);
-  scene.environment = stock.room(studio);
+  stock.dress(scene, studio);
   scene.environmentIntensity = power;
   sun.position.set(...from);
   sun.castShadow = true;
@@ -22,7 +23,7 @@ export function createRoom({ stock, small, rows = [], studio = {}, power = 1, ke
   scene.add(sun, sun.target);
 
   const lines = rows.map(({ at = [0, 0, -9], glide = [6, -6], over = [0, 1], speed = 0.05, text, ...looks }) => {
-    const row = createLettering(text, looks);
+    const row = createLettering(text, { ...(small && { sharp: PHONE_SHARP }), ...looks });
     row.mesh.position.set(...at);
     row.mesh.renderOrder = -1;
     scene.add(row.mesh);

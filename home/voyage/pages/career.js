@@ -23,7 +23,7 @@ const study = () => `
   <h2>Where I studied</h2>
   ${EDU.map((e) => `<h3>${escape(e.institution)}</h3><p>${escape([e.degree, e.duration].join(', '))}.${e.grade ? ` ${escape(e.grade)}.` : ''}${e.minor ? ` ${escape(e.minor)}.` : ''}</p>`).join('')}
   <h3>Leading things at college</h3>${list(PROFILE.leadership)}
-  <div class="papers">${EDU.flatMap((e) => e.certificates || []).map((src, i) => picture(src, STUDY_PICTURES[i] || 'Certificate')).join('')}${picture('home/img/e-power.jpg', 'Power plant internship certificate')}</div>`;
+  <div class="papers">${EDU.flatMap((e) => e.certificates || []).map((src, i) => picture(src, STUDY_PICTURES[i] || 'Certificate')).join('')}${picture('home/img/e-power.webp', 'Power plant internship certificate')}</div>`;
 
 // oldest first, the way the road runs. Being tech lead is a part of the second engineer role
 const [three, two, one, intern] = ROLE;

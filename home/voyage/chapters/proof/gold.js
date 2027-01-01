@@ -150,6 +150,7 @@ export async function createGold(renderer, { part = 0.62, steps = [72, 26], edge
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...SHOW, uniforms: { map: value(target.texture), deep: value(1) }, transparent: true, depthWrite: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
+  mesh.userData.holds = [target, scene];
   const turn = new THREE.Matrix4();
   const draw = () => {
     renderer.toneMapping = THREE.NoToneMapping;

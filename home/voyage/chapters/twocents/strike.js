@@ -1,6 +1,8 @@
 // The two dies of the coin, drawn as heights: white stands high, black lies low.
 // Heads is the show's own cartoon presenter (the cut-paper man from lib/machines/twocents.js) with the show's name round him. Tails is a big 2 over the paper sun.
 // What is drawn here is how high the metal stands, so a round thing is painted as a soft swell, never as an outline.
+import { empty } from '../../../lib/painted.js';
+
 const TAU = Math.PI * 2;
 const FIELD = 0.2, RIM = 0.9; // how high the flat of the coin and its raised rim stand
 const FACE = 'Archivo, system-ui, sans-serif';
@@ -10,8 +12,8 @@ const gray = (level) => { const v = Math.round(level * 255); return `rgb(${v},${
 // One die. Each thing is drawn on a sheet of its own, softened, and pressed onto the die.
 // how: 'raise' lifts the die to the sheet where the sheet stands higher, 'cut' presses it down to the sheet, 'add' swells and 'dig' sinks it by what the sheet says
 const WAYS = { raise: ['#000', 'lighten'], cut: ['#fff', 'darken'], add: ['#000', 'lighter'], dig: ['#000', 'difference'] };
-function die(n) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: n, height: n }), x = canvas.getContext('2d');
+// x: the brush of the die's own canvas, n dots wide and high. done: the sheets are only needed while it is struck
+function die(x, n) {
   const sheet = Object.assign(document.createElement('canvas'), { width: n, height: n }), s = sheet.getContext('2d'), small = document.createElement('canvas'), q = small.getContext('2d');
   x.fillStyle = gray(FIELD);
   x.fillRect(0, 0, n, n);
@@ -39,7 +41,7 @@ function die(n) {
     x.globalCompositeOperation = blend;
     x.drawImage(sheet, 0, 0);
   };
-  return { canvas, strike };
+  return { strike, done() { empty(sheet); empty(small); } };
 }
 
 // A soft volume: highest in the middle and falling away ever more steeply toward its edge, as a ball pressed half into the metal does.
@@ -88,8 +90,8 @@ const common = (strike, top, bottom) => {
 };
 
 // the presenter as a medal would show him: head, hair, coat and tie are round volumes that swell out of the field, not outlines
-export function heads(n) {
-  const { canvas, strike } = die(n);
+export function heads(x, n) {
+  const { strike, done } = die(x, n);
   common(strike, 'TWO CENTS DAILY', 'ONE QUESTION A DAY');
   // a faint ring of rays behind him, struck low
   strike(0.3, 8, (s) => { for (let i = 0; i < 36; i++) { s.save(); s.rotate((i / 36) * TAU); s.beginPath(); s.moveTo(0.33, 0); s.lineTo(0.6, -0.012); s.lineTo(0.6, 0.012); s.fill(); s.restore(); } });
@@ -115,12 +117,12 @@ export function heads(n) {
   strike(0.3, 6, (s) => { for (const side of [-1, 1]) disc(s, side * 0.1, y + 0.105, 0.03); }, 'dig');
   strike(0.05, 8, (s) => { s.lineWidth = 0.018; s.lineCap = 'round'; for (const side of [-1, 1]) { s.beginPath(); s.arc(side * 0.1, y + 0.1, 0.066, Math.PI * (side > 0 ? 0.22 : 0.48), Math.PI * (side > 0 ? 0.52 : 0.78)); s.stroke(); } }, 'add');
   strike(0.22, 6, (s) => { s.lineWidth = 0.017; s.lineCap = 'round'; s.beginPath(); s.arc(0, y + 0.03, 0.095, Math.PI * 1.17, Math.PI * 1.83); s.stroke(); }, 'dig');
-  return canvas;
+  done();
 }
 
 // a big 2 over the sun of the show's paper theatre
-export function tails(n) {
-  const { canvas, strike } = die(n);
+export function tails(x, n) {
+  const { strike, done } = die(x, n);
   common(strike, 'A SIDE TAKEN', 'TWO CENTS');
   strike(0.34, 8, (s) => { s.beginPath(); for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU, r = i % 2 ? 0.44 : 0.615; s.lineTo(Math.cos(a) * r, Math.sin(a) * r); } s.fill(); });
   strike(0.28, 6, (s) => { s.lineWidth = 0.006; for (let i = 0; i < 9; i++) { s.beginPath(); s.arc(0, 0, 0.1 + i * 0.038, 0, TAU); s.stroke(); } }, 'cut');
@@ -128,5 +130,5 @@ export function tails(n) {
   const two = (s, u) => { inPixels(s, u); s.font = `800 ${0.98 * u}px ${FACE}`; s.textAlign = 'center'; s.textBaseline = 'alphabetic'; s.fillText('2', 0, 0.345 * u); s.restore(); };
   strike(0.62, 44, two);
   strike(0.9, 20, two);
-  return canvas;
+  done();
 }

@@ -132,7 +132,7 @@ export default {
     { at: [3.76, 3.94], side: 'r', reach: 60, on: (out, ctx, live) => out.copy(live.spots.fan), lines: () => [part(4), `fan ${stage.rpm.toFixed(0)} turns a minute`] },
   ],
 
-  async build({ renderer, stock, small, calm, act: go }) {
+  async build({ stock, small, calm, act: go }) {
     if (!document.querySelector('link[href$="robots.css"]')) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./robots.css', import.meta.url).href }));
     const room = createRoom({ stock, small, studio: { top: 5, side: 2.6, amb: '#9aa0a6' }, keyPower: 2.5, from: [-4, 7, 6], shadow: 0.55, reach: 5.5 }), { scene } = room;
     await loadBody();
@@ -149,12 +149,11 @@ export default {
       robots.push({ robot, member, tool: createTool(member.tool, member.accent, robot), look: [0, 0], aside: 0, at: robot.root.position.clone() });
     }
     await breath();
-    const inside = await createInside();
+    const inside = await createInside({ small });
     await breath();
     const carrier = createCarrier({ small }), glass = createGlass();
     scene.add(carrier.robot.root, glass.mesh);
     carrier.robot.mesh.castShadow = !small;
-    renderer.initTexture(carrier.robot.u.atlas.value); // or the first frame of the way out stalls on it
     const fit = (i) => { stage.chosen = i; inside.fit(robots[i].robot, crew[i].labels, 3 + i, [`${crew[i].number} ${crew[i].call.toUpperCase()}`, `${crew[i].steps} STEPS`]); };
     fit(0);
     stage.choose = (i) => { if (stage.clock > CHOOSE_UNTIL) return; fit(i); stage.picked = true; stage.pickedAt = stage.clock; go({ to: 'robots', at: OPEN.from - 0.08 }); };

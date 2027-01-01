@@ -1,6 +1,7 @@
 // The two ends of the chat: one clean lit screen at each tower, with the name of one AI on it and no device around it.
 // The talk on it is live: the first screen shows the lines as they leave, the second the same lines as they arrive.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { roundedBox } from '../../../lib/rounded.js';
 import { SPAN } from './bridge.js';
 import { tag, TAG_SIZE } from './capsules.js';
@@ -11,20 +12,23 @@ const FRAME = 0.07, HEAD = 0.3, SHARP = 480, POP = 0.45; // the edge around the 
 const PAPER = '#f1e7c6';
 const ROWS = 3, PITCH = 0.45, GROW = 1.1, EDGE = 0.1; // lines shown at once, how far apart, how much bigger than on a capsule, how far from the side
 
-function headPicture(who, color, family) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: PANEL.wide * SHARP, height: PANEL.high * SHARP }), c = canvas.getContext('2d'), band = HEAD * SHARP;
-  c.fillStyle = PAPER; c.fillRect(0, 0, canvas.width, canvas.height);
-  c.fillStyle = color; c.fillRect(0, 0, canvas.width, band);
+const headPicture = (who, color, family) => painted(PANEL.wide * SHARP, Math.floor(PANEL.high * SHARP), (c, wide, high) => {
+  const band = HEAD * SHARP;
+  c.fillStyle = PAPER; c.fillRect(0, 0, wide, high);
+  c.fillStyle = color; c.fillRect(0, 0, wide, band);
   c.textBaseline = 'middle';
   c.fillStyle = '#ffffff'; c.font = `800 ${band * 0.52}px ${family}`; c.fillText(who, band * 0.42, band * 0.54);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  return map;
+});
+
+// every line of a talk as a pill, as [mine, words]. Both screens show the same talk, so they share these
+export function bubblesOf(talk) {
+  const family = getComputedStyle(document.body).fontFamily;
+  return talk.map(([mine, words]) => ({ mine, map: tag(words, family, mine) }));
 }
 
-// who, color: the AI. talk: every line that crosses, as [mine, words]. shown: the lines on it at first, oldest first. x: where along the bridge it stands. turn: how far it faces along the bridge, toward the lens
-export function createPanel({ who, color, talk, shown, x, turn, paint, steel }) {
-  const g = new THREE.Group(), face = new THREE.Group(), family = getComputedStyle(document.body).fontFamily, bubbles = talk.map(([mine, words]) => ({ mine, map: tag(words, family, mine) }));
+// who, color: the AI. bubbles: every line that crosses (see bubblesOf). shown: the lines on it at first, oldest first. x: where along the bridge it stands. turn: how far it faces along the bridge, toward the lens
+export function createPanel({ who, color, bubbles, shown, x, turn, paint, steel }) {
+  const g = new THREE.Group(), face = new THREE.Group(), family = getComputedStyle(document.body).fontFamily;
   const frame = new THREE.Mesh(roundedBox(PANEL.wide + FRAME * 2, PANEL.high + FRAME * 2, 0.1, 4, 0.045), paint);
   const picture = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.wide, PANEL.high), new THREE.MeshBasicMaterial({ map: headPicture(who, color, family), toneMapped: false }));
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(PANEL.wide * 0.5, 0.035, 0.05), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.4, roughness: 0.3 }));
@@ -40,6 +44,7 @@ export function createPanel({ who, color, talk, shown, x, turn, paint, steel }) 
   g.add(face, ...posts);
   g.position.set(x, PANEL.foot, PANEL.z);
   g.rotation.y = turn;
+  g.userData.holds = bubbles.map(({ map }) => map); // a row shows one at a time, and the others go and come with the stop all the same
   let counted = 0;
   return {
     g,

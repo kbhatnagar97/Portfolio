@@ -1,6 +1,7 @@
 // The planet: one sheet of points that is a drop of molten rock, a newborn world, the real Earth, and at the end a paper map.
 // Everything is one shader, so no stage ever cuts to the next: form, layers, flatten and paper are numbers that slide.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 
 export const RADIUS = 6.4;
 const AIR_TOP = 1.07; // where the air ends, in radii
@@ -180,8 +181,8 @@ const AIR = {
 };
 
 // what the app shows, painted once into one picture: red is cities, green is how near a quake is, blue tells the quakes apart
-function paintData({ cities, quakes }, wide) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: wide / 2 }), x = canvas.getContext('2d'), per = wide / 360;
+const paintData = ({ cities, quakes }, wide) => Object.assign(painted(wide, wide / 2, (x) => {
+  const per = wide / 360;
   const spot = (lat, lon, radius, draw) => { x.save(); x.translate((lon + 180) * per, (90 - lat) * per); x.scale(1 / Math.max(0.25, Math.cos((lat * Math.PI) / 180)), 1); draw(radius * per); x.restore(); };
   x.fillStyle = '#000';
   x.fillRect(0, 0, wide, wide / 2);
@@ -190,10 +191,7 @@ function paintData({ cities, quakes }, wide) {
   for (const [lat, lon] of quakes) spot(lat, lon, 7, (r) => { const g = x.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgb(0,255,0)'); g.addColorStop(1, 'rgb(0,0,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, TAU); x.fill(); });
   x.globalCompositeOperation = 'lighter';
   for (const [lat, lon] of cities) spot(lat, lon, 0.62, (r) => { const g = x.createRadialGradient(0, 0, r * 0.45, 0, 0, r); g.addColorStop(0, 'rgb(255,0,0)'); g.addColorStop(1, 'rgb(0,0,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, TAU); x.fill(); });
-  const map = new THREE.CanvasTexture(canvas);
-  Object.assign(map, { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 8 });
-  return map;
-}
+}, { color: false }), { wrapS: THREE.RepeatWrapping });
 
 // maps: { day, night, clouds, height }, places: { cities, quakes }, and the colors the paper ends in
 export function createGlobe({ maps, noise, places, small, paperLand, paperSea, ink, accent }) {

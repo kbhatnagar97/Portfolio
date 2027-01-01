@@ -1,6 +1,7 @@
 // The little theatre that stands up from the coin once it lies flat: the day's film on one clean screen, the question on strips of paper tape,
 // and the show's cut-paper presenter holding out a coin. Everything is paper with a white cut edge, as the show draws its cartoons.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { createScreen } from '../../engine/screen.js';
 import { clamp, seg, swing } from '../../engine/clock.js';
 
@@ -8,14 +9,6 @@ const PAPER = { cream: '#f7e7c4', yellow: '#f2b63d', red: '#e2513a', teal: '#2f8
 export const QUESTION = ['Would', 'you', 'take it?']; // the question the old theatre played
 const SCREEN = 3.3; // how tall the film stands: it is what this theatre is for, so it is far larger than the man beside it
 
-const drawing = (w, h, draw) => {
-  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = canvas.getContext('2d');
-  draw(x, w, h);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return map;
-};
 // a sheet of paper cut to the shape that is drawn on it
 const cutout = (map, wide, high) => {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.94, side: THREE.DoubleSide }));
@@ -29,12 +22,14 @@ const cut = (x, edge, shapes) => {
   for (const [color, path] of shapes) { x.fillStyle = color; x.fill(path); }
 };
 
+const probe = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); // only for measuring
+
 // a strip of torn tape with one word on it
 function tape(word, { lit = false, px = 150 } = {}) {
-  const probe = document.createElement('canvas').getContext('2d'), font = `800 ${px}px Archivo, system-ui, sans-serif`;
+  const font = `800 ${px}px Archivo, system-ui, sans-serif`;
   probe.font = font;
   const w = Math.ceil(probe.measureText(word).width + px * 1.1), h = Math.ceil(px * 1.5);
-  const map = drawing(w, h, (x) => {
+  const map = painted(w, h, (x) => {
     const strip = new Path2D(), teeth = 9, top = h * 0.12, low = h * 0.88, dent = px * 0.09;
     strip.moveTo(px * 0.18, top);
     strip.lineTo(w - px * 0.18, top);
@@ -56,7 +51,7 @@ function tape(word, { lit = false, px = 150 } = {}) {
 
 // the presenter, from the old theatre: round head, a sweep of hair, red coat, yellow tie
 function presenter() {
-  const body = drawing(420, 640, (x) => {
+  const body = painted(420, 640, (x) => {
     x.translate(210, 600);
     x.scale(600, -600); // he is drawn about 1 tall, feet at 0, y up
     const p = (draw) => { const path = new Path2D(); draw(path); return path; }, round = (cx, cy, r) => p((q) => q.arc(cx, cy, r, 0, 7));
@@ -74,7 +69,7 @@ function presenter() {
     x.fill(p((q) => q.arc(0, 0.56, 0.04, Math.PI, 0)));
   });
   // the arm that holds the coin out is a sheet of its own, pinned at the shoulder
-  const arm = drawing(120, 300, (x) => {
+  const arm = painted(120, 300, (x) => {
     x.translate(60, 270);
     x.scale(600, -600);
     const sleeve = new Path2D(), hand = new Path2D(), coin = new Path2D();

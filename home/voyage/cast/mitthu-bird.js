@@ -13,6 +13,8 @@ export const TALL = 3.62; // from his soles to the tip of his crest, in his own 
 export const HEAD = [0, 2.26, 0]; // the middle of his head, in his own units
 const MIDDLE = 1.86, REACH = 2.75, SLIM = 1.75; // a ball that holds him with his wings out, and how far he reaches sideways with them folded
 const FULL = 760; // painted this many pixels tall, he has every feather
+// how many shells his coat has, and how fine the pictures on it are: with the coat on his head as fine on a phone as anywhere, for that is what fills the screen
+const COAT = { phone: { layers: 10, fine: { head: [512, 1024], body: [256, 512] } }, laptop: { layers: 12 } };
 const SHELLS_LEAST = 5, FINE_FROM = 40, CLOSE = 4; // the fewest shells a coat keeps, how finely cut a coat must be to have a coarser cut, and how near (in his own units) the lens must be to need the fine one
 
 // how wide a ball looks from a distance, as a slope. From inside or nearly so it is everywhere
@@ -69,8 +71,8 @@ const CARD_FRAGMENT = `precision highp float; in vec2 spot; out vec4 o; uniform 
 
 // One bird for the whole page: he is only ever painted in one place at a time. If his shapes did not arrive, the next asker tries again
 let studio = null;
-const openStudio = (renderer, layers) => (studio ??= (async () => {
-  const rig = await makeRig(renderer, LOOKS.a, { layers }), scene = new THREE.Scene(), stand = new THREE.Group(), view = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
+const openStudio = (renderer, coat) => (studio ??= (async () => {
+  const rig = await makeRig(renderer, LOOKS.a, coat), scene = new THREE.Scene(), stand = new THREE.Group(), view = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
   stand.add(rig.root);
   scene.add(stand);
   view.position.set(0, 2, 10);
@@ -93,7 +95,7 @@ const openStudio = (renderer, layers) => (studio ??= (async () => {
 
 // most: the longest side of his picture, in pixels. frame: how the chapter is turned in the world
 export async function createMitthu(renderer, { most = 1600, frame = new THREE.Quaternion(), small = false } = {}) {
-  const { rig, scene, stand, view, thrift } = await openStudio(renderer, small ? 10 : 12);
+  const { rig, scene, stand, view, thrift } = await openStudio(renderer, small ? COAT.phone : COAT.laptop);
 
   const g = new THREE.Group(), feet = new THREE.Group(), value = (v) => ({ value: v });
   const picture = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
@@ -102,6 +104,7 @@ export async function createMitthu(renderer, { most = 1600, frame = new THREE.Qu
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: CARD_VERTEX, fragmentShader: CARD_FRAGMENT, uniforms, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
   card.frustumCulled = false;
   feet.add(card);
+  feet.userData.holds = [scene, picture]; // nobody far away from him pays for his studio
   g.add(feet);
 
   const heart = new THREE.Vector3(), size = new THREE.Vector3(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), mid = new THREE.Vector3(), clear = new THREE.Color(), pixels = new THREE.Vector2(), crop = new THREE.Matrix4(), back = frame.clone().invert();

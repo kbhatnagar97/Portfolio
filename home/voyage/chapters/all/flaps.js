@@ -1,5 +1,6 @@
 // Split flaps: every character is a card on a hinge that falls with weight. All of them are one mesh, each cell an instance that reads its letters from one sheet of glyphs.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 
 export const GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&.-+/'";
 export const LAMP = GLYPHS.length; // one more card: a green lamp, for what is live
@@ -13,36 +14,32 @@ export const glyphOf = (char) => { const i = GLYPHS.indexOf(char.toUpperCase());
 
 // white print on black, the lamp in the green channel. Every glyph keeps clear of its cell's edge, so neighbours never bleed
 function sheetOf(cell) {
-  const w = cell, h = cell * 1.5, canvas = Object.assign(document.createElement('canvas'), { width: w * ACROSS, height: h * DOWN }), x = canvas.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, canvas.width, canvas.height);
-  x.textAlign = 'center';
-  x.textBaseline = 'alphabetic';
-  x.fillStyle = '#f00';
-  for (let i = 1; i < GLYPHS.length; i++) {
-    const cx = (i % ACROSS + 0.5) * w, top = Math.floor(i / ACROSS) * h;
-    let size = h * 0.92;
-    x.font = `660 ${size}px Archivo`;
-    x.fontStretch = 'condensed';
-    const fits = (w * 0.8) / x.measureText(GLYPHS[i]).width;
-    if (fits < 1) { size *= fits; x.font = `660 ${size}px Archivo`; }
-    x.save();
-    x.translate(cx, top + h * 0.5 + h * 0.92 * 0.355);
-    x.scale(size / (h * 0.92), 1); // a wide letter is squeezed, never shrunk: every card keeps the same height of print
-    x.font = `660 ${h * 0.92}px Archivo`;
-    x.fillText(GLYPHS[i], 0, 0);
-    x.restore();
-  }
-  x.fillStyle = '#0f0';
-  x.beginPath();
-  x.arc((LAMP % ACROSS + 0.5) * w, (Math.floor(LAMP / ACROSS) + 0.5) * h, w * 0.27, 0, Math.PI * 2);
-  x.fill();
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.NoColorSpace;
-  map.anisotropy = 8;
-  map.generateMipmaps = true;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  return map;
+  const w = cell, h = cell * 1.5;
+  return painted(w * ACROSS, h * DOWN, (x, wide, high) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, wide, high);
+    x.textAlign = 'center';
+    x.textBaseline = 'alphabetic';
+    x.fillStyle = '#f00';
+    for (let i = 1; i < GLYPHS.length; i++) {
+      const cx = (i % ACROSS + 0.5) * w, top = Math.floor(i / ACROSS) * h;
+      let size = h * 0.92;
+      x.font = `660 ${size}px Archivo`;
+      x.fontStretch = 'condensed';
+      const fits = (w * 0.8) / x.measureText(GLYPHS[i]).width;
+      if (fits < 1) { size *= fits; x.font = `660 ${size}px Archivo`; }
+      x.save();
+      x.translate(cx, top + h * 0.5 + h * 0.92 * 0.355);
+      x.scale(size / (h * 0.92), 1); // a wide letter is squeezed, never shrunk: every card keeps the same height of print
+      x.font = `660 ${h * 0.92}px Archivo`;
+      x.fillText(GLYPHS[i], 0, 0);
+      x.restore();
+    }
+    x.fillStyle = '#0f0';
+    x.beginPath();
+    x.arc((LAMP % ACROSS + 0.5) * w, (Math.floor(LAMP / ACROSS) + 0.5) * h, w * 0.27, 0, Math.PI * 2);
+    x.fill();
+  }, { color: false });
 }
 
 // three sheets a cell: the upper half standing, the lower half hanging, and the card that falls from one to the other
@@ -97,6 +94,7 @@ export function createFlaps({ cells, small, envPower = 1 }) {
 
   const value = (v) => ({ value: v }), u = { flapTime: value(0), ride: value(new THREE.Vector3()), lift: value(new THREE.Vector2(-9, 0)), sheet: value(sheetOf(small ? 128 : 256)) };
   const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: true, envMapIntensity: envPower });
+  material.userData.holds = [u.sheet.value]; // only the shader knows of the sheet
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader

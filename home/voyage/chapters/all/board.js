@@ -1,5 +1,6 @@
 // The body of the board: a dark metal slab with a brushed frame, rails between the lines, lit keys at its foot, and the carriage that rides down beside the list with the counts and one picture.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COLUMNS, ROWS } from './plan.js';
@@ -13,34 +14,26 @@ const box = (w, h, d, x, y, z, round = 0.04) => roundedBox(w, h, d, 3, Math.min(
 
 // fine streaks, as on metal that was brushed one way
 function brushed() {
-  const size = 512, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = canvas.getContext('2d');
-  x.fillStyle = '#808080';
-  x.fillRect(0, 0, size, size);
-  let seed = 5;
-  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const greys = Array.from({ length: 256 }, (_, shade) => `rgb(${shade},${shade},${shade})`); // the same text again costs the canvas nothing
-  for (let i = 0; i < 5200; i++) {
-    x.fillStyle = greys[Math.round(70 + random() * 120)];
-    x.globalAlpha = 0.08 + random() * 0.22;
-    x.fillRect(random() * size - 120, random() * size, 60 + random() * 320, 0.6 + random() * 1.4);
-  }
-  const map = new THREE.CanvasTexture(canvas);
+  const map = painted(512, 512, (x, size) => {
+    x.fillStyle = '#808080';
+    x.fillRect(0, 0, size, size);
+    let seed = 5;
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const greys = Array.from({ length: 256 }, (_, shade) => `rgb(${shade},${shade},${shade})`); // the same text again costs the canvas nothing
+    for (let i = 0; i < 5200; i++) {
+      x.fillStyle = greys[Math.round(70 + random() * 120)];
+      x.globalAlpha = 0.08 + random() * 0.22;
+      x.fillRect(random() * size - 120, random() * size, 60 + random() * 320, 0.6 + random() * 1.4);
+    }
+  }, { color: false });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(1, 3);
-  map.anisotropy = 8;
   return map;
 }
 
 // words painted on a plate or lit from inside a key
-function lettered(wide, high, draw, sharp = 180) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(wide * sharp), height: Math.round(high * sharp) }), x = canvas.getContext('2d');
-  x.scale(sharp, sharp);
-  draw(x);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return map;
-}
+const SHARP = 180; // dots for one unit of the board
+const lettered = (wide, high, draw) => painted(wide * SHARP, high * SHARP, (x) => { x.scale(SHARP, SHARP); draw(x); });
 const type = (x, text, at, y, size, { weight = 600, stretch = 'condensed', color = '#d9d4c6', align = 'left', space = 0.06, family = 'Archivo' } = {}) => {
   x.font = `${weight} ${size}px ${family}`;
   x.fontStretch = stretch;
@@ -51,7 +44,7 @@ const type = (x, text, at, y, size, { weight = 600, stretch = 'condensed', color
   x.fillText(text, at, y);
 };
 
-export async function createBoard(plan, { small }) {
+export async function createBoard(plan, { small, phone }) {
   const group = new THREE.Group(), { outer, left, right, top, bottom, stepY, car, keys, picture } = plan, [mx, my] = plan.middle, [wide, high] = plan.size, streaks = brushed();
   await breath();
   const steel = new THREE.MeshStandardMaterial({ color: '#33363c', metalness: 0.92, roughness: 0.42, roughnessMap: streaks, bumpMap: streaks, bumpScale: 0.35 });
@@ -139,7 +132,7 @@ export async function createBoard(plan, { small }) {
   // rollers that hold it to its two rods
   for (const y of [-0.5, -car.high + 0.5]) for (const x of [0.45, car.wide - 0.45]) shell.push(new THREE.CylinderGeometry(0.16, 0.16, 0.2, 20).rotateZ(Math.PI / 2).translate(x, y, car.z - 0.36));
   ride.add(new THREE.Mesh(mergeGeometries(shell.map((g) => (g.index ? g.toNonIndexed() : g))), steel), new THREE.Mesh(mergeGeometries(wells), pit));
-  const canvas = Object.assign(document.createElement('canvas'), { width: small ? 512 : 1024, height: Math.round((small ? 512 : 1024) * (1 + CAPTION)) }), shown = new THREE.CanvasTexture(canvas);
+  const canvas = Object.assign(document.createElement('canvas'), { width: phone ? 512 : 1024, height: Math.round((phone ? 512 : 1024) * (1 + CAPTION)) }), shown = new THREE.CanvasTexture(canvas);
   shown.colorSpace = THREE.SRGBColorSpace;
   shown.anisotropy = 8;
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(picture.size, picture.size * (1 + CAPTION)).translate(picture.x + picture.size / 2, picture.y - (picture.size * (1 + CAPTION)) / 2, car.z - 0.005), new THREE.MeshBasicMaterial({ map: shown, toneMapped: false }));
@@ -155,14 +148,15 @@ export async function createBoard(plan, { small }) {
   group.add(ride);
 
   // ---- the picture on the carriage: one project at a time, with its name under it ----
-  const pictures = new Map(), pen = canvas.getContext('2d'), W = canvas.width;
+  // Unpacked, a photo takes twenty times the memory of its file. So only the files are kept, and one is unpacked for the moment it is drawn
+  const files = new Map(), pen = canvas.getContext('2d'), W = canvas.width;
   let drawn = null;
-  const paint = (w) => {
-    const img = pictures.get(w.id), ready = img && img.complete && img.naturalWidth;
+  const paint = async (w) => {
+    const file = files.get(w.id), photo = file && (await createImageBitmap(file).catch(() => null));
+    if (drawn !== w) { photo?.close(); return; } // another one was asked for meanwhile
     pen.fillStyle = '#0c0d10';
     pen.fillRect(0, 0, W, canvas.height);
-    if (ready) pen.drawImage(img, 0, 0, W, W);
-    else {
+    if (photo) { pen.drawImage(photo, 0, 0, W, W); photo.close(); } else {
       // no picture of this one: its name, set large on its own color
       const shade = pen.createLinearGradient(0, 0, W, W);
       shade.addColorStop(0, w.accent || '#3a3f48');
@@ -184,7 +178,8 @@ export async function createBoard(plan, { small }) {
     paint(w);
   };
 
-  // the pictures are small: they are all fetched while the first lines are read
-  const fetchAll = (list) => { for (const w of list) if (w.pic && !pictures.has(w.id)) { const img = new Image(); img.onload = () => { if (drawn === w) paint(w); }; img.src = w.pic.replace('home/img/w-', 'home/img/work/'); pictures.set(w.id, img); } };
+  // the files are small: they are all fetched while the first lines are read
+  const arrived = (w, file) => { files.set(w.id, file); if (drawn === w) paint(w); };
+  const fetchAll = (list) => { for (const w of list) if (w.pic) fetch(w.pic.replace('home/img/w-', phone ? 'home/img/work/phone/' : 'home/img/work/')).then((answer) => answer.ok && answer.blob().then((file) => arrived(w, file))).catch(() => {}); };
   return { group, ride, caps, hint, glass, lamp, show, fetchAll };
 }

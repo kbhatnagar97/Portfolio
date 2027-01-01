@@ -1,5 +1,6 @@
 // The lines of text themselves: long bands of light with a sentence running along each, and the grains their letters turn into on the way to the hole.
 import * as THREE from 'three';
+import { painted } from '../../../lib/painted.js';
 import { LIGHT } from '../../engine/picture.js';
 import { createGrains } from '../../engine/grains.js';
 import { AROUND } from '../../cast/hole.js';
@@ -12,32 +13,32 @@ const FACE = 'Instrument Serif';
 const TINTS = ['#ffd9a6', '#fff3e2', '#ffb872', '#cfe1ff'];
 const AWAY = `clamp((${(ROAD_END - 8).toFixed(1)} - P.z) / ${(ROAD_END - 8 - HOLE.z - 30).toFixed(1)}, 0.0, 1.0)`;
 
+const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); // only for measuring
+
 // every sentence once, in two rows of one picture, so the letters stay sharp when the lens is right on them
 function paintLetters(texts, small) {
-  const W = small ? 2048 : 4096, H = W / 2, rowHigh = Math.floor(H / (COUNT * 2)), canvas = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = canvas.getContext('2d');
-  x.font = `400 100px "${FACE}"`;
-  const per = texts.map((t) => x.measureText(t).width / 100), size = Math.floor(Math.min((2 * W - 8) / (Math.max(...per) + GAP), rowHigh / 1.32));
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, W, H);
-  x.fillStyle = '#fff';
-  x.font = `400 ${size}px "${FACE}"`;
-  x.textBaseline = 'alphabetic';
-  const rows = texts.map((text, i) => {
-    const whole = (per[i] + GAP) * size, half = whole / 2;
-    for (const part of [0, 1]) {
-      const top = (i * 2 + part) * rowHigh, left = (GAP * size) / 2 - part * half;
+  const W = small ? 2048 : 4096, H = W / 2, rowHigh = Math.floor(H / (COUNT * 2));
+  pen.font = `400 100px "${FACE}"`;
+  const per = texts.map((t) => pen.measureText(t).width / 100), size = Math.floor(Math.min((2 * W - 8) / (Math.max(...per) + GAP), rowHigh / 1.32));
+  const rounds = texts.map((text, i) => ({ text, i, whole: (per[i] + GAP) * size }));
+  // white on black: how much of a dot is inked is one number, so the card keeps one number a dot
+  const map = painted(W, H, (x) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, W, H);
+    x.fillStyle = '#fff';
+    x.font = `400 ${size}px "${FACE}"`;
+    x.textBaseline = 'alphabetic';
+    for (const { text, i, whole } of rounds) for (const part of [0, 1]) {
+      const top = (i * 2 + part) * rowHigh, left = (GAP * size) / 2 - (part * whole) / 2;
       x.save();
       x.beginPath(); x.rect(0, top, W, rowHigh); x.clip();
       x.fillText(text, left, top + rowHigh * 0.5 + size * 0.33);
       x.beginPath(); x.arc(left - (GAP * size) / 2 + (part ? whole : 0), top + rowHigh * 0.5, size * 0.07, 0, 7); x.fill(); // a dot where one round ends and the next begins
       x.restore();
     }
-    return { top: (i * 2 * rowHigh) / H, high: rowHigh / H, half: half / W, whole: whole / W, long: ((per[i] + GAP) * size * WIDE * 0.6) / rowHigh };
-  });
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.NoColorSpace;
-  map.anisotropy = 8;
-  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  }, { color: false });
+  map.format = THREE.RedFormat;
+  const rows = rounds.map(({ i, whole }) => ({ top: (i * 2 * rowHigh) / H, high: rowHigh / H, half: whole / 2 / W, whole: whole / W, long: (whole * WIDE * 0.6) / rowHigh }));
   return { map, rows };
 }
 

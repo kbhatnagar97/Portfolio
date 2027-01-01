@@ -1,6 +1,7 @@
 // The astronaut who leads the way. Suit model: NASA (see README). The bones, the poses, the cloth and the gold are ours.
 import * as THREE from 'three';
 import { shapes, unfold } from '../../lib/packed.js';
+import { painted } from '../../lib/painted.js';
 import { clamp, createSpring, damp, drift, smooth } from '../engine/clock.js';
 
 const PARENT = { hips: null, chest: 'hips', head: 'chest', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', legL: 'hips', shinL: 'legL', footL: 'shinL', legR: 'hips', shinR: 'legR', footR: 'shinR' };
@@ -111,14 +112,6 @@ const VISOR = {
     }`,
 };
 
-const patchPicture = (paint, w = 512, h = 512) => {
-  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
-  paint(canvas.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-};
 // a piece of cloth sewn on: a sheet bent around the limb
 const sewn = (map, w, h, radius) => {
   const g = new THREE.PlaneGeometry(w, h, 12, 4), p = g.attributes.position;
@@ -150,23 +143,23 @@ export function createSuit({ lamps }) {
 
   // ---- what makes the suit his: the orbit on one shoulder, his name on the chest, one lamp for every app ----
   const on = (bone, mesh, [x, y, z], turn = [0, 0, 0]) => { mesh.position.set(x, y, z).sub(new THREE.Vector3(...data.joints[bone])); mesh.rotation.set(...turn); bones[bone].add(mesh); return mesh; };
-  const orbit = patchPicture((x, w) => {
+  const orbit = painted(512, 512, (x, w) => {
     x.fillStyle = '#10131c'; x.beginPath(); x.arc(w / 2, w / 2, w * 0.48, 0, 7); x.fill();
     x.lineWidth = w * 0.035; x.strokeStyle = '#e0a33e'; x.stroke();
     x.save(); x.translate(w / 2, w / 2); x.rotate(-0.5); x.lineWidth = w * 0.04; x.beginPath(); x.ellipse(0, 0, w * 0.33, w * 0.13, 0, 0, 7); x.stroke(); x.restore();
     x.fillStyle = '#f4f1ea'; x.beginPath(); x.arc(w / 2, w / 2, w * 0.12, 0, 7); x.fill();
     x.fillStyle = '#e0a33e'; x.beginPath(); x.arc(w * 0.76, w * 0.31, w * 0.045, 0, 7); x.fill();
   });
-  const name = patchPicture((x, w, h) => {
+  const name = painted(512, 128, (x, w, h) => {
     x.fillStyle = '#10131c'; x.beginPath(); x.roundRect(4, 4, w - 8, h - 8, 18); x.fill();
     x.lineWidth = 6; x.strokeStyle = '#e0a33e'; x.stroke();
     x.fillStyle = '#f4f1ea'; x.font = `700 ${h * 0.5}px Archivo, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('KSHITIJ', w / 2, h * 0.54, w * 0.86);
-  }, 512, 128);
+  });
   on('chest', sewn(name, 0.15, 0.038, 0.5), [0.002, 1.575, 0.158], [-0.42, 0, 0]);
   on('armL', sewn(orbit, 0.105, 0.105, 0.09), [0.375, 1.455, -0.005], [0, 1.15, 0.62]);
   on('armR', sewn(orbit, 0.105, 0.105, 0.09), [-0.375, 1.455, -0.005], [0, -1.15, -0.62]);
   // his pack, which is what you follow
-  const pack = patchPicture((x, w, h) => {
+  const pack = painted(768, 1152, (x, w, h) => {
     x.strokeStyle = 'rgba(20,22,30,0.34)'; x.lineWidth = 3;
     x.beginPath(); x.roundRect(26, 26, w - 52, h - 52, 60); x.stroke();
     for (const y of [0.13, 0.66]) { x.beginPath(); x.moveTo(26, h * y); x.lineTo(w - 26, h * y); x.stroke(); }
@@ -175,7 +168,7 @@ export function createSuit({ lamps }) {
     for (let i = 0; i < 7; i++) { x.fillRect(w * 0.14, h * (0.74 + i * 0.026), w * 0.27, 6); }
     x.fillStyle = '#e0a33e'; x.fillRect(w * 0.59, h * 0.74, w * 0.27, 12);
     x.fillStyle = '#10131c'; x.font = `800 ${w * 0.085}px Archivo, system-ui, sans-serif`; x.textAlign = 'left'; x.fillText('ORBIT', w * 0.59, h * 0.82); x.font = `500 ${w * 0.036}px "JetBrains Mono", monospace`; x.fillText('8 apps aboard', w * 0.59, h * 0.85);
-  }, 768, 1152);
+  });
   const flat = (map, w, h, rough = 0.7) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, transparent: true, roughness: rough, polygonOffset: true, polygonOffsetFactor: -2 }));
   const BACK = -0.4295;
   on('chest', flat(pack, 0.5, 0.76), [0, 1.545, BACK], [0, Math.PI, 0]);

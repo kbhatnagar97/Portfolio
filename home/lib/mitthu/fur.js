@@ -22,27 +22,35 @@ void main() {
     float m = dot(o, o);
     if (m < best) { best = m; toCentre = o; id = hash33(cell + 17.0); }
   }
-  gl_FragColor = uStrands ? vec4(id.x, sqrt(best) * uCells, id.y, id.z) : vec4(toCentre, id.x);
+  gl_FragColor = uStrands ? vec4(id.x, sqrt(best) * uCells * 0.5, id.y, 1.0) : vec4(d + toCentre, id.x);
 }`;
 
 /** A texture wrapped round a sphere: strand by strand detail, or the tufts that strands gather into. */
 function cellMap(renderer, { cells, strands, size, seed }) {
   const target = new T.WebGLCubeRenderTarget(size, {
-    type: T.HalfFloatType, generateMipmaps: strands,
+    // what a strand is told fits in ten bits. Where the middle of its tuft lies does not
+    ...(strands ? { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2' } : { type: T.HalfFloatType }), generateMipmaps: strands, depthBuffer: false,
     minFilter: strands ? T.LinearMipmapLinearFilter : T.NearestFilter,
     magFilter: strands ? T.LinearFilter : T.NearestFilter,
   });
-  const material = new T.ShaderMaterial({
-    side: T.BackSide, depthTest: false, blending: T.NoBlending,
-    uniforms: { uCells: { value: cells }, uSeed: { value: seed }, uStrands: { value: strands } },
-    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: CELLS,
-  });
-  const scene = new T.Scene();
-  const box = new T.Mesh(new T.BoxGeometry(2, 2, 2), material);
-  scene.add(box);
-  new T.CubeCamera(0.1, 10, target).update(renderer, scene);
-  box.geometry.dispose(); material.dispose();
+  let there = false;
+  const paint = () => {
+    if (there) return;
+    const material = new T.ShaderMaterial({
+      side: T.BackSide, depthTest: false, blending: T.NoBlending,
+      uniforms: { uCells: { value: cells }, uSeed: { value: seed }, uStrands: { value: strands } },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: CELLS,
+    });
+    const scene = new T.Scene(), box = new T.Mesh(new T.BoxGeometry(2, 2, 2), material);
+    scene.add(box);
+    new T.CubeCamera(0.1, 10, target).update(renderer, scene);
+    box.geometry.dispose(); material.dispose();
+    there = true;
+  };
+  paint();
+  // the largest pictures of the whole page: nobody far from him pays for them (voyage/engine/memory.js)
+  Object.assign(target.texture.userData, { again: paint, drop() { target.dispose(); there = false; } });
   return target.texture;
 }
 
@@ -137,10 +145,11 @@ void main() {
   vec4 tuft = textureCube(uTufts, d);
   // Undo the gathering: which strand, rooted where, passes through this point at this height?
   float gather = uGather * vTufted * h * h;
-  vec3 fromCentre = -tuft.xyz;
+  vec3 fromCentre = d - tuft.xyz;
   float reach = length(fromCentre) * uTuftCells / (1.0 - gather);
-  vec3 root = normalize(d + tuft.xyz + fromCentre / (1.0 - gather));
+  vec3 root = normalize(tuft.xyz + fromCentre / (1.0 - gather));
   vec4 strand = textureCube(uStrands, root);
+  strand.g *= 2.0; // kept at half its size, or it would not fit
 
   float tall = mix(0.62, 1.0, strand.r) * mix(1.0, mix(0.70, 1.0, tuft.w) * (1.0 - 0.62 * smoothstep(0.18, 0.78, reach)), vTufted);
   float t = h / tall;
@@ -219,16 +228,17 @@ function wispGeometry(wisps) {
  *   pattern   shader source that defines `vec3 coatColour(vec3 dir)` and its uniforms
  *   blocker   index of the shadow stand-in this form belongs to
  *   hairs     true to show the wisps all over, for forms that are nothing but hair
+ *   fine      dots along each side of the two pictures wrapped round the form: the one of its tufts and the one of its strands
  */
-export function furryMesh(renderer, { skin, wisps }, { pattern, uniforms = {}, blocker = -1, layers = 40, tufts = 10, strands = 74, gather = 0.78, tuftDepth = 0.62, rootShade = 0.44, seed = 1, hairs = false }) {
+export function furryMesh(renderer, { skin, wisps }, { pattern, uniforms = {}, blocker = -1, layers = 40, tufts = 10, strands = 74, gather = 0.78, tuftDepth = 0.62, rootShade = 0.44, seed = 1, hairs = false, fine = [512, 1024] }) {
   const common = { ...lightUniforms(blocker), ...uniforms, uSway: { value: new T.Vector3() }, uRootShade: { value: rootShade } };
   const coat = COAT.replace('//PATTERN', pattern);
   const material = new T.ShaderMaterial({
     ...softEdges,
     uniforms: {
       ...common,
-      uTufts: { value: mapFor(renderer, { cells: tufts, strands: false, size: 512, seed }) },
-      uStrands: { value: mapFor(renderer, { cells: strands, strands: true, size: 1024, seed: seed + 5 }) },
+      uTufts: { value: mapFor(renderer, { cells: tufts, strands: false, size: fine[0], seed }) },
+      uStrands: { value: mapFor(renderer, { cells: strands, strands: true, size: fine[1], seed: seed + 5 }) },
       uTuftCells: { value: tufts }, uGather: { value: gather }, uTuftDepth: { value: tuftDepth },
     },
     vertexShader: VERTEX,

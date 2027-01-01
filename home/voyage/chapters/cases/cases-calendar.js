@@ -62,7 +62,7 @@ export async function createCalendar({ job, films, small }) {
   put(group, block(0.08, HIGH * 0.98, 0.08, 0.02), matte('#2a2420', 0.5), [-0.75, TOP + HIGH * 0.46, -0.62], [0.32, 0.1, 0]);
 
   // her site, playing on one clean screen
-  const film = await createScreen(films, FILM, { still: 'home/img/site-therapy-site.jpg', high: 1.75, ratio: 1.6, corner: 0.03 }), stand = new THREE.Group();
+  const film = await createScreen(films, FILM, { still: 'home/img/site-therapy-site.webp', high: 1.75, ratio: 1.6, corner: 0.03 }), stand = new THREE.Group();
   film.mesh.position.z = 0.036;
   stand.add(film.mesh);
   put(stand, block(film.wide + 0.1, film.high + 0.1, 0.06, 0.03), matte('#1a1b1e', 0.45));

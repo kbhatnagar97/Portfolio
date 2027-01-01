@@ -1,7 +1,7 @@
 // The four things he does, as four objects on plaster columns that climb away into the room. Each is in full light. The one you stand at wakes: wheels turn faster, lamps come on.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HEAD, MONO, VOICE, block, matte, metal, paint, paper, put } from '../cases/cases-kit.js';
+import { HEAD, MONO, VOICE, block, fineFor, matte, metal, paint, paper, put } from '../cases/cases-kit.js';
 import { TAU } from '../../engine/clock.js';
 import { breath } from '../../../lib/breath.js';
 import { FLOOR } from './me-place.js';
@@ -50,10 +50,10 @@ const SCREENS = [
     x.fillStyle = INK.warm; x.beginPath(); x.roundRect(w - 250, 58, 170, 46, 23); x.fill();
   },
 ];
-function panes() {
+function panes(small) {
   const g = new THREE.Group(), card = block(2.0, 1.3, 0.05, 0.02);
   const cards = SCREENS.map((draw, i) => {
-    const picture = paint(1024, 664, draw), last = i === SCREENS.length - 1;
+    const picture = paint(1024, 664, draw, { fine: fineFor(small) }), last = i === SCREENS.length - 1;
     const material = last ? new THREE.MeshStandardMaterial({ map: picture, emissiveMap: picture, emissive: '#ffffff', emissiveIntensity: 0.5, roughness: 0.22 }) : paper(picture, { roughness: i ? 0.5 : 0.92 });
     const mesh = put(g, card, material, [(i - 1) * 0.34, 0, (i - 1) * 0.5], [-0.07, 0, 0]);
     return { mesh, material, last };
@@ -68,14 +68,8 @@ function panes() {
 }
 
 // ---- 2. 3D and data: the Earth on a brass ring, turning ----
-// on a phone the little globe is a few hundred dots wide: half the map is all it can show, and it comes unpacked off the main thread
-async function phoneEarth(stock) {
-  const map = (name) => stock.picture(`home/img/earth/${name}`, { apart: true, most: 1024 });
-  const [day, night] = await Promise.all([map('day-2k.webp'), map('night-2k.jpg')]);
-  return { day, night };
-}
 async function globe(stock, small) {
-  const g = new THREE.Group(), earth = await (small ? phoneEarth(stock) : stock.earth()), brass = metal('#c79a45', 0.3);
+  const g = new THREE.Group(), earth = await stock.earth(), brass = metal('#c79a45', 0.3);
   const ball = put(g, new THREE.SphereGeometry(0.9, 72, 48), new THREE.MeshStandardMaterial({ map: earth.day, emissiveMap: earth.night, emissive: '#ffcf8a', emissiveIntensity: 0.3, roughness: 0.62 })), tilt = new THREE.Group();
   if (!small) put(ball, new THREE.SphereGeometry(0.912, 64, 40), new THREE.MeshStandardMaterial({ color: '#ffffff', alphaMap: earth.clouds, transparent: true, depthWrite: false, roughness: 0.9 }));
   tilt.rotation.z = 0.41;
@@ -134,7 +128,7 @@ function works() {
 
 // ---- 4. shipping: a sealed case, latched, with three lamps for shipped, secured and paid for ----
 const LAMPS = ['Shipped', 'Secured', 'Paid for'];
-function crate() {
+function crate(small) {
   const g = new THREE.Group(), shell = matte('#263038', 0.5), steel = metal('#b4b9c0', 0.3), ribs = [], fittings = [];
   put(g, merged([[block(2.4, 0.88, 1.3, 0.1), [0, -0.3, 0]], [block(2.4, 0.56, 1.3, 0.1), [0, 0.44, 0]]]), shell);
   put(g, block(2.34, 0.05, 1.24, 0.01), matte('#0c0e11', 0.8), [0, 0.15, 0]);
@@ -147,7 +141,7 @@ function crate() {
     x.fillStyle = '#0d1014'; x.fillRect(0, 0, w, h);
     x.fillStyle = '#e8d9a8'; x.font = `500 46px ${MONO}`; x.letterSpacing = '6px';
     LAMPS.forEach((name, i) => x.fillText(name.toUpperCase(), 70 + i * 330, 150));
-  });
+  }, { fine: fineFor(small) });
   put(g, new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshStandardMaterial({ map: label, roughness: 0.5 }), [0, 0.5, 0.692]);
   const lamps = LAMPS.map((_, i) => { const m = new THREE.MeshStandardMaterial({ color: '#0c1a10', emissive: '#58f08a', emissiveIntensity: 0 }); put(g, new THREE.SphereGeometry(0.035, 16, 12), m, [-0.71 + i * 0.483, 0.5, 0.7]); return m; });
   return {
@@ -163,7 +157,7 @@ function crate() {
 export async function createSkills({ stock, small }) {
   const group = new THREE.Group(), plaster = matte('#f6e3cb', 0.86), brass = metal('#c79a45', 0.36);
   const things = [];
-  for (const make of [panes, () => globe(stock, small), works, crate]) { things.push(await make()); await breath(); }
+  for (const make of [panes, () => globe(stock, small), works, crate]) { things.push(await make(small)); await breath(); }
   const made = things.map((thing, i) => {
     const { at, size } = SPOTS[i], top = at[1] - thing.foot * size, stand = new THREE.Group();
     thing.g.position.set(...at);

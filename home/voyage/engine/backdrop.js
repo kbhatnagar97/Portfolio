@@ -11,6 +11,7 @@ export function createBackdrop(renderer, quad, { part = 0.62 } = {}) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...SHOW, uniforms: { map: value(target.texture), gain: value(1), deep: value(1) }, depthFunc: THREE.AlwaysDepth, depthWrite: true, toneMapped: false }));
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
+  mesh.userData.holds = [target, scene];
   return {
     mesh, texture: target.texture,
     warm: () => compileFor(renderer, target, scene, flat),

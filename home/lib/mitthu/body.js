@@ -15,7 +15,7 @@ const vec = hex => ({ value: new T.Vector3(...linear(hex)) });
 
 function makeTorso(renderer, look, quality, bird) {
   const { fur, plumes } = look.body, { uniforms, recolour } = coatUniforms(BODY_COLOURS, look.colours), shape = { skin: bird.torsoCoat, wisps: bird.torsoWisps };
-  const coatMesh = furryMesh(renderer, shape, { pattern: BODY_COAT, uniforms, blocker: BODY, layers: Math.round(quality.layers * 0.7), rootShade: 0.72, ...fur });
+  const coatMesh = furryMesh(renderer, shape, { pattern: BODY_COAT, uniforms, blocker: BODY, fine: quality.fine?.body, layers: Math.round(quality.layers * 0.7), rootShade: 0.72, ...fur });
   const feathers = plumage(bird.torsoFeathers, { pattern: BODY_COAT, uniforms, blocker: BODY, ...plumes });
   const object = new T.Group();
   object.add(coatMesh, feathers);
@@ -30,7 +30,7 @@ function makeCollar(renderer, look, quality, bird) {
   const { at, fur, plumes } = look.collar, c = look.colours, uniforms = { uHigh: vec(c.ring), uLow: vec(c.ringLow) };
   const object = new T.Group(), feathers = plumage(bird.collarFeathers, { pattern: TWO_TONE, uniforms, blocker: BODY, ...plumes });
   object.position.set(...at);
-  object.add(furryMesh(renderer, { skin: bird.collarCoat }, { pattern: TWO_TONE, uniforms, blocker: BODY, layers: Math.round(quality.layers * 0.5), rootShade: 0.42, ...fur }), feathers);
+  object.add(furryMesh(renderer, { skin: bird.collarCoat }, { pattern: TWO_TONE, uniforms, blocker: BODY, fine: quality.fine?.body, layers: Math.round(quality.layers * 0.5), rootShade: 0.42, ...fur }), feathers);
   return { object, feathers, recolour(palette) { uniforms.uHigh.value.set(...linear(palette.ring)); uniforms.uLow.value.set(...linear(palette.ringLow)); } };
 }
 
@@ -57,7 +57,7 @@ function makeWing(renderer, look, quality, blocker, bird) {
   const uniforms = { uShoulder: vec(c.shoulder), uWing: vec(c.wing), uWingLow: vec(c.wingLow), uFlight: vec(c.flightRoot), uOpen: { value: 0 } };
   const lining = plumage(bird.wingLining, { pattern: WING_TONES, uniforms, blocker, ...w.plumes });
   const arm = new T.Group(), hanging = new T.Vector3(...middle), reaching = new T.Vector3(...wingPoint(bone.wrist / 2, bone.back / 2, 0));
-  arm.add(furryMesh(renderer, { skin: bird.wingCoat }, { pattern: WING_TONES, uniforms, blocker, layers: Math.round(quality.layers * 0.4), strands: 56, rootShade: 0.45, seed: 9 }), lining);
+  arm.add(furryMesh(renderer, { skin: bird.wingCoat }, { pattern: WING_TONES, uniforms, blocker, fine: quality.fine?.body, layers: Math.round(quality.layers * 0.4), strands: 56, rootShade: 0.45, seed: 9 }), lining);
   // Folded, the long feathers hang in rows over the lower part of the pad. Open, they fan out along the arm.
   const feathers = featherBunch(bird.wingFeathers, { blocker, along: 14, gloss: 0.07 });
 

@@ -136,6 +136,7 @@ export function createRobot({ look = {}, shadow = true } = {}) {
   };
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
   dress(material, u, boneAt);
+  if (look.atlas) material.userData.holds = [look.atlas]; // only the shader knows of the paint, so the stop could not give it back
   const mesh = new THREE.SkinnedMesh(geometry, material), skeleton = new THREE.Skeleton(d.bones.map((name) => bones[name])), root = new THREE.Group();
   root.add(bones.root, mesh);
   root.updateMatrixWorld(true);

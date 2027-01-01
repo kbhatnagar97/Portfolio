@@ -3,11 +3,12 @@
 import { APPS } from '../../data.js';
 import * as THREE from 'three';
 import { createRoom } from '../engine/room.js';
+import { painted } from '../../lib/painted.js';
 import { drift } from '../engine/clock.js';
 import { STARTED, CARRIED } from '../../lib/apps/devices.js';
 import { createBridge, cableHeight, RAIL, SPAN } from './contextbridge/bridge.js';
 import { createCapsules, ENDS } from './contextbridge/capsules.js';
-import { createPanel, PANEL } from './contextbridge/panels.js';
+import { bubblesOf, createPanel, PANEL } from './contextbridge/panels.js';
 
 const APP = APPS.find((app) => app.id === 'contextbridge');
 const OFF = -6; // the bridge's middle, left of the room's middle, so that the road ends at the far tower
@@ -21,13 +22,13 @@ const PLUCK = 0.03; // how hard a passing capsule rings the string over it
 
 const BANKS = { high: 3, low: 4 };
 
-function mistPicture() {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 64 }), c = canvas.getContext('2d'), fade = c.createRadialGradient(128, 32, 2, 128, 32, 128);
+// kept as it always was: its numbers go to the card as they are, and it is not sharpened at a slant
+const mistPicture = () => Object.assign(painted(256, 64, (c) => {
+  const fade = c.createRadialGradient(128, 32, 2, 128, 32, 128);
   fade.addColorStop(0, 'rgba(255,248,214,0.9)'); fade.addColorStop(0.5, 'rgba(255,244,200,0.35)'); fade.addColorStop(1, 'rgba(255,244,200,0)');
   c.setTransform(1, 0, 0, 0.25, 0, 24);
   c.fillStyle = fade; c.fillRect(0, -96, 256, 256);
-  return new THREE.CanvasTexture(canvas);
-}
+}, { color: false }), { anisotropy: 1 });
 
 function createMist() {
   const g = new THREE.Group(), map = mistPicture();
@@ -104,7 +105,7 @@ export default {
       rows: [{ text: 'ContextBridge', high: 3.1, at: [OFF + 1, 4.2, -7.2], glide: [2.5, -2.5], over: [0, 2.2], color: '#dc8f00' }] });
     room.sun.target.position.x = OFF;
     const bridge = createBridge(), capsules = createCapsules({ lines: LINES, from: STARTED.color, to: CARRIED.color, rise: PANEL.foot - RAIL.y }), mist = createMist();
-    const sent = createPanel({ ...STARTED, talk: TALK, shown: [2, 3, 4], x: SCREEN.from, turn: SCREEN.turn, paint: bridge.paint, steel: bridge.steel }), got = createPanel({ ...CARRIED, talk: TALK, shown: [4, 5, 6], x: SCREEN.to, turn: -SCREEN.turn, paint: bridge.paint, steel: bridge.steel });
+    const bubbles = bubblesOf(TALK), sent = createPanel({ ...STARTED, bubbles, shown: [2, 3, 4], x: SCREEN.from, turn: SCREEN.turn, paint: bridge.paint, steel: bridge.steel }), got = createPanel({ ...CARRIED, bubbles, shown: [4, 5, 6], x: SCREEN.to, turn: -SCREEN.turn, paint: bridge.paint, steel: bridge.steel });
     bridge.g.add(capsules.g, sent.g, got.g);
     bridge.g.position.x = OFF;
     // the bridge's shadow, on a floor that is not there otherwise

@@ -86,7 +86,7 @@ export default {
     styles();
     const scene = new THREE.Scene(), posts = POSTS.slice(0, COUNT), way = createWay();
     const ribbons = createRibbons({ texts: posts.map((p) => p.hook), way, small }), prints = await createPrints({ stock, posts });
-    scene.environment = stock.room({ top: 3.2, side: 1.8, amb: '#2a2530', warm: '#ffe6c8' });
+    stock.dress(scene, { top: 3.2, side: 1.8, amb: '#2a2530', warm: '#ffe6c8' });
     scene.environmentIntensity = 0.8;
     const key = new THREE.DirectionalLight('#ffe6c8', 1.6);
     key.position.set(-3, 5, 6);

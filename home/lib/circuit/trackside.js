@@ -1,12 +1,11 @@
-// What stands beside the track: masts, stands full of people, pits, gantries, walls of tyres, trees.
+// What stands beside the track: masts, stands full of people, pits, walls of tyres, trees.
 import * as THREE from 'three';
 import { V, std, rng, lerp } from '../kit.js';
 import { mesh, rbox, cyl, many, metal, gloss } from '../bits.js';
-import { bright, bar, group, picture } from '../machines/workshop.js';
+import { bright, bar, group } from '../machines/workshop.js';
 import { fuse } from '../fuse.js';
-import { font } from '../stage.js';
 
-const INK = '#F3EFE2', GOLD = '#F6D743', RED = '#D2452D', NIGHT = '#0a1512';
+const GOLD = '#F6D743', RED = '#D2452D';
 const paint = { steel: metal('#aab3b8', 0.36), dark: std('#141b1a', { roughness: 0.5, metalness: 0.4 }), white: gloss('#e9e6dc'), red: gloss(RED), gold: metal('#F3BD63', 0.22), concrete: std('#6d7a74', { roughness: 0.9 }), glass: std('#0d2a2c', { roughness: 0.08, metalness: 0.6 }) };
 export { paint };
 
@@ -58,26 +57,6 @@ export function crowd(at) {
   return { g: group(cloth, skin), clock };
 }
 
-// a bridge over the track with a lit board on it. The track runs along z
-export function gantry(text, small, { lights = false } = {}) {
-  const wide = 0.92, high = 0.98, legs = [-1, 1].flatMap((s) => [bar(V(s * wide, 0, -0.07), V(s * wide, high, -0.07), 0.02, paint.steel), bar(V(s * wide, 0, 0.07), V(s * wide, high, 0.07), 0.02, paint.steel), ...[0, 1, 2, 3].map((i) => bar(V(s * wide, i * 0.24, i % 2 ? -0.07 : 0.07), V(s * wide, (i + 1) * 0.24, i % 2 ? 0.07 : -0.07), 0.007, paint.steel, 6))]);
-  const beams = [[high, -0.07], [high, 0.07], [high + 0.3, -0.07], [high + 0.3, 0.07]].map(([y, z]) => bar(V(-wide - 0.08, y, z), V(wide + 0.08, y, z), 0.014, paint.steel)), ties = Array.from({ length: 12 }, (_, i) => bar(V(lerp(-wide, wide, i / 12), high + (i % 2 ? 0.3 : 0), 0.07), V(lerp(-wide, wide, (i + 1) / 12), high + (i % 2 ? 0 : 0.3), 0.07), 0.006, paint.steel, 6));
-  const map = picture(1024, 168, (x, w, h) => { x.fillStyle = NIGHT; x.fillRect(0, 0, w, h); x.fillStyle = GOLD; x.textAlign = 'center'; x.font = font('barlow', 800, 104); const k = Math.min(1, 940 / x.measureText(text).width); x.font = font('barlow', 800, 104 * k); x.fillText(text, w / 2, 100); x.fillStyle = INK; x.font = font('barlow', 600, 44); x.fillText(small, w / 2, 148); });
-  const lit = new THREE.MeshBasicMaterial({ map, toneMapped: false }), boards = [1, -1].map((s) => { const b = mesh(new THREE.PlaneGeometry(1.74, 0.286), lit, 0, high + 0.15, s * 0.092); b.rotation.y = s > 0 ? 0 : Math.PI; return b; });
-  const g = group(fuse(legs, beams, ties, rbox(1.78, 0.32, 0.12, 0.01, paint.dark, 0, high + 0.15, 0), [-1, 1].map((s) => rbox(0.14, 0.05, 0.26, 0.01, paint.concrete, s * wide, 0.02, 0))), ...boards);
-  if (!lights) return { g, lamps: [] };
-  // five red lamps that light one by one, and go out for the start
-  const lamps = Array.from({ length: 5 }, (_, i) => { const off = [1, -1].map((s) => { const hood = cyl(0.056, 0.05, paint.dark, 0, 0, 0, 24), face = mesh(new THREE.CircleGeometry(0.044, 24), bright('#ff2a1a', 0.1), 0, 0, 0.027); hood.rotation.x = Math.PI / 2; const one = group(hood, face); one.position.set((i - 2) * 0.17, high - 0.1, s * 0.06); one.rotation.y = s > 0 ? 0 : Math.PI; g.add(one); return face.material; }); return off; });
-  return { g, lamps };
-}
-
-// a big sign on the slope that tells what the next stretch is. Front along z
-export function sign(name, when, figure) {
-  const map = picture(1024, 420, (x, w, h) => { x.fillStyle = INK; x.fillRect(0, 0, w, h); x.fillStyle = '#0F3D2E'; x.fillRect(0, 0, 26, h); x.textAlign = 'left'; x.font = font('barlow', 700, 132, 1); const k = Math.min(1, 900 / x.measureText(name).width); x.font = font('barlow', 700, 132 * k, 1); x.fillText(name, 72, 150); x.font = font('barlow', 600, 62); x.fillStyle = '#3c5a4e'; x.fillText(when, 74, 232); x.fillStyle = RED; x.font = font('barlow', 800, 128); x.fillText(figure, 72, 372); });
-  const front = mesh(new THREE.PlaneGeometry(1.5, 0.615), new THREE.MeshBasicMaterial({ map, toneMapped: false }), 0, 0.72, 0.022);
-  return group(fuse(rbox(1.56, 0.67, 0.04, 0.012, paint.dark, 0, 0.72, 0), [-0.6, 0, 0.6].map((x) => bar(V(x, 0, -0.05), V(x, 0.9, -0.05), 0.02, paint.steel)), [-0.6, 0.6].map((x) => bar(V(x, 0.05, -0.4), V(x, 0.75, -0.05), 0.012, paint.steel))), front);
-}
-
 // one garage of the pits: open door, lit inside, tools on the wall. Front along z
 export function garage(i) {
   const color = [RED, GOLD, '#2F9E6E', '#4F86C6', '#F08A4B', '#B9A4FF'][i % 6], team = gloss(color), inside = bright('#ffe9bd', 0.8), w = 0.86, d = 0.66, h = 0.5, random = rng(i + 3);
@@ -104,9 +83,3 @@ export const tree = (kind) => {
 };
 
 export const tyre = () => fuse(mesh(new THREE.TorusGeometry(0.052, 0.024, 7, 16).rotateX(Math.PI / 2), std('#ffffff', { roughness: 0.75 })));
-
-// the gold ring that rides the whole page, here with a tread so you can see it roll
-export function rider() {
-  const rim = metal('#F3BD63', 0.16, { emissive: '#F3BD63', emissiveIntensity: 0.4 }), tread = many(new THREE.BoxGeometry(0.018, 0.02, 0.1), metal('#ffdf9a', 0.25), Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return { x: Math.cos(a) * 0.352, y: Math.sin(a) * 0.352, rz: a }; }));
-  return group(mesh(new THREE.TorusGeometry(0.3, 0.052, 20, 96), rim), mesh(new THREE.TorusGeometry(0.238, 0.008, 8, 80), bright('#ffe0a0', 1.6)), tread);
-}

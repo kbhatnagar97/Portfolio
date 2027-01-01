@@ -111,8 +111,8 @@ export default {
     await breath();
     const road = createRoad();
     await breath();
-    const card = await createCard({ stock });
-    scene.environment = stock.room({ top: 3.4, side: 2.0, amb: '#2a2522', warm: '#ffe2ba' });
+    const card = await createCard({ stock, small });
+    stock.dress(scene, { top: 3.4, side: 2.0, amb: '#2a2522', warm: '#ffe2ba' });
     scene.environmentIntensity = 0.85;
     const fire = new THREE.PointLight('#ff9d4d', 110, 0, 1.6), key = new THREE.DirectionalLight('#fff1dc', 1.5), cold = new THREE.DirectionalLight('#5a86ff', 0.7);
     cold.position.set(0.2, -1, 0.4);
