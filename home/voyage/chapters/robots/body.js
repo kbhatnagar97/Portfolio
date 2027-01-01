@@ -1,7 +1,8 @@
 // One robot of the crew: the baked model on a skeleton of rigid parts, and the materials it is made of.
 // Model: NASA's Robonaut 2 (see README). The paint, the wear, the markings and everything inside are ours.
 import * as THREE from 'three';
-import { unpack } from '../../../lib/packed.js';
+import { shapes, unfold } from '../../../lib/packed.js';
+import { breath } from '../../../lib/breath.js';
 import { ROOM_GLSL } from './glass.js';
 
 export const KIND = { cloth: 0, shell: 1, gold: 2, chrome: 3, black: 4, grey: 5, light: 6, visor: 7, frame: 8, helmet: 9 };
@@ -14,28 +15,29 @@ const PAINT = { cloth: '#e7e3da', shell: '#f1eee7', gold: '#c99a4a', chrome: '#d
 // the opening the chest cover hides: middle and half size in the model's own measure, and how round its corners are
 export const WINDOW = { at: [0, 1.77], half: [0.168, 0.2], round: 0.045 };
 
-let model = null;
-// the model is large, so it is only fetched when the road comes near the robots
-export const loadBody = async () => { model ||= unpack((await import('../../../models/robot.js')).default); };
+let model = null, geometry = null;
+// The model is large, so it is only fetched when the road comes near the robots. Every robot is drawn from the one shape made here.
+// If the file did not arrive this fails, and the next call asks for it again
+export const loadBody = async () => {
+  model ||= await shapes('robot');
+  await breath();
+  geometry ||= shape(model);
+};
 
-function shape() {
-  const d = model, n = d.corners, position = new Float32Array(n * 3), normal = new Float32Array(n * 3), finish = new Float32Array(n * 3), bones = new Uint16Array(n * 4), shares = new Float32Array(n * 4), v = new THREE.Vector3();
+function shape(d) {
+  const n = d.corners, position = new Float32Array(n * 3), finish = new Float32Array(n * 3), bones = new Uint16Array(n * 4), shares = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
+    const share = d.share[i] / 255;
     for (let k = 0; k < 3; k++) position[i * 3 + k] = (d.position[i * 3 + k] / 65535) * d.size + d.low[k];
-    let x = d.turn[i * 2] / 32767, y = d.turn[i * 2 + 1] / 32767;
-    const z = 1 - Math.abs(x) - Math.abs(y);
-    if (z < 0) [x, y] = [(1 - Math.abs(y)) * Math.sign(x || 1), (1 - Math.abs(x)) * Math.sign(y || 1)];
-    v.set(x, y, z).normalize().toArray(normal, i * 3);
-    finish.set([d.kind[i], d.light[i] / 255, d.bones2[i * 2]], i * 3);
-    bones.set([d.bones2[i * 2], d.bones2[i * 2 + 1], 0, 0], i * 4);
-    shares.set([1 - d.share[i] / 255, d.share[i] / 255, 0, 0], i * 4);
+    finish[i * 3] = d.kind[i]; finish[i * 3 + 1] = d.light[i] / 255; finish[i * 3 + 2] = d.bones2[i * 2];
+    bones[i * 4] = d.bones2[i * 2]; bones[i * 4 + 1] = d.bones2[i * 2 + 1];
+    shares[i * 4] = 1 - share; shares[i * 4 + 1] = share;
   }
-  const g = new THREE.BufferGeometry();
+  const g = new THREE.BufferGeometry(), normal = unfold(d.turn, new Float32Array(n * 3));
   for (const [name, list, wide] of [['position', position, 3], ['normal', normal, 3], ['finish', finish, 3], ['skinIndex', bones, 4], ['skinWeight', shares, 4]]) g.setAttribute(name, new THREE.BufferAttribute(list, wide));
   g.setIndex(new THREE.BufferAttribute(d.index, 1));
   return g;
 }
-let geometry = null;
 
 const NOISE = `
   float hash1(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -120,7 +122,6 @@ function dress(material, u, bone) {
 // look: { tints: { shell: '#…', helmet: '#…' … }, atlas: a painted picture, wear: 0..1, lightTint }
 export function createRobot({ look = {}, shadow = true } = {}) {
   const d = model, bones = {}, rest = {}, value = (v) => ({ value: v });
-  geometry ||= shape();
   for (const name of d.bones) {
     const bone = (bones[name] = new THREE.Bone()), own = (rest[name] = new THREE.Vector3(...d.joints[name])), over = PARENT[name];
     bone.name = name;

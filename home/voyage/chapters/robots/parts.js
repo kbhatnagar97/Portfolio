@@ -1,23 +1,33 @@
 // Small help for building machine parts in code: many shapes with their own colors become one mesh, so a whole assembly costs one draw.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), tint = new THREE.Color();
+const turned = new THREE.Matrix3(), corner = new THREE.Vector3(), place = new THREE.Vector3(), size = new THREE.Vector3();
+const sizeOf = (scale) => (scale instanceof THREE.Vector3 ? scale : size.set(...scale));
 
 // a shape, moved and colored. at: [x, y, z], turn: [x, y, z] in radians
 export function piece(geometry, color, at = [0, 0, 0], turn = [0, 0, 0], scale = one) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3);
-  g.applyMatrix4(m.compose(new THREE.Vector3(...at), q.setFromEuler(e.set(...turn)), scale instanceof THREE.Vector3 ? scale : new THREE.Vector3(...scale)));
+  const { index, attributes: { position, normal } } = geometry, n = index ? index.count : position.count, g = new THREE.BufferGeometry();
+  const places = new Float32Array(n * 3), normals = new Float32Array(n * 3), colors = new Float32Array(n * 3);
+  turned.getNormalMatrix(m.compose(place.set(...at), q.setFromEuler(e.set(...turn)), sizeOf(scale)));
   tint.set(color);
-  for (let i = 0; i < n; i++) tint.toArray(colors, i * 3);
+  // every corner is written once, already in its place: no copies of the shape on the way
+  for (let i = 0; i < n; i++) {
+    const k = index ? index.getX(i) : i;
+    corner.fromBufferAttribute(position, k).applyMatrix4(m).toArray(places, i * 3);
+    corner.fromBufferAttribute(normal, k).applyNormalMatrix(turned).toArray(normals, i * 3);
+    tint.toArray(colors, i * 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(places, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
   return g;
 }
 export const fuse = (pieces) => mergeGeometries(pieces, false);
 
-export const box = (w, h, d, r = Math.min(w, h, d) * 0.18) => new RoundedBoxGeometry(w, h, d, 2, r);
+export const box = (w, h, d, r = Math.min(w, h, d) * 0.18) => roundedBox(w, h, d, 2, r);
 export const rod = (r, long, sides = 20) => new THREE.CylinderGeometry(r, r, long, sides);
 export const ring = (r, thick, sides = 28) => new THREE.TorusGeometry(r, thick, 10, sides);
 // a cable through some points

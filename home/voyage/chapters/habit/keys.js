@@ -1,7 +1,7 @@
 // The field of keys: a sculpted cap for every day, a block of letters to type on, switches under them and a plate that lets light through.
 // The chapter says how far down each key is and how bright its tick burns. This file only draws that.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from '../../engine/clock.js';
 
@@ -175,7 +175,7 @@ export function createKeys({ small }) {
   state.magFilter = state.minFilter = THREE.LinearFilter;
   const hole = new THREE.Vector4(hatch.i0, hatch.j0, hatch.i1 + 1, hatch.j1 + 1);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(wide + 1.1, deep + 1.1).rotateX(-Math.PI / 2).translate(0, 0, middle), plateMaterial(state, { origin: new THREE.Vector2(-wide / 2, middle - deep / 2), size: new THREE.Vector2(cols, rows), hole }));
-  const body = new THREE.Mesh(new RoundedBoxGeometry(wide + 1.7, 1.5, deep + 1.7, 4, 0.4).translate(0, -0.77, middle), new THREE.MeshStandardMaterial({ color: '#0e3520', roughness: 0.34, metalness: 0.72 }));
+  const body = new THREE.Mesh(roundedBox(wide + 1.7, 1.5, deep + 1.7, 4, 0.4).translate(0, -0.77, middle), new THREE.MeshStandardMaterial({ color: '#0e3520', roughness: 0.34, metalness: 0.72 }));
   group.add(switches, plate, body);
 
   const down = new Float32Array(N), lit = new Float32Array(N), lift = new Float32Array(N);

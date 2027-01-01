@@ -98,7 +98,7 @@ export default {
   ],
   async build({ stock, small, one }) {
     await document.fonts.load('800 96px Archivo');
-    const scene = new THREE.Scene(), circuit = createCircuit(STOPS, { small, place: one.matrix }), mist = createMist(small);
+    const scene = new THREE.Scene(), circuit = await createCircuit(STOPS, { small, place: one.matrix }), mist = createMist(small);
     scene.environment = stock.room({ top: 1.9, side: 1.3, amb: '#1c4436', warm: '#ffeec4', cool: '#a8e0d0' });
     scene.environmentIntensity = 0.66;
     const moon = new THREE.DirectionalLight('#d6f0e4', 1.1), warm = new THREE.DirectionalLight('#ffe3ae', 0.8), reach = 1.5;

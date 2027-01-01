@@ -1,7 +1,7 @@
 // The two ends of the chat: one clean lit screen at each tower, with the name of one AI on it and no device around it.
 // The talk on it is live: the first screen shows the lines as they leave, the second the same lines as they arrive.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { SPAN } from './bridge.js';
 import { tag, TAG_SIZE } from './capsules.js';
 import { easeOut, seg, smooth } from '../../engine/clock.js';
@@ -25,7 +25,7 @@ function headPicture(who, color, family) {
 // who, color: the AI. talk: every line that crosses, as [mine, words]. shown: the lines on it at first, oldest first. x: where along the bridge it stands. turn: how far it faces along the bridge, toward the lens
 export function createPanel({ who, color, talk, shown, x, turn, paint, steel }) {
   const g = new THREE.Group(), face = new THREE.Group(), family = getComputedStyle(document.body).fontFamily, bubbles = talk.map(([mine, words]) => ({ mine, map: tag(words, family, mine) }));
-  const frame = new THREE.Mesh(new RoundedBoxGeometry(PANEL.wide + FRAME * 2, PANEL.high + FRAME * 2, 0.1, 4, 0.045), paint);
+  const frame = new THREE.Mesh(roundedBox(PANEL.wide + FRAME * 2, PANEL.high + FRAME * 2, 0.1, 4, 0.045), paint);
   const picture = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.wide, PANEL.high), new THREE.MeshBasicMaterial({ map: headPicture(who, color, family), toneMapped: false }));
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(PANEL.wide * 0.5, 0.035, 0.05), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.4, roughness: 0.3 }));
   // one row more than is shown: the oldest line, on its way out

@@ -34,7 +34,7 @@ const styles = () => {
 };
 
 export default {
-  id: 'takes', name: 'What I write', early: 0.1, late: 3.7, // the grains go on falling into the hole for as long as the last page is open
+  id: 'takes', name: 'What I write', early: 0.1, late: 0.3, // the grains fall towards the hole until the sea round it takes over
   stills: [restAt(0), restAt(1), restAt(3)],
   camera: [
     { t: -0.74, at: [10, -112, 36], look: [2, -84, 16], fov: 38, roll: 5, tallFov: 1 },
@@ -102,7 +102,7 @@ export default {
         ribbons.quiet.y = 0;
         for (let j = 0; j < COUNT; j++) if (found[j] > ribbons.quiet.y) ribbons.quiet.set(ctx.tall ? 0 : -STATIONS[j].side, found[j]);
         right.setFromMatrixColumn(ctx.camera.matrixWorld, 0).transformDirection(ctx.inverse);
-        ribbons.set(ctx, here, right, found, c < 3.4 ? 1 : 0, 1 - 0.6 * smooth(seg(c, 2.9, 3.5))); // once the hole is near, its own light leads
+        ribbons.set(ctx, here, right, found, c < 3.4 ? 1 : 0, 1 - smooth(seg(c, 2.9, 3.7))); // once the hole is near, its own light leads
         prints.group.visible = c < 2.8;
         over = null;
         if (prints.group.visible && c > -0.2) { const hit = ctx.ptr.over(prints.solids, ctx.camera); over = hit ? prints.list.find((p) => p.one === hit.object.parent) : null; }

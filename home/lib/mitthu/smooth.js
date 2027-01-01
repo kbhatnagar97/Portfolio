@@ -53,3 +53,12 @@ export function smoothMaterial({ pattern, uniforms = {}, blocker = -1, rough = 0
     fragmentShader: FRAGMENT.replace('//PATTERN', pattern),
   });
 }
+
+/** A part the bake sculpted from soft clay (tools/mitthu/clay.js), as the mesh it came out as. */
+export function sculpted({ position, normal, index }) {
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new T.BufferAttribute(normal, 3));
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  return geometry;
+}

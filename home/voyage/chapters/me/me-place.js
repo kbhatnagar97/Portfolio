@@ -31,7 +31,7 @@ export async function createPlace({ stock }) {
   ground.renderOrder = -3;
 
   // his photo, as it is: a print on pale card in a thin brass frame, on a low step
-  const photo = await stock.picture('home/img/me.jpg'), print = new THREE.Group(), brass = metal('#c79a45', 0.32), card = matte('#fbf4e8', 0.8), plaster = matte('#f6e3cb', 0.86);
+  const photo = await stock.picture('home/img/me.jpg', { apart: true }), print = new THREE.Group(), brass = metal('#c79a45', 0.32), card = matte('#fbf4e8', 0.8), plaster = matte('#f6e3cb', 0.86);
   const face = put(print, new THREE.PlaneGeometry(PHOTO.wide, PHOTO.high), new THREE.MeshBasicMaterial({ map: photo, color: '#ededed', toneMapped: false }), [0, 0, 0.066]);
   put(print, block(PHOTO.wide + MAT * 2, PHOTO.high + MAT * 2, 0.12, 0.012), card);
   put(print, block(PHOTO.wide + (MAT + RIM) * 2, PHOTO.high + (MAT + RIM) * 2, 0.2, 0.03), brass, [0, 0, -0.06]);

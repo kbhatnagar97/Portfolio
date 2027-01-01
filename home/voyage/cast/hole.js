@@ -110,9 +110,10 @@ void main() {
     }
     if (open < 0.02) break;
   }
-  // a star exactly behind the hole would be drawn out into a full circle, which reads as a scratch, so that spot stays dark
-  float out0 = texture(leave, vec2(c, 0.5)).r;
-  if (miss > EDGE && open > 0.02) color += open * skyAt(normalize(cos(out0) * e1 + sin(out0) * e2)) * smoothstep(0.002, 0.03, 1.0 + cos(out0)); else if (open > 0.02) skyAt(d); // both sides ask, so the star edges stay clean
+  // a star exactly behind the hole would be drawn out into a full circle, which reads as a scratch, so there are no stars in that spot
+  float out0 = texture(leave, vec2(c, 0.5)).r; bool past = miss > EDGE && open > 0.02;
+  vec3 from = past ? normalize(cos(out0) * e1 + sin(out0) * e2) : d, lit = stars > 0.001 ? starsAt(from) * stars : vec3(0.0); // every pixel asks, so the star edges stay clean
+  if (past) color += open * (airAt(from) + lit * smoothstep(0.002, 0.03, 1.0 + cos(out0)));
   // the ring where light circles the hole before it leaves
   float ring = abs(miss - EDGE * 1.004), wide = max(fwidth(miss) * 0.9, 0.012); float bright = 0.75 + 0.55 * dot(e2, look * vec3(-1.0, 0.0, 0.0));
   color += open * vec3(1.0, 0.74, 0.44) * bright * (1.7 * exp(-pow(ring / wide, 2.0)) + 0.10 * exp(-ring * 7.0) * step(EDGE, miss));

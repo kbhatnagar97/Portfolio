@@ -1,7 +1,6 @@
 // The astronaut who leads the way. Suit model: NASA (see README). The bones, the poses, the cloth and the gold are ours.
 import * as THREE from 'three';
-import packed from '../../models/suit.js';
-import { unpack } from '../../lib/packed.js';
+import { shapes, unfold } from '../../lib/packed.js';
 import { clamp, createSpring, damp, drift, smooth } from '../engine/clock.js';
 
 const PARENT = { hips: null, chest: 'hips', head: 'chest', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', legL: 'hips', shinL: 'legL', footL: 'shinL', legR: 'hips', shinR: 'legR', footR: 'shinR' };
@@ -21,25 +20,44 @@ const SKINS = [ // cloth, hard shell, metal, stripe, visor (visor is a mesh of i
   { color: '#ece8df', rough: 0.86, metal: 0 }, { color: '#f7f5f0', rough: 0.36, metal: 0 }, { color: '#8b929b', rough: 0.3, metal: 0.95 }, { color: '#e0a33e', rough: 0.4, metal: 0.55 },
 ];
 
-function shape(data, only) {
-  const n = data.corners, position = new Float32Array(n * 3), normal = new Float32Array(n * 3), color = new Float32Array(n * 3), finish = new Float32Array(n * 3), bones = new Uint16Array(n * 4), shares = new Float32Array(n * 4), v = new THREE.Vector3(), tint = new THREE.Color();
+// His shapes are asked for at once, and one lost answer is forgiven. Nobody can be built before suitArrived() is done
+const asked = shapes('suit').catch(() => shapes('suit'));
+asked.catch(() => {}); // whoever waits for him hears it
+let data = null;
+export const suitArrived = async () => { data = await asked; };
+
+// His corners as the chip wants them: where each is, which way it faces, its color and finish, and the two bones that hold it
+function corners() {
+  const n = data.corners, position = new Float32Array(n * 3), color = new Float32Array(n * 3), finish = new Float32Array(n * 3), bones = new Uint16Array(n * 4), shares = new Float32Array(n * 4);
+  const tints = SKINS.map((skin) => new THREE.Color(skin.color));
   for (let i = 0; i < n; i++) {
+    const kind = Math.min(3, data.kind[i]), skin = SKINS[kind], tint = tints[kind], share = data.share[i] / 255;
     for (let k = 0; k < 3; k++) position[i * 3 + k] = (data.position[i * 3 + k] / 65535) * data.size + data.low[k];
-    let x = data.turn[i * 2] / 32767, y = data.turn[i * 2 + 1] / 32767;
-    const z = 1 - Math.abs(x) - Math.abs(y);
-    if (z < 0) [x, y] = [(1 - Math.abs(y)) * Math.sign(x || 1), (1 - Math.abs(x)) * Math.sign(y || 1)];
-    v.set(x, y, z).normalize().toArray(normal, i * 3);
-    const skin = SKINS[Math.min(3, data.kind[i])], open = data.light[i] / 255;
-    tint.set(skin.color).toArray(color, i * 3);
-    finish.set([skin.rough, skin.metal, open], i * 3);
-    bones.set([data.bones2[i * 2], data.bones2[i * 2 + 1], 0, 0], i * 4);
-    shares.set([1 - data.share[i] / 255, data.share[i] / 255, 0, 0], i * 4);
+    color[i * 3] = tint.r; color[i * 3 + 1] = tint.g; color[i * 3 + 2] = tint.b;
+    finish[i * 3] = skin.rough; finish[i * 3 + 1] = skin.metal; finish[i * 3 + 2] = data.light[i] / 255;
+    bones[i * 4] = data.bones2[i * 2]; bones[i * 4 + 1] = data.bones2[i * 2 + 1];
+    shares[i * 4] = 1 - share; shares[i * 4 + 1] = share;
   }
-  const g = new THREE.BufferGeometry(), index = [];
-  for (let f = 0; f < data.index.length; f += 3) if ((data.kind[data.index[f]] === 4) === (only === 'visor')) index.push(data.index[f], data.index[f + 1], data.index[f + 2]);
-  for (const [name, list, wide] of [['position', position, 3], ['normal', normal, 3], ['color', color, 3], ['finish', finish, 3], ['skinIndex', bones, 4], ['skinWeight', shares, 4]]) g.setAttribute(name, new THREE.BufferAttribute(list, wide));
-  g.setIndex(index);
-  return g;
+  const lists = { position: [position, 3], normal: [unfold(data.turn, new Float32Array(n * 3)), 3], color: [color, 3], finish: [finish, 3], skinIndex: [bones, 4], skinWeight: [shares, 4] };
+  return Object.entries(lists).map(([name, [list, wide]]) => [name, new THREE.BufferAttribute(list, wide)]);
+}
+
+// the triangles of the visor, or of everything else
+function triangles(visor) {
+  const all = data.index, some = new Uint16Array(all.length);
+  let n = 0;
+  for (let f = 0; f < all.length; f += 3) if ((data.kind[all[f]] === 4) === visor) { some[n++] = all[f]; some[n++] = all[f + 1]; some[n++] = all[f + 2]; }
+  return new THREE.BufferAttribute(some.slice(0, n), 1);
+}
+
+// Body and visor are two sets of triangles over the same corners. Both last as long as the page, so they can share the lists
+function shapesOf() {
+  const lists = corners();
+  return [false, true].map((visor) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, list] of lists) g.setAttribute(name, list);
+    return g.setIndex(triangles(visor));
+  });
 }
 
 // woven cloth and folds up close, darkness in the folds, and the spark's gold on whatever faces it
@@ -110,7 +128,7 @@ const sewn = (map, w, h, radius) => {
 };
 
 export function createSuit({ lamps }) {
-  const data = unpack(packed), root = new THREE.Group(), lean = new THREE.Group(), bones = {}, value = (v) => ({ value: v });
+  const root = new THREE.Group(), lean = new THREE.Group(), bones = {}, value = (v) => ({ value: v });
   const u = { spark: value(new THREE.Vector3(0, 0, 50)), sparkTint: value(new THREE.Color('#ffb648')), sparkPower: value(0), rimTint: value(new THREE.Color(0, 0, 0)), cloth: value(1) };
   const v = { ...u, top: value(new THREE.Color()), low: value(new THREE.Color()), up: value(new THREE.Vector3(0, 1, 0)), hole: value(new THREE.Vector3()), holePower: value(0), sun: value(new THREE.Vector3(0, 1, 0)), sunTint: value(new THREE.Color(1, 1, 1)), time: value(0), gain: value(1) };
 
@@ -119,7 +137,8 @@ export function createSuit({ lamps }) {
     bone.position.copy(over ? own.clone().sub(new THREE.Vector3(...data.joints[over])) : own);
     if (over) bones[over].add(bone);
   }
-  const cloth = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.8, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#cfd8ff') }), body = new THREE.SkinnedMesh(shape(data, 'body'), cloth), visor = new THREE.SkinnedMesh(shape(data, 'visor'), new THREE.ShaderMaterial({ ...VISOR, uniforms: v }));
+  const cloth = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.8, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#cfd8ff') }), [whole, glass] = shapesOf();
+  const body = new THREE.SkinnedMesh(whole, cloth), visor = new THREE.SkinnedMesh(glass, new THREE.ShaderMaterial({ ...VISOR, uniforms: v }));
   dress(cloth, u);
   const skeleton = new THREE.Skeleton(data.bones.map((name) => bones[name]));
   lean.add(bones.hips, body, visor);

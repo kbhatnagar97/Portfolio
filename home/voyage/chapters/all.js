@@ -8,6 +8,7 @@ import { createFlaps, glyphOf } from './all/flaps.js';
 import { KINDS, LISTS, ROWS, liveOf, planOf } from './all/plan.js';
 import { createBoard } from './all/board.js';
 import { createPanel } from './all/panel.js';
+import { breath } from '../../lib/breath.js';
 
 const small = innerWidth < 800, plan = planOf(small), [MX, MY] = plan.middle, L = plan.left, EDGE = plan.outer.right;
 const REVEAL = [-0.1, 1.3]; // the clock over which the lines come up, top to bottom: ahead of the lens, so a line has settled when it is read
@@ -139,7 +140,9 @@ export default {
     const room = createRoom({ stock, small: tiny, studio: { top: 2.6, side: 1.5, amb: '#1c2028', warm: '#ffe9cc' }, power: 0.85, key: '#fff0dc', keyPower: 2.2, shadow: 0.62, reach: 14 });
     room.sun.position.set(MX - 9, MY + 12, 16);
     room.sun.target.position.set(MX, MY, 0);
-    const flaps = createFlaps({ cells: plan.cells, small: tiny }), board = createBoard(plan, { small: tiny });
+    const flaps = createFlaps({ cells: plan.cells, small: tiny });
+    await breath();
+    const board = await createBoard(plan, { small: tiny });
     board.fetchAll(WORK);
     room.light(board.group);
     board.group.add(flaps.mesh);

@@ -12,8 +12,8 @@ const GA = Boolean(GA_MEASUREMENT_ID);
 const DESCRIPTION = GA
   ? 'What kshitijbhatnagar.com collects: Google Analytics 4, Google Fonts, hosting and what an email link shares. How to opt out.'
   : 'What kshitijbhatnagar.com collects: no analytics, Google Fonts, hosting, browser storage and what an email link shares.';
-const UPDATED = '2026-12-11';
-const UPDATED_LABEL = '11 December 2026';
+const UPDATED = '2027-01-01';
+const UPDATED_LABEL = '1 January 2027';
 const OPT_OUT = 'https://tools.google.com/dlpage/gaoptout';
 const PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 
@@ -64,7 +64,7 @@ ${sec('hosting', 'Hosting', [
   'The site is hosted on Vercel and its domain is managed through Cloudflare. To deliver the pages and keep them secure, these services process your IP address and the pages you request, and may keep logs of those requests.',
 ])}
 ${sec('browser', 'Stored in your browser', [
-  `The site keeps a few things in the local storage of your browser: your sound setting, whether you have seen the hint on the side canvas${GA ? ', your cookie choice' : ''} and your best start and your best lap time on the race page.`,
+  `The site keeps a few things in the local storage of your browser: your sound setting, whether you have seen the hint on the side canvas${GA ? ', your cookie choice' : ''}, the bag you filled on the quote page, the currency you chose there, and your best start and your best lap time on the race page.`,
   'Each of the two race games, Las Vegas and Monaco, keeps one save there too: how many races you finished, your best race for each driving mode, weather and length, and the last ten races (day, race time, place, points, overtakes, rings taken, best combo and top speed), and your driving aid, camera, motion, race length and weather settings. Monaco also keeps the line and speed of your best lap in each driving mode, dry and wet, so you can race it as a ghost. The games also keep your sound and graphics settings, and a marker that lets the page offer its still version when the 3D view crashed or ran too slowly on an earlier visit. Saves from earlier versions of the race may still be there; the games no longer read them.',
   'All of this stays on your device until you clear the data of this site in your browser. None of it is sent anywhere.',
 ])}

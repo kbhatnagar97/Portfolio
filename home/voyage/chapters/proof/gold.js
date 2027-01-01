@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CELL, CELLS, createDigits } from './digits.js';
 import { compileFor } from '../../engine/compile.js';
+import { nextPicture } from '../../../lib/breath.js';
 
 export const DRIPS = 7; // drools, each with its drop and the ring that drop makes
 export const SIZE = 10; // how tall one figure's field is, in the chapter's own measure. The figure itself is 0.62 of it
@@ -125,12 +126,22 @@ const FRAGMENT = `precision highp float; in vec2 uv0; out vec4 o;
   }`;
 const SHOW = { vertexShader: 'out vec2 uv0; uniform float deep; void main() { uv0 = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, deep, 1.0); }', fragmentShader: 'precision highp float; in vec2 uv0; out vec4 o; uniform sampler2D map; void main() { o = texture(map, uv0); if (o.a < 0.004) discard; }' };
 
+// done once the graphics card has carried out all it was sent so far. The page is not held up meanwhile
+async function carriedOut(renderer) {
+  const gl = renderer.getContext();
+  if (!gl.fenceSync) return;
+  const sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  for (let i = 0; i < 900 && gl.clientWaitSync(sent, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await nextPicture();
+  gl.deleteSync(sent);
+}
+
 // part: how many of the screen's dots it is worked out for. steps: how far the walk may go, first for the eye, then for what the gold mirrors
 // edge: how wide a stretch of surface one reading of its slope takes in. Wider on small screens, so thin glints do not break into dots
 // broad: how wide and soft the lamps of the mirrored room are, 0 to 1
-export function createGold(renderer, { part = 0.62, steps = [72, 26], edge = 0.045, broad = 0 } = {}) {
-  const value = (v) => ({ value: v }), list = (n) => value(Array.from({ length: n }, () => new THREE.Vector4()));
-  const u = { unproject: value(new THREE.Matrix4()), toChapter: value(new THREE.Matrix4()), atlas: value(createDigits()), centre: value(new THREE.Vector3()), from: value(new THREE.Vector3(10, 10, 10)), to: value(new THREE.Vector3(10, 10, 10)), mixes: value(new THREE.Vector3()), melt: value(0), time: value(0), pool: value(-99), lake: value(0), gain: value(1), grain: value(0.002), broad: value(broad), tips: list(DRIPS), drops: list(DRIPS), rings: list(DRIPS + 1) };
+export async function createGold(renderer, { part = 0.62, steps = [72, 26], edge = 0.045, broad = 0 } = {}) {
+  const value = (v) => ({ value: v }), list = (n) => value(Array.from({ length: n }, () => new THREE.Vector4())), atlas = await createDigits();
+  const u = { unproject: value(new THREE.Matrix4()), toChapter: value(new THREE.Matrix4()), atlas: value(atlas), centre: value(new THREE.Vector3()), from: value(new THREE.Vector3(10, 10, 10)), to: value(new THREE.Vector3(10, 10, 10)), mixes: value(new THREE.Vector3()), melt: value(0), time: value(0), pool: value(-99), lake: value(0), gain: value(1), grain: value(0.002), broad: value(broad), tips: list(DRIPS), drops: list(DRIPS), rings: list(DRIPS + 1) };
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, vertexShader: VERTEX, fragmentShader: FRAGMENT.replace('FIRST', steps[0]).replace('SECOND', steps[1]).replace('BASE_Y', BASE.toFixed(3)).replaceAll('EDGE', edge.toFixed(3)), depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }));
   quad.frustumCulled = false;
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), scene = new THREE.Scene(), flat = new THREE.Camera();
@@ -140,9 +151,21 @@ export function createGold(renderer, { part = 0.62, steps = [72, 26], edge = 0.0
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
   const turn = new THREE.Matrix4();
+  const draw = () => {
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, flat);
+    renderer.setRenderTarget(null);
+  };
   return {
     mesh, u,
-    warm: () => compileFor(renderer, target, scene, flat),
+    // A card gets a program ready for good only when something is first drawn with it, and this program is a long one.
+    // So it is drawn here once, four dots wide, and while the card is busy with it the page goes on
+    async warm() {
+      await compileFor(renderer, target, scene, flat);
+      draw();
+      await carriedOut(renderer);
+    },
     // paints the gold as the camera sees it. away: how far off the lens should think it is
     paint(ctx, away) {
       const { near, far } = ctx.camera, w = Math.max(2, Math.round(ctx.W * ctx.D * part)), h = Math.max(2, Math.round(ctx.H * ctx.D * part));
@@ -152,10 +175,7 @@ export function createGold(renderer, { part = 0.62, steps = [72, 26], edge = 0.0
       u.toChapter.value.copy(ctx.inverse).multiply(turn.copy(ctx.camera.matrixWorld));
       u.time.value = ctx.t;
       u.grain.value = 2.2 / h * Math.tan((ctx.camera.fov * Math.PI) / 360) * 2; // one dot of the picture, at one unit away
-      renderer.toneMapping = THREE.NoToneMapping;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, flat);
-      renderer.setRenderTarget(null);
+      draw();
     },
   };
 }

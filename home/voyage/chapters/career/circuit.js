@@ -5,6 +5,7 @@ import { V, std, canvas, tex, rng, lerp, clamp, seg } from '../../../lib/kit.js'
 import { mesh, many, rbox, metal } from '../../../lib/bits.js';
 import { group, herd, picture, bar } from '../../../lib/machines/workshop.js';
 import { fuse } from '../../../lib/fuse.js';
+import { breath } from '../../../lib/breath.js';
 import { HALF, FOOT, TURNS, bend, beside, frameAt, strip, flat, standing, lamplight, hill, facingOut, top, shelf } from '../../../lib/circuit/ground.js';
 import * as side from '../../../lib/circuit/trackside.js';
 import { createRing, RADIUS } from './ring.js';
@@ -14,27 +15,60 @@ const RED = '#c9402b', WHITE = '#efece2', GOLD = '#ffc24a', INK = '#f1efe2', NIG
 const LAMPS = 26; // how many masts the wet road can mirror
 const GLOW = 3.2; // the light the ring throws on the road
 
-// wet asphalt: stone grain, darker patches where water stands, the line where everyone brakes, white edges. Gives its color and how rough it is
-function asphalt(shade, line, small) {
-  const w = small ? 512 : 1024, h = w * 2, [c, x] = canvas(w, h), [r, y] = canvas(w, h), random = rng(12);
-  x.fillStyle = shade;
-  x.fillRect(0, 0, w, h);
-  y.fillStyle = '#8c8c8c';
-  y.fillRect(0, 0, w, h);
-  for (let i = 0; i < 60; i++) { // puddles: smooth and dark
-    const px = random() * w, py = random() * h, rx = (0.05 + random() * 0.16) * w, ry = rx * (1.2 + random() * 2.4), pool = y.createRadialGradient(px, py, 0, px, py, rx), dark = x.createRadialGradient(px, py, 0, px, py, rx);
+// where water stands on a wet road: smooth in the picture of roughness, dark in the picture of color
+function puddles(x, y, w, h, random) {
+  for (let i = 0; i < 60; i++) {
+    const px = random() * w, py = random() * h, rx = (0.05 + random() * 0.16) * w, ry = rx * (1.2 + random() * 2.4);
+    const pool = y.createRadialGradient(px, py, 0, px, py, rx), dark = x.createRadialGradient(px, py, 0, px, py, rx);
     pool.addColorStop(0, 'rgba(18,18,18,.95)'); pool.addColorStop(0.7, 'rgba(18,18,18,.6)'); pool.addColorStop(1, 'rgba(18,18,18,0)');
     dark.addColorStop(0, 'rgba(0,0,0,.38)'); dark.addColorStop(1, 'rgba(0,0,0,0)');
-    for (const [ctx, fill] of [[y, pool], [x, dark]]) { ctx.save(); ctx.translate(px, py); ctx.scale(1, ry / rx); ctx.translate(-px, -py); ctx.fillStyle = fill; ctx.fillRect(px - rx, py - rx, rx * 2, rx * 2); ctx.restore(); }
+    for (const [ctx, fill] of [[y, pool], [x, dark]]) {
+      ctx.save(); ctx.translate(px, py); ctx.scale(1, ry / rx); ctx.translate(-px, -py);
+      ctx.fillStyle = fill; ctx.fillRect(px - rx, py - rx, rx * 2, rx * 2); ctx.restore();
+    }
   }
-  for (let i = 0; i < (small ? 14000 : 52000); i++) { const light = random() < 0.5, a = 0.04 + random() * 0.1, px = random() * w, py = random() * h, s = 1 + random() * 2.2; x.fillStyle = `rgba(${light ? '255,255,255' : '0,0,0'},${a})`; x.fillRect(px, py, s, s); y.fillStyle = `rgba(${light ? '255,255,255' : '0,0,0'},${a * 1.6})`; y.fillRect(px, py, s, s); }
-  for (const at of [0.34, 0.6]) { const g = x.createLinearGradient(w * (at - 0.09), 0, w * (at + 0.09), 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
-  x.fillStyle = line;
+}
+
+// stone grain: small light and dark specks. The strength goes in globalAlpha, because a new color text for every speck is slow
+function grain(x, y, w, h, random, specks) {
+  for (let i = 0; i < specks; i++) {
+    const shade = random() < 0.5 ? '#ffffff' : '#000000', a = 0.04 + random() * 0.1, px = random() * w, py = random() * h, s = 1 + random() * 2.2;
+    x.fillStyle = y.fillStyle = shade;
+    x.globalAlpha = a; y.globalAlpha = a * 1.6;
+    x.fillRect(px, py, s, s); y.fillRect(px, py, s, s);
+  }
+  x.globalAlpha = y.globalAlpha = 1;
+}
+
+const edges = (ctx, w, h) => { ctx.fillRect(w * 0.027, 0, w * 0.025, h); ctx.fillRect(w * 0.948, 0, w * 0.025, h); };
+const repeating = (map) => { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 16; return map; };
+
+// what every wet road has, whatever its color: puddles, grain and the line where everyone brakes, painted on glass, and how rough it all is
+function wear(small) {
+  const w = small ? 512 : 1024, h = w * 2, [glass, x] = canvas(w, h), [r, y] = canvas(w, h), random = rng(12);
+  y.fillStyle = '#8c8c8c';
+  y.fillRect(0, 0, w, h);
+  puddles(x, y, w, h, random);
+  grain(x, y, w, h, random, small ? 14000 : 52000);
+  for (const at of [0.34, 0.6]) {
+    const g = x.createLinearGradient(w * (at - 0.09), 0, w * (at + 0.09), 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  }
   y.fillStyle = '#b0b0b0';
-  for (const ctx of [x, y]) { ctx.fillRect(w * 0.027, 0, w * 0.025, h); ctx.fillRect(w * 0.948, 0, w * 0.025, h); }
-  const map = tex(c), rough = tex(r, false);
-  for (const t of [map, rough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; }
-  return { map, rough };
+  edges(y, w, h);
+  return { glass, rough: repeating(tex(r, false)) };
+}
+
+// wet asphalt of one color with its edge lines, under the wear all roads share. Gives its color and how rough it is
+function asphalt(shade, line, { glass, rough }) {
+  const { width: w, height: h } = glass, [c, x] = canvas(w, h);
+  x.fillStyle = shade;
+  x.fillRect(0, 0, w, h);
+  x.drawImage(glass, 0, 0);
+  x.fillStyle = line;
+  edges(x, w, h);
+  return { map: repeating(tex(c)), rough };
 }
 
 // the lamps of the masts, mirrored in the wet: long streaks toward whoever looks
@@ -78,7 +112,8 @@ function turf() {
   const [c, x] = canvas(512, 512), random = rng(31);
   x.fillStyle = '#c4c4c4';
   x.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 26000; i++) { const l = Math.floor(120 + random() * 135); x.fillStyle = `rgba(${l},${l},${l},.55)`; x.fillRect(random() * 512, random() * 512, 1.5, 3 + random() * 7); }
+  const greys = Array.from({ length: 256 }, (_, l) => `rgba(${l},${l},${l},.55)`); // the same text again costs the canvas nothing
+  for (let i = 0; i < 26000; i++) { x.fillStyle = greys[Math.floor(120 + random() * 135)]; x.fillRect(random() * 512, random() * 512, 1.5, 3 + random() * 7); }
   x.fillStyle = 'rgba(255,255,255,.14)';
   for (let i = 0; i < 4; i++) x.fillRect(0, i * 128, 512, 64);
   const map = tex(c);
@@ -107,7 +142,7 @@ function roofing() {
 }
 
 // stops: the stretches of the road. place: the chapter's place in the one world, for what the shaders need to know there
-export function createCircuit(stops, { small = false, place }) {
+export async function createCircuit(stops, { small = false, place }) {
   const g = new THREE.Group(), pitsEnd = stops[0].b, random = rng(21), matrix = new THREE.Matrix4(), turnTo = new THREE.Quaternion(), size = V(1, 1, 1);
   const put = (thing, t, across, up = 0, spin = 0) => { thing.position.copy(beside(t, across, up)); thing.rotation.y = facingOut(t) + spin; g.add(thing); return thing; };
   const every = (built, places) => { const h = herd(built, places.length); places.forEach(({ t, across, up = 0, spin = 0, s = 1, at }, i) => { turnTo.setFromAxisAngle(UP, (at ? 0 : facingOut(t)) + spin); h.put(i, matrix.compose(at || beside(t, across, up), turnTo, size.setScalar(s))); }); h.done(); g.add(h.g); return h; };
@@ -120,15 +155,20 @@ export function createCircuit(stops, { small = false, place }) {
 
   // ---- ground and road ----
   const grass = std('#ffffff', { map: turf(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), n = small ? 700 : 1500;
-  const ground = hill({ light, pitsEnd, small }).map((shape) => new THREE.Mesh(shape, grass));
+  await breath();
+  const ground = (await hill({ light, pitsEnd, small })).map((shape) => new THREE.Mesh(shape, grass));
   g.add(...ground);
   g.add(mesh(new THREE.CircleGeometry(top.r + 0.02, 64).rotateX(-Math.PI / 2), std('#cfcabb', { roughness: 0.35, map: picture(512, 512, (x, w) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { x.fillStyle = (i + j) % 2 ? '#e9e6dc' : '#16211e'; x.fillRect((i * w) / 16, (j * w) / 16, w / 16, w / 16); } }) }), 0, top.y + 0.004, 0));
   // the land round the hill, fading into the night
   const land = picture(512, 512, (x, w) => { const fall = x.createRadialGradient(w / 2, w / 2, w * 0.16, w / 2, w / 2, w / 2); fall.addColorStop(0, '#175a3d'); fall.addColorStop(0.45, 'rgba(16,68,48,.92)'); fall.addColorStop(1, 'rgba(12,50,37,0)'); x.fillStyle = fall; x.fillRect(0, 0, w, w); });
   g.add(mesh(new THREE.CircleGeometry(36, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: land, transparent: true, depthWrite: false }), 0, FOOT - 0.02, 0));
 
-  const plain = asphalt('#2b3331', WHITE, small), last = asphalt('#7a6418', '#fff6cf', small), roads = [];
-  stops.forEach((s, i) => { const from = i ? s.a : -0.05, road = new THREE.Mesh(strip({ from, to: s.b, n: Math.ceil((s.b - from) * n), across: 6, along: 34, edge: flat(HALF, -HALF), color: lit(1, 1, 1) }), surface(i === stops.length - 1 ? last : plain)); roads.push(road); g.add(road); });
+  await breath();
+  const worn = wear(small);
+  await breath();
+  const plain = asphalt('#2b3331', WHITE, worn), last = asphalt('#7a6418', '#fff6cf', worn), roads = [];
+  for (const [i, s] of stops.entries()) { await breath(); const from = i ? s.a : -0.05, road = new THREE.Mesh(strip({ from, to: s.b, n: Math.ceil((s.b - from) * n), across: 6, along: 34, edge: flat(HALF, -HALF), color: lit(1, 1, 1) }), surface(i === stops.length - 1 ? last : plain)); roads.push(road); g.add(road); }
+  await breath();
   // the pit lane beside the first stretch, with its painted boxes
   const boxes = picture(256, 512, (x, w, h) => { x.fillStyle = '#3a4340'; x.fillRect(0, 0, w, h); x.fillStyle = WHITE; x.fillRect(0, 0, 8, h); x.fillRect(w - 90, 0, 6, h); x.strokeStyle = GOLD; x.lineWidth = 7; x.strokeRect(w - 80, 40, 74, h - 80); });
   boxes.wrapS = boxes.wrapT = THREE.RepeatWrapping;
@@ -139,48 +179,70 @@ export function createCircuit(stops, { small = false, place }) {
   // rubber left behind where cars brake for a bend and slide out of it
   const rubber = new THREE.MeshBasicMaterial({ color: '#050706', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), marks = [];
   for (let i = 0; i < (small ? 20 : 44); i++) { const from = random() * 0.96, long = 0.006 + random() * 0.02, start = (random() - 0.5) * 0.7, slide = (random() - 0.5) * 0.55, way = (t) => { const k = (t - from) / long; return clamp(start + slide * k * k, -0.5, 0.5); }; for (const wheel of [-0.085, 0.085]) marks.push(new THREE.Mesh(strip({ from, to: from + long, n: 14, edge: (t, k) => beside(t, way(t) + wheel + lerp(0.018, -0.018, k), 0.006) }), rubber)); }
+  await breath();
   g.add(fuse(marks));
+  await breath();
 
   // ---- kerbs, rails and walls ----
   const kerb = rbox(0.115, 0.036, 0.15, 0.008, std('#ffffff', { roughness: 0.3 })).geometry, blocks = [];
   for (let i = 0; i < 980; i++) { const t = i / 980, b = bend(t), { at, out } = frameAt(t); if (Math.abs(b) < 0.25) continue; const where = at.addScaledVector(out, (b > 0 ? 1 : -1) * (HALF + 0.045)), l = Math.min(1.3, light(where)), c = new THREE.Color(i % 2 ? RED : WHITE).multiplyScalar(0.25 + l * 0.6); blocks.push({ x: where.x, y: where.y + 0.006, z: where.z, ry: facingOut(t) + Math.PI / 2, c }); }
   g.add(many(kerb, std('#ffffff', { roughness: 0.3, clearcoat: 0.6 }), blocks));
+  await breath();
   const rail = metal('#b9c1c4', 0.3, { side: THREE.DoubleSide });
-  for (const [low, high] of [[0.045, 0.08], [0.095, 0.13]]) g.add(new THREE.Mesh(strip({ from: -0.05, to: 1, n, edge: standing(HALF + 0.24, low, high) }), rail));
+  for (const [low, high] of [[0.045, 0.08], [0.095, 0.13]]) { await breath(); g.add(new THREE.Mesh(strip({ from: -0.05, to: 1, n, edge: standing(HALF + 0.24, low, high) }), rail)); }
+  await breath();
   g.add(many(new THREE.BoxGeometry(0.014, 0.16, 0.02), rail, Array.from({ length: 420 }, (_, i) => { const p = beside(i / 420, HALF + 0.255, 0.05); return { x: p.x, y: p.y, z: p.z, ry: facingOut(i / 420) }; })));
+  await breath();
   // a wall with a painted stripe on the hill side, broken where the pits are
   g.add(new THREE.Mesh(strip({ from: pitsEnd, to: 1, n, edge: standing(-HALF - 0.2, -0.02, 0.1), color: (p, t) => { const l = 0.35 + light(p) * 0.6, stripe = Math.floor(t * 260) % 8 === 0; return stripe ? [0.72 * l, 0.12 * l, 0.07 * l] : [0.82 * l, 0.8 * l, 0.72 * l]; } }), std('#ffffff', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 })));
   g.add(new THREE.Mesh(strip({ from: 0.012, to: pitsEnd - 0.02, n: 120, edge: standing(-HALF - 0.12, -0.02, 0.09) }), side.paint.white));
 
+  await breath();
   const stacks = [];
   for (let i = 0; i < 520; i++) { const t = i / 520; if (bend(t) > -0.72) continue; for (let k = 0; k < 3; k++) stacks.push({ t, across: HALF + 0.36, up: 0.0 + k * 0.046, c: i % 6 < 3 ? '#e9e6dc' : i % 12 < 6 ? '#c9402b' : '#1b2422' }); }
   const tyres = every(side.tyre(), stacks), color = new THREE.Color();
   tyres.g.children.forEach((one) => stacks.forEach((s, i) => one.setColorAt(i, color.set(s.c))));
 
+  await breath();
   // ---- what stands beside it ----
   every(side.mast(), mastAt.map((t) => ({ t, across: across(t), up: -0.03 })));
   const beams = every(side.beam(), mastAt.map((t) => ({ t, across: across(t) + 0.1, up: side.MAST + 0.05 })));
   beams.g.children.forEach((b) => { b.renderOrder = 5; });
 
+  await breath();
   const clear = (t, room) => stops.every((s) => Math.abs(t - s.a - 0.012) > room), standAt = Array.from({ length: 34 }, (_, i) => pitsEnd + 0.02 + i * 0.026).filter((t, i) => t < 0.95 && i % 3 !== 1 && clear(t, 0.02)), seats = [];
   every(side.stand(), standAt.map((t) => ({ t, across: -0.98, up: 0.02 })));
   every(roofing(), standAt.map((t) => ({ t, across: -0.98, up: 0.02 })));
   for (const t of standAt) { const ry = facingOut(t), at = beside(t, -0.98, 0.02), { long, rows, deep, high } = side.STAND; for (let r = 0; r < rows; r++) for (let i = 0; i < 26; i++) if (random() < (small ? 0.4 : 0.6)) { const x = ((i - 12.5) * long) / 27.2, z = -r * deep - 0.03; seats.push([at.x + Math.cos(ry) * x + Math.sin(ry) * z, at.y + (r + 1) * high, at.z - Math.sin(ry) * x + Math.cos(ry) * z, ry]); } }
+  await breath();
   const people = side.crowd(seats);
   g.add(people.g);
   // seen from the road these are a few pixels each: the first page's round shapes cost four times the triangles for nothing
   people.g.children[1].geometry = new THREE.IcosahedronGeometry(0.018, 0).translate(0, 0.082, 0);
-  g.traverse((o) => { if (o.isInstancedMesh && o.geometry.type === 'RoundedBoxGeometry') { const { width, height, depth } = o.geometry.parameters; o.geometry = new THREE.BoxGeometry(width, height, depth); } });
+  g.traverse((o) => { if (o.isInstancedMesh && o.geometry.userData.box) o.geometry = new THREE.BoxGeometry(...o.geometry.userData.box); });
 
-  const doors = Math.floor(((pitsEnd - 0.05) * 124) / 0.95), garages = Array.from({ length: doors }, (_, i) => { const one = group(side.garage(i)), t = 0.02 + ((pitsEnd - 0.05) * i) / doors; one.position.copy(beside(t, PIT.from - 0.12, -0.02)); one.rotation.y = facingOut(t); return one; });
+  await breath();
+  const doors = Math.floor(((pitsEnd - 0.05) * 124) / 0.95), garages = [];
+  for (let i = 0; i < doors; i++) {
+    const one = group(side.garage(i)), t = 0.02 + ((pitsEnd - 0.05) * i) / doors;
+    one.position.copy(beside(t, PIT.from - 0.12, -0.02));
+    one.rotation.y = facingOut(t);
+    garages.push(one);
+    await breath();
+  }
+  await breath();
   g.add(fuse(garages));
+  await breath();
 
-  const gantries = stops.slice(1).map((s, i) => { const one = gantry(s.name, s.since, { lights: i === 0 }), { ahead } = frameAt(s.a); one.g.position.copy(beside(s.a, 0, 0)); one.g.rotation.y = Math.atan2(-ahead.x, -ahead.z); g.add(one.g); return one; });
-  stops.forEach((s, i) => put(sign(s.name, s.since || s.when, s.fig), i ? s.a + 0.016 : 0.008, i ? -1.1 : -2.3, i ? 0.05 : 0.5));
+  const gantries = [];
+  for (const [i, s] of stops.slice(1).entries()) { await breath(); const one = gantry(s.name, s.since, { lights: i === 0 }), { ahead } = frameAt(s.a); one.g.position.copy(beside(s.a, 0, 0)); one.g.rotation.y = Math.atan2(-ahead.x, -ahead.z); g.add(one.g); gantries.push(one); }
+  for (const [i, s] of stops.entries()) { await breath(); put(sign(s.name, s.since || s.when, s.fig), i ? s.a + 0.016 : 0.008, i ? -1.1 : -2.3, i ? 0.05 : 0.5); }
+  await breath();
   const prize = side.podium();
   prize.position.set(0, top.y, 0);
   g.add(prize);
 
+  await breath();
   // trees on the slopes and round the foot of the hill, never on the track
   const woods = [[], []];
   for (let i = 0; i < (small ? 420 : 1100); i++) {
@@ -191,7 +253,9 @@ export function createCircuit(stops, { small = false, place }) {
     p.y = lerp(beside(t, 0).y, beside(t + LAP, 0).y, k * k * (3 - 2 * k)) - 0.06;
     woods[kind].push({ at: p, spin: random() * 6, s: s * 0.85 });
   }
+  await breath();
   woods.forEach((list, kind) => every(side.tree(kind), list));
+  await breath();
 
   const { ring } = createRing({ small }), glow = new THREE.PointLight('#ffcf7a', GLOW, 4.2, 1.5), basis = new THREE.Matrix4(), level = V();
   // what the pointer has to meet to touch the ring: the whole ball it fills, however it is turned. It is never drawn

@@ -1,6 +1,7 @@
 // The clockwork in the chest: a train of four arbors whose teeth really mesh, an escape wheel that goes on tick by tick,
 // a pallet fork, and a balance that swings on its hairspring, all on a brass plate under bridges with jewels and blued screws.
 import * as THREE from 'three';
+import { breath } from '../../../lib/breath.js';
 import { box, fuse, gear, metal, piece, ring, rod, spiral } from './parts.js';
 
 const MODULE = 0.0015; // the radius a wheel gets for each tooth
@@ -23,7 +24,7 @@ const bridge = (a, b, wide = 0.014) => {
   return [piece(box(long, wide, 0.003, 0.0012), BRASS, [mid[0], mid[1], BRIDGE], [0, 0, turn])];
 };
 
-export function createMovement() {
+export async function createMovement() {
   const steel = metal(), group = new THREE.Group(), fixed = [piece(box(...PLATE.size, 0.004, 0.0015), BRASS, [...PLATE.at, -0.002])];
   // ---- where every arbor stands, how fast it turns and how it is turned at the start so that tooth meets gap ----
   const arbors = [];
@@ -38,6 +39,7 @@ export function createMovement() {
     const pieces = [piece(gear(a.wheel, a.wheelR, THICK), i === arbors.length - 1 ? STEEL : i % 2 ? GILT : BRASS, [0, 0, LAYER[i % 2]]), piece(rod(0.0022, BRIDGE + 0.004, 10), STEEL, [0, 0, BRIDGE / 2], [HALF_PI, 0, 0])];
     if (a.pinion) pieces.push(piece(gear(a.pinion, a.pinionR, THICK * 1.5), STEEL, [0, 0, LAYER[(i + 1) % 2]]));
     a.mesh = new THREE.Mesh(fuse(pieces), steel);
+    await breath();
     a.mesh.position.set(a.at[0], a.at[1], 0);
     group.add(a.mesh);
     fixed.push(...jewel(a.at[0], a.at[1], BRIDGE + 0.0018));
@@ -52,6 +54,7 @@ export function createMovement() {
   const { at: [bx, by], r } = BALANCE;
   fixed.push(piece(box(0.05, 0.011, 0.003, 0.0012), GILT, [bx + 0.012, by, BRIDGE + 0.001]), ...jewel(bx, by, BRIDGE + 0.003), ...screw(bx + 0.03, by, BRIDGE + 0.003, 0.0026), piece(rod(0.0016, 0.012, 8), STEEL, [bx + 0.013, by + 0.003, BRIDGE - 0.005], [HALF_PI, 0, 0]));
   const plate = new THREE.Mesh(fuse(fixed), steel);
+  await breath();
 
   const rim = [piece(ring(r, 0.0024, 48), GILT), piece(rod(0.0035, 0.006, 14), STEEL, [0, 0, 0], [HALF_PI, 0, 0]), piece(rod(0.0016, BRIDGE, 8), STEEL, [0, 0, 0.002], [HALF_PI, 0, 0])];
   for (let i = 0; i < 3; i++) rim.push(piece(box(r, 0.0026, 0.0016, 0.0005), GILT, [Math.cos((i * TAU) / 3) * r * 0.5, Math.sin((i * TAU) / 3) * r * 0.5, 0], [0, 0, (i * TAU) / 3]));

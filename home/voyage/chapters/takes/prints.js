@@ -1,6 +1,6 @@
 // The pictures of the posts: large prints behind glass in thin dark frames. They hang still and can be pressed.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { damp, drift, fit } from '../../engine/clock.js';
 import { STATIONS } from './way.js';
 
@@ -16,8 +16,8 @@ const GLASS = {
 };
 
 export async function createPrints({ stock, posts }) {
-  const group = new THREE.Group(), slab = new RoundedBoxGeometry(BROAD + EDGE * 2, HIGH + EDGE * 2, THICK, 4, 0.03), face = new THREE.PlaneGeometry(BROAD, HIGH);
-  const frame = new THREE.MeshStandardMaterial({ color: '#15130f', metalness: 0.9, roughness: 0.32 }), maps = await Promise.all(posts.map((post) => stock.picture(post.pic)));
+  const group = new THREE.Group(), slab = roundedBox(BROAD + EDGE * 2, HIGH + EDGE * 2, THICK, 4, 0.03), face = new THREE.PlaneGeometry(BROAD, HIGH);
+  const frame = new THREE.MeshStandardMaterial({ color: '#15130f', metalness: 0.9, roughness: 0.32 }), maps = await Promise.all(posts.map((post) => stock.picture(post.pic, { apart: true })));
   const list = posts.map((post, j) => {
     const one = new THREE.Group(), station = STATIONS[j], lit = { value: 0 }, shade = { value: 0 };
     const picture = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: maps[j], color: new THREE.Color(0.9, 0.9, 0.9), toneMapped: false }));

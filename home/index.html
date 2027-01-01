@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>document.documentElement.classList.add('js')</script>
+<script>
+  // Without the page's own script it is plain words. The build keeps no onerror on that script, so its failure is heard here
+  document.documentElement.classList.add('js');
+  addEventListener('error', function (e) { if (e.target.type === 'module') document.documentElement.classList.remove('js'); }, true);
+</script>
 <!--analytics-->
 <title>{{TITLE}}</title>
 <meta name="description" content="{{DESCRIPTION}}">
@@ -39,9 +43,9 @@
 <meta name="twitter:description" content="Software engineer and AI native product builder in New Delhi, India. {{PROJECT_COUNT}} products and experiments, {{LIVE_COUNT}} of them live, and how each was built.">
 <meta name="twitter:image" content="https://kshitijbhatnagar.com/og.jpg">
 <meta name="twitter:image:alt" content="{{IMAGE_ALT}}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="preload" href="./fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./fonts/fonts.css">
+<link rel="stylesheet" href="./hello/hello.css">
 <link rel="stylesheet" href="./voyage/voyage.css">
 <link rel="stylesheet" href="./voyage/pages/pages.css">
 <!--jsonld-->
@@ -56,13 +60,13 @@
 <div id="over">
   <div id="marks" aria-hidden="true"></div>
   <main id="words"></main>
-  <header id="bar"><button id="home" type="button">Kshitij Bhatnagar</button><nav id="ways"><button id="sound" type="button" aria-pressed="false">Sound off</button><button id="map" type="button">Menu</button></nav></header>
+  <header id="bar"><button id="home" type="button">Kshitij Bhatnagar</button><nav id="ways"><button id="sound" type="button">Play music</button><button id="map" type="button">Menu</button></nav></header>
   <div id="foot" aria-hidden="true"><p id="where"></p><p id="reading"></p></div>
   <div id="cue" aria-hidden="true"><i></i><span>Scroll</span></div>
 </div>
 <dialog id="page" aria-labelledby="page-name"><button id="page-back" type="button">Back</button><div id="page-words"></div></dialog>
 <dialog id="menu" aria-label="Menu"><form method="dialog"><button>Close</button></form><div id="menu-inside"></div></dialog>
-<div id="hello" role="status"><i id="loaded"></i><p id="say">Kshitij Bhatnagar</p></div>
-<script type="module" src="./voyage/main.js" onerror="document.documentElement.classList.remove('js')"></script>
+<div id="hello" role="status"><canvas aria-hidden="true"></canvas><p id="say">Kshitij Bhatnagar</p><p id="touch-it" aria-hidden="true">Go on, touch it.</p></div>
+<script type="module" src="./hello/hello.js"></script>
 </body>
 </html>

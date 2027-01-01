@@ -91,10 +91,11 @@ export function createSwarm({ kinds, random }) {
   };
 
   // writes where every piece is drawn. here: the lens, measured from the hole. Light bends round the hole, so what is behind it is seen pushed outward, or not at all
-  const draw = (here, grown, hush) => {
+  // drawn: 1 in orbit, 0 when all of them have fallen into the middle
+  const draw = (here, drawn, hush) => {
     const away = here.length(), { ahead: d, right: r, up: u } = hush;
     for (let i = 0; i < N; i++) {
-      let px = x[i], py = y[i], pz = z[i], s = size[i] * grown;
+      let px = x[i] * drawn, py = y[i] * drawn, pz = z[i] * drawn, s = size[i] * drawn;
       if (hush.strong > 0.01) { // what still strays behind the words grows small there, and is gone
         const wx = px - here.x, wy = py - here.y, wz = pz - here.z, deep = wx * d.x + wy * d.y + wz * d.z;
         if (deep > 0.4) { const ex = (wx * r.x + wy * r.y + wz * r.z - hush.x * deep) / (hush.wide * deep), ey = (wx * u.x + wy * u.y + wz * u.z - hush.y * deep) / (hush.high * deep), m = Math.max(Math.abs(ex), Math.abs(ey)); if (m < 1.15) s *= 1 - hush.strong * (1 - Math.min(1, Math.max(0, (m - 0.9) / 0.25))); }
@@ -120,9 +121,9 @@ export function createSwarm({ kinds, random }) {
     count: N,
     orbitOf: (i, out) => out.set(x[i], y[i], z[i]),
     // hush: a second window, drawn like the shield, in which nothing is shown at all
-    set(dt, t, here, ray, sweep, push, shield, hush, grown) {
+    set(dt, t, here, ray, sweep, push, shield, hush, drawn) {
       if (dt > 0) step(Math.min(dt, STEP), t, ray, sweep, push, shield);
-      draw(here, grown, hush);
+      draw(here, drawn, hush);
     },
   };
 }

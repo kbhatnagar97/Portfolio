@@ -1,9 +1,6 @@
 // Digital clay. Beak, feet and accessories are described as distance fields, which blend like soft
-// clay, and turned into smooth meshes with surface nets.
-import { clamp, mix, smoothstep } from './math.js';
-import { breath } from '../breath.js';
-
-import * as T from 'three';
+// clay, and turned into smooth meshes with surface nets. Only the bake runs this: the page reads the finished shapes.
+import { clamp, mix, smoothstep } from '../../lib/mitthu/math.js';
 
 export const smoothUnion = (a, b, k) => { const h = clamp(0.5 + 0.5 * (b - a) / k); return mix(b, a, h) - k * h * (1 - h); };
 export const smoothCut = (a, cutter, k) => -smoothUnion(-a, cutter, k);
@@ -31,14 +28,13 @@ export function limb(points, k = 0.03) {
   };
 }
 
-/** The surface where `field` is zero, as a smooth indexed mesh inside the box lo to hi. */
-export async function sculpt(field, lo, hi, cell) {
+/** The surface where `field` is zero, as the lists of a smooth indexed mesh inside the box lo to hi. */
+export function sculpt(field, lo, hi, cell) {
   const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / cell) + 1);
   const at = (i, j, k) => i + n[0] * (j + n[1] * k);
   const value = new Float32Array(n[0] * n[1] * n[2]);
   for (let k = 0; k < n[2]; k++) {
     for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) value[at(i, j, k)] = field(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
-    await breath();
   }
 
   const vertexOf = new Int32Array(value.length).fill(-1);
@@ -73,7 +69,6 @@ export async function sculpt(field, lo, hi, cell) {
   const normal = new Float32Array(position.length);
   const e = cell * 0.25;
   for (let v = 0; v < position.length; v += 3) {
-    if (v % 192 === 0) await breath();
     // Slide each vertex onto the true surface, then take the normal there: no facets, no wobble.
     for (let pass = 0; pass < 3; pass++) {
       const [x, y, z] = [position[v], position[v + 1], position[v + 2]];
@@ -86,11 +81,7 @@ export async function sculpt(field, lo, hi, cell) {
     }
   }
 
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(position), 3));
-  geometry.setAttribute('normal', new T.BufferAttribute(normal, 3));
-  geometry.setIndex(index);
-  return geometry;
+  return { position: new Float32Array(position), normal, index };
 }
 
 /** A smooth curve through evenly spaced values, read at t from -0.9 to 0.9 and level beyond. */

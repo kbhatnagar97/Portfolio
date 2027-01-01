@@ -2,6 +2,7 @@
 // with lit traces and its parts, a clockwork that ticks, a fan, actuators in the forearms, the sprung rails the pack slides on.
 // All measures are the model's own (about a metre to one).
 import * as THREE from 'three';
+import { breath } from '../../../lib/breath.js';
 import { WINDOW } from './body.js';
 import { box, cable, fuse, metal, paint, piece, ring, rod, spring } from './parts.js';
 import { createMovement } from './movement.js';
@@ -72,7 +73,7 @@ function paintPlate(canvas, lines) {
   x.font = '500 26px "JetBrains Mono", monospace'; x.fillText(lines[1] || '', 20, 96, W - 40);
 }
 
-export function createInside() {
+export async function createInside() {
   const steel = metal(), color = paint(), time = { value: 0 }, random = rng(21);
   const mesh = (pieces, material) => new THREE.Mesh(fuse(pieces), material);
 
@@ -83,6 +84,7 @@ export function createInside() {
   for (const x of [-0.12, 0.12]) for (const y of [-0.17, 0.17]) fixed.push(piece(rod(0.007, 0.012, 6), STEEL, [x, CY + y, -0.026], [HALF_PI, 0, 0]));
   // two actuators under the neck
   for (const x of [-0.07, 0.07]) fixed.push(piece(rod(0.022, 0.11), DARK, [x, CY + 0.13, -0.02], [0, 0, HALF_PI * 0.2 * Math.sign(x)]), piece(rod(0.009, 0.1), STEEL, [x * 1.25, CY + 0.2, -0.02], [0, 0, HALF_PI * 0.2 * Math.sign(x)]), piece(ring(0.023, 0.004), BRASS, [x, CY + 0.075, -0.02], [HALF_PI, 0, 0]));
+  await breath();
   const looms = [];
   LOOMS.forEach((tint, i) => {
     const x = -0.15 + i * 0.012, sway = (random() - 0.5) * 0.03;
@@ -100,7 +102,9 @@ export function createInside() {
   for (const x of [0.058, 0.138]) fixed.push(piece(spring(0.0105, 0.1, 9), STEEL, [x, CY + 0.12, BEAM + 0.017]), piece(rod(0.0035, 0.12, 8), DARK, [x, CY + 0.12, BEAM + 0.017]), piece(rod(0.013, 0.006, 16), BRASS, [x, CY + 0.173, BEAM + 0.017]), piece(rod(0.013, 0.006, 16), BRASS, [x, CY + 0.067, BEAM + 0.017]));
   fixed.push(piece(rod(0.014, 0.085, 24), BRASS, [0.098, CY + 0.12, BEAM + 0.018]), piece(new THREE.SphereGeometry(0.014, 20, 10), BRASS, [0.098, CY + 0.1625, BEAM + 0.018]), piece(ring(0.0145, 0.002, 24), STEEL, [0.098, CY + 0.095, BEAM + 0.018], [HALF_PI, 0, 0]), piece(ring(0.0145, 0.002, 24), STEEL, [0.098, CY + 0.145, BEAM + 0.018], [HALF_PI, 0, 0]));
   for (const x of [-0.13, -0.09, -0.05]) fixed.push(piece(box(0.028, 0.1, 0.004, 0.0015), '#14171c', [x, CY + 0.13, BEAM + 0.006]), ...[0, 1, 2, 3, 4, 5].map((i) => piece(box(0.022, 0.004, 0.005, 0.001), i % 2 ? STEEL : GOLD, [x, CY + 0.09 + i * 0.016, BEAM + 0.009])));
+  await breath();
   const chest = new THREE.Group().add(mesh(fixed, steel), mesh(looms, color));
+  await breath();
 
   // ---- layers that come forward out of the chest: the board, the gears, the fan ----
   let pictures = paintBoard([], 3);
@@ -112,7 +116,8 @@ export function createInside() {
   const board = new THREE.Group().add(new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.25), boardMaterial), mesh([piece(box(0.208, 0.258, 0.006, 0.002), '#0a1a22', [0, 0, -0.004]), ...[[-0.09, 0.115], [0.09, 0.115], [-0.09, -0.115], [0.09, -0.115]].map(([x, y]) => piece(rod(0.005, 0.03, 6), STEEL, [x, y, -0.014], [HALF_PI, 0, 0])), piece(box(0.03, 0.05, 0.012, 0.003), '#2d3138', [-0.06, -0.02, 0.006]), ...boardParts()], steel));
   board.position.set(-0.052, CY - 0.01, REST.board);
 
-  const movement = createMovement(), gears = movement.group, plateCanvas = Object.assign(document.createElement('canvas'), { width: 320, height: 120 }), plateMap = new THREE.CanvasTexture(plateCanvas);
+  await breath();
+  const movement = await createMovement(), gears = movement.group, plateCanvas = Object.assign(document.createElement('canvas'), { width: 320, height: 120 }), plateMap = new THREE.CanvasTexture(plateCanvas);
   plateMap.colorSpace = THREE.SRGBColorSpace; plateMap.anisotropy = 8;
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 0.015), new THREE.MeshStandardMaterial({ map: plateMap, roughness: 0.4, metalness: 0.6 }));
   plate.position.set(0.04, 0.071, 0.0004);
@@ -121,6 +126,7 @@ export function createInside() {
 
   const blades = [];
   for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; blades.push(piece(box(0.036, 0.016, 0.002, 0.0008), '#2a2d33', [Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0], [0.5, 0, a])); }
+  await breath();
   const rotor = mesh([...blades, piece(rod(0.014, 0.014, 16), DARK, [0, 0, 0], [HALF_PI, 0, 0]), piece(rod(0.006, 0.016, 12), BRASS, [0, 0, 0.001], [HALF_PI, 0, 0])], steel);
   const fan = new THREE.Group().add(mesh([piece(ring(0.054, 0.005), DARK), piece(box(0.125, 0.125, 0.004, 0.002), '#33373e', [0, 0, -0.012]), ...[0, 1, 2, 3].map((i) => piece(box(0.11, 0.004, 0.003, 0.001), STEEL, [0, 0, 0.011], [0, 0, i * HALF_PI * 0.5])), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => piece(rod(0.004, 0.03, 6), STEEL, [x * 0.054, y * 0.054, -0.002], [HALF_PI, 0, 0]))], steel), rotor);
   fan.position.set(0.098, CY - 0.125, REST.fan);
@@ -129,8 +135,10 @@ export function createInside() {
   lamp.position.set(CX, CY, 0.12);
   chest.add(lamp);
 
+  await breath();
   // ---- on the pack: the rails it slides out on. In the neck: the post the head lifts on. In each forearm: the core the shell slides off ----
   const rails = mesh([...[-1, 1].flatMap((s) => [piece(rod(0.008, 0.26), STEEL, [s * 0.2, CY + 0.07, -0.05], [HALF_PI, 0, 0]), piece(spring(0.0135, 0.13, 10), BRASS, [s * 0.2, CY + 0.07, -0.1], [HALF_PI, 0, 0]), piece(spring(0.0135, 0.13, 10), BRASS, [s * 0.2, CY - 0.13, -0.1], [HALF_PI, 0, 0]), piece(box(0.03, 0.03, 0.04, 0.006), DARK, [s * 0.2, CY + 0.07, 0.06]), piece(rod(0.008, 0.26), STEEL, [s * 0.2, CY - 0.13, -0.05], [HALF_PI, 0, 0])]), piece(cable([[0, CY, -0.17], [0.03, CY - 0.02, -0.09], [-0.02, CY + 0.01, -0.02], [0, CY, 0.04]], 0.007), '#101114')], steel);
+  await breath();
   const post = mesh([piece(rod(0.014, 0.26), STEEL, [0, 2.2, 0.025]), piece(rod(0.022, 0.03), DARK, [0, 2.1, 0.025]), ...Array.from({ length: 9 }, (_, i) => piece(ring(0.02, 0.0032, 16), i % 2 ? '#e0b02c' : '#1b1d21', [0, 2.125 + i * 0.022, 0.025], [HALF_PI, 0, 0]))], steel);
   const cores = [1, -1].map((way) => {
     const at = (k, off = [0, 0, 0]) => [way * (0.64 + ARM[0] * k + off[0]), 1.8335 + ARM[1] * k + off[1], 0.1244 + ARM[2] * k + off[2]], turn = [0, -way * Math.atan2(ARM[2], ARM[0]), HALF_PI * way], pieces = [piece(rod(0.024, 0.3), DARK, at(0.2), turn), piece(rod(0.03, 0.02), BRASS, at(0.06), turn), piece(rod(0.03, 0.014), BRASS, at(0.3), turn)];
@@ -138,6 +146,7 @@ export function createInside() {
     return mesh(pieces, steel);
   });
   // quarter turn latches on the cover, where the paint shows them
+  await breath();
   const latches = [0.16, 0.5, 0.84].map((k) => { const l = mesh([piece(rod(0.0125, 0.008, 20), STEEL, [0, 0, 0], [HALF_PI, 0, 0]), piece(box(0.022, 0.0045, 0.006, 0.001), DARK, [0, 0, 0.004])], steel); l.position.set(CX - WINDOW.half[0] - 0.02 + 0.0166, CY + WINDOW.half[1] + 0.02 - k * (WINDOW.half[1] * 2 + 0.04), 0.146); return l; });
 
   const groups = { torso: chest, pack: rails, neckPitch: post, elbowL: cores[0], elbowR: cores[1], cover: new THREE.Group().add(...latches) }, holders = {};

@@ -139,7 +139,7 @@ export default {
 
   async build({ small, stock }) {
     const scene = new THREE.Scene(), noise = noisePicture();
-    const map = (name, look) => stock.picture(mapFile(name, small), { wrap: true, ...look });
+    const map = (name, look) => stock.picture(mapFile(name, small), { wrap: true, apart: true, ...look });
     const [day, night, clouds, height] = await Promise.all([map('day'), map('night'), map('clouds', { color: false }), map('height', { color: false })]);
     const globe = createGlobe({ maps: { day, night, clouds, height }, noise, places: { cities: CITIES, quakes: QUAKES }, small, paperLand: PAPER.land, paperSea: PAPER.sea, ink: PAPER.ink, accent: PAPER.accent });
     const blast = createBlast({ small, noise }), flash = createGlare(), sunrise = createGlare(), arcs = createArcs({ cities: CITIES, links: LINKS }), pins = createPins({ cities: HAPNIN_CITIES, middle: MIDDLE, ink: PAPER.ink, accent: PAPER.accent });

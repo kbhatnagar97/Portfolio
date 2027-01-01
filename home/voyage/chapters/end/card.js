@@ -1,7 +1,7 @@
 // His picture as a print behind glass, and beside it the words that say how to reach him. Both keep their place on the screen:
 // first large at the left with the hole beside them, at the very end the print over the words in the middle of its shadow.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { PROFILE } from '../../../content.js';
 import { clamp, damp, drift, during, lerp, seg, smooth } from '../../engine/clock.js';
 import { RACE } from '../../pages/html.js';
@@ -13,7 +13,7 @@ const CROSS = [2.76, 2.9, 3.24, 3.4]; // the words would cross the bright disc o
 const DEPTH = 3.4; // how far in front of the lens the print hangs
 const SHAPE = 0.8, EDGE = 0.014, THICK = 0.035; // the photo is 4 wide and 5 high. The frame, measured in heights of the photo
 const TOP = 104, BIG = 0.6, WORDS = 330, GAP = 44, LINES = 270; // beside the hole: where the print begins under the bar, its height in parts of the screen, how wide the words are, the space between, and how high the words stand
-const INSIDE = { high: 0.36, wide: 360, words: 250, gap: 20 }; // in the shadow: the print over the words, and how high the words are taken to be
+const INSIDE = { high: 0.36, wide: 360, words: 290, gap: 20 }; // in the shadow: the print over the words, and how high the words are taken to be
 const link = (label) => PROFILE.links.find((l) => l.label === label).href;
 
 // where things are on the screen right now, in pixels. The words read it
@@ -44,7 +44,7 @@ export const cardWords = [
       ['label', PROFILE.location],
       ['title', 'Have an idea\nworth building?'],
       ['html', `<a class="end-mail" href="mailto:${PROFILE.email}">${PROFILE.email}</a>`],
-      ['actions', [{ label: 'Write to me', href: 'mailto:' + PROFILE.email }, { label: 'Get a quote', page: 'quote', quiet: true }, { label: 'LinkedIn', href: link('LinkedIn'), quiet: true }, { label: 'GitHub', href: link('GitHub'), quiet: true }, { label: 'Race through my career', href: RACE, quiet: true }]],
+      ['actions', [{ label: 'Write to me', href: 'mailto:' + PROFILE.email }, { label: 'Get a quote', page: 'quote', quiet: true }, { label: 'LinkedIn', href: link('LinkedIn'), quiet: true }, { label: 'GitHub', href: link('GitHub'), quiet: true }, { label: 'Race through my career', href: RACE, quiet: true }, { label: 'Once more, from the start', again: true, quiet: true }]],
     ],
     set(k, el) {
       const s = el.style;
@@ -64,10 +64,10 @@ const GLASS = {
 };
 
 export async function createCard({ stock }) {
-  const print = new THREE.Group(), slide = { value: 0 }, face = new THREE.PlaneGeometry(SHAPE, 1), map = await stock.picture(PHOTO);
+  const print = new THREE.Group(), slide = { value: 0 }, face = new THREE.PlaneGeometry(SHAPE, 1), map = await stock.picture(PHOTO, { apart: true });
   const picture = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.93, 0.93, 0.93), toneMapped: false }));
   const glass = new THREE.Mesh(face, new THREE.ShaderMaterial({ ...GLASS, uniforms: { slide }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }));
-  const frame = new THREE.Mesh(new RoundedBoxGeometry(SHAPE + EDGE * 2, 1 + EDGE * 2, THICK, 3, 0.012), new THREE.MeshStandardMaterial({ color: '#4a4338', metalness: 1, roughness: 0.34 }));
+  const frame = new THREE.Mesh(roundedBox(SHAPE + EDGE * 2, 1 + EDGE * 2, THICK, 3, 0.012), new THREE.MeshStandardMaterial({ color: '#4a4338', metalness: 1, roughness: 0.34 }));
   picture.position.z = THICK / 2 + 0.0006;
   glass.position.z = THICK / 2 + 0.0016;
   print.add(frame, picture, glass);

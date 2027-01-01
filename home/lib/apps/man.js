@@ -3,38 +3,36 @@
 import * as THREE from 'three';
 import { std, clamp, lerp } from '../kit.js';
 import { metal, mesh } from '../bits.js';
-import { unpack } from '../packed.js';
+import { shapes } from '../packed.js';
+import { breath } from '../breath.js';
 
 const X = new THREE.Vector3(1, 0, 0);
 const CLAY = [0.27, 0.272, 0.285], WORKING = [0.62, 0.045, 0.035]; // his calm grey, and a muscle at its limit
 export const TALL = 1.78;
 
-const read = async () => unpack((await import('../../models/man.js')).default);
-
 const wide = (v) => (v < 0 ? -1 : 1);
+const SLICE = 6000; // corners worked out between two pictures
 // The file holds his left half. The right one is its mirror, held by the bones of the other side
-function wholeBody(file) {
+async function wholeBody(file) {
   const n = file.corners, position = new Float32Array(n * 6), normal = new Float32Array(n * 6), bones = new Uint8Array(n * 8), shares = new Uint8Array(n * 8), index = new Uint32Array(file.index.length * 2);
   const other = file.bones.map((name, i) => { const twin = file.bones.indexOf(`${name.slice(0, -1)}1`); return name.endsWith('0') && twin >= 0 ? twin : i; });
   for (let i = 0; i < n; i++) {
-    const p = [0, 1, 2].map((k) => (file.position[i * 3 + k] / 65535) * file.size + file.lo[k]);
+    if (i % SLICE === 0) await breath();
     let x = file.turn[i * 2] / 32767, y = file.turn[i * 2 + 1] / 32767;
     const z = 1 - Math.abs(x) - Math.abs(y), fold = Math.max(-z, 0);
     x -= wide(x) * fold;
     y -= wide(y) * fold;
-    const long = Math.hypot(x, y, z);
-    for (const half of [0, 1]) {
-      const at = i + half * n, side = half ? -1 : 1;
-      position.set([p[0] * side, p[1], p[2]], at * 3);
-      normal.set([(x / long) * side, y / long, z / long], at * 3);
-      for (let k = 0; k < 4; k++) { const b = file.held[i * 4 + k]; bones[at * 4 + k] = half ? other[b] : b; shares[at * 4 + k] = file.shares[i * 4 + k]; }
-    }
+    const long = Math.hypot(x, y, z), twin = i + n;
+    for (let k = 0; k < 3; k++) position[i * 3 + k] = position[twin * 3 + k] = (file.position[i * 3 + k] / 65535) * file.size + file.lo[k];
+    position[twin * 3] = -position[i * 3];
+    normal[i * 3] = x / long; normal[twin * 3] = -normal[i * 3];
+    normal[i * 3 + 1] = normal[twin * 3 + 1] = y / long;
+    normal[i * 3 + 2] = normal[twin * 3 + 2] = z / long;
+    for (let k = 0; k < 4; k++) { const b = file.held[i * 4 + k]; bones[i * 4 + k] = b; bones[twin * 4 + k] = other[b]; shares[i * 4 + k] = shares[twin * 4 + k] = file.shares[i * 4 + k]; }
   }
-  for (let f = 0; f < file.index.length; f += 3) {
-    const [a, b, c] = file.index.subarray(f, f + 3);
-    index.set([a, b, c], f);
-    index.set([a + n, c + n, b + n], f + file.index.length);
-  }
+  await breath();
+  index.set(file.index);
+  for (let f = 0, half = file.index.length; f < half; f += 3) { index[half + f] = file.index[f] + n; index[half + f + 1] = file.index[f + 2] + n; index[half + f + 2] = file.index[f + 1] + n; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
@@ -54,7 +52,7 @@ function barbell() {
     rod(0.038, 0.03, side * 0.67);
     rod(0.036, 0.032, side * 0.77);
     const w = 0.06, r = 0.225, half = [[0.0255, w / 2], [r * 0.3, w / 2], [r * 0.34, w * 0.34], [r * 0.76, w * 0.34], [r * 0.8, w / 2], [r * 0.965, w / 2], [r, w * 0.36]];
-    const plate = new THREE.Mesh(new THREE.LatheGeometry([...half.map(([a, b]) => new THREE.Vector2(a, -b)), ...half.toReversed().map(([a, b]) => new THREE.Vector2(a, b))], 72), rubber);
+    const plate = new THREE.Mesh(new THREE.LatheGeometry([...half.map(([a, b]) => new THREE.Vector2(a, -b)), ...[...half].reverse().map(([a, b]) => new THREE.Vector2(a, b))], 72), rubber);
     plate.rotation.z = Math.PI / 2;
     plate.position.x = side * 0.72;
     g.add(plate);
@@ -63,7 +61,9 @@ function barbell() {
 }
 
 let opened = null;
-const open = () => (opened ??= read().then((file) => ({ file, body: wholeBody(file) })).catch((e) => { console.warn('The page goes on without the man.', e.message); return null; }));
+const read = async () => { const file = await shapes('man'); return { file, body: await wholeBody(file) }; };
+// a file that did not arrive is asked for again by whoever needs him next
+const open = () => (opened ??= read().catch((e) => { opened = null; console.warn('The page goes on without the man.', e.message); return null; }));
 
 // gives back nothing if his file did not arrive
 export async function makeMan() {

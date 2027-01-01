@@ -1,6 +1,6 @@
 // A road of light that runs round the black hole, and a small race car that is already driving on it.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AROUND } from '../../cast/hole.js';
 import { TAU, damp, drift } from '../../engine/clock.js';
@@ -45,13 +45,13 @@ const join = (list) => mergeGeometries(list.map(plain));
 
 // a low, wide racer, nose toward +x, one unit long: a wedge of a body, a dark canopy, wings front and back, four fat wheels
 function carParts() {
-  const wedge = new RoundedBoxGeometry(0.74, 0.1, 0.34, 3, 0.04), p = wedge.attributes.position;
+  const wedge = roundedBox(0.74, 0.1, 0.34, 3, 0.04), p = wedge.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = (p.getX(i) + 0.37) / 0.74; p.setZ(i, p.getZ(i) * (1 - 0.5 * k * k)); if (p.getY(i) > 0) p.setY(i, p.getY(i) * (1 - 0.55 * k)); }
   wedge.computeVertexNormals();
-  const pod = (z) => at(new RoundedBoxGeometry(0.36, 0.09, 0.1, 3, 0.035), -0.08, 0.075, z), wheel = (x, z) => at(new THREE.CylinderGeometry(0.105, 0.105, 0.1, 22), x, 0.105, z, Math.PI / 2), hub = (x, z) => at(new THREE.CylinderGeometry(0.055, 0.055, 0.104, 14), x, 0.105, z, Math.PI / 2);
+  const pod = (z) => at(roundedBox(0.36, 0.09, 0.1, 3, 0.035), -0.08, 0.075, z), wheel = (x, z) => at(new THREE.CylinderGeometry(0.105, 0.105, 0.1, 22), x, 0.105, z, Math.PI / 2), hub = (x, z) => at(new THREE.CylinderGeometry(0.055, 0.055, 0.104, 14), x, 0.105, z, Math.PI / 2);
   const spots = [[0.3, 0.22], [0.3, -0.22], [-0.32, 0.23], [-0.32, -0.23]];
   return {
-    paint: join([at(wedge, 0.08, 0.09, 0), pod(0.17), pod(-0.17), at(new RoundedBoxGeometry(0.3, 0.1, 0.07, 2, 0.03), -0.26, 0.17, 0), at(new THREE.BoxGeometry(0.1, 0.012, 0.5), -0.44, 0.27, 0), at(new THREE.BoxGeometry(0.11, 0.012, 0.52), 0.47, 0.045, 0)]),
+    paint: join([at(wedge, 0.08, 0.09, 0), pod(0.17), pod(-0.17), at(roundedBox(0.3, 0.1, 0.07, 2, 0.03), -0.26, 0.17, 0), at(new THREE.BoxGeometry(0.1, 0.012, 0.5), -0.44, 0.27, 0), at(new THREE.BoxGeometry(0.11, 0.012, 0.52), 0.47, 0.045, 0)]),
     dark: join([at(new THREE.SphereGeometry(0.1, 18, 12).scale(1.5, 0.75, 0.82), 0.0, 0.15, 0), at(new THREE.BoxGeometry(0.02, 0.12, 0.012), -0.44, 0.21, 0.15), at(new THREE.BoxGeometry(0.02, 0.12, 0.012), -0.44, 0.21, -0.15), at(new THREE.BoxGeometry(0.66, 0.02, 0.3), 0, 0.03, 0), ...spots.map(([x, z]) => wheel(x, z))]),
     bright: join(spots.map(([x, z]) => hub(x, z + Math.sign(z) * 0.002))),
     lamps: join([at(new THREE.SphereGeometry(0.022, 10, 8), 0.44, 0.075, 0.07), at(new THREE.SphereGeometry(0.022, 10, 8), 0.44, 0.075, -0.07)]),

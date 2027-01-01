@@ -1,2 +1,3 @@
-/* on a phone the first line stands in the dark of the hole, above the bright band of the disc */
-.tall .beat.in-the-dark.phone-c { top: 44.5%; }
+/* the first line is hung on the hole by the chapter itself, which knows where the shadow lies on every screen */
+.beat.in-the-dark { left: 0; top: 0; translate: none; }
+.in-the-dark .title, .tall .in-the-dark .title { font-size: var(--size, 10vw); }

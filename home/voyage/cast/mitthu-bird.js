@@ -67,10 +67,10 @@ const CARD_FRAGMENT = `precision highp float; in vec2 spot; out vec4 o; uniform 
     o = vec4(c * alpha, alpha);
   }`;
 
-// One bird for the whole page. He is slow to make, and only ever painted in one place at a time
+// One bird for the whole page: he is only ever painted in one place at a time. If his shapes did not arrive, the next asker tries again
 let studio = null;
 const openStudio = (renderer, layers) => (studio ??= (async () => {
-  const rig = await makeRig(renderer, LOOKS.a, { layers, wisps: 6000 }), scene = new THREE.Scene(), stand = new THREE.Group(), view = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
+  const rig = await makeRig(renderer, LOOKS.a, { layers }), scene = new THREE.Scene(), stand = new THREE.Group(), view = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
   stand.add(rig.root);
   scene.add(stand);
   view.position.set(0, 2, 10);
@@ -89,7 +89,7 @@ const openStudio = (renderer, layers) => (studio ??= (async () => {
   for (const [o, mask] of parts) o.layers.mask = mask;
   dot.dispose();
   return { rig, scene, stand, view, thrift: createThrift(rig.root) };
-})());
+})().catch((fault) => { studio = null; throw fault; }));
 
 // most: the longest side of his picture, in pixels. frame: how the chapter is turned in the world
 export async function createMitthu(renderer, { most = 1600, frame = new THREE.Quaternion(), small = false } = {}) {

@@ -1,7 +1,7 @@
 // Habit Tracker. A field of keys, one for every day, far wider than the screen. Rows press themselves in waves as streaks grow,
 // one key is ticked up close, a block of keys goes down as a lift, brings the exercise man up for his squats and takes him down again, and a meal is typed on the letters.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../lib/rounded.js';
 import { APPS } from '../../data.js';
 import { createRoom } from '../engine/room.js';
 import { createScreen } from '../engine/screen.js';
@@ -117,7 +117,7 @@ export default {
     ] });
     const keys = createKeys({ small }), { list, N, down, lit, lift: lifted, hero } = keys;
     const lift = await createLift({ at: keys.middleOf(keys.hatch), size: keys.sizeOf(keys.hatch) }), screen = await createScreen(films, 'habit', { high: SCREEN_HIGH, corner: 0.03 });
-    const slotAt = keys.middleOf(keys.slot), [slotWide, slotDeep] = keys.sizeOf(keys.slot), foot = new THREE.Mesh(new RoundedBoxGeometry(slotWide - 0.08, 0.34, slotDeep - 0.08, 4, 0.1), new THREE.MeshStandardMaterial({ color: '#0f3a22', roughness: 0.42, metalness: 0.2 }));
+    const slotAt = keys.middleOf(keys.slot), [slotWide, slotDeep] = keys.sizeOf(keys.slot), foot = new THREE.Mesh(roundedBox(slotWide - 0.08, 0.34, slotDeep - 0.08, 4, 0.1), new THREE.MeshStandardMaterial({ color: '#0f3a22', roughness: 0.42, metalness: 0.2 }));
     foot.position.copy(slotAt).setY(TOP - 0.17);
     screen.mesh.position.copy(slotAt);
     screen.mesh.rotation.y = -0.16;

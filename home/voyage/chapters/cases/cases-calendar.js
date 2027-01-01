@@ -1,6 +1,6 @@
 // The counsellor: a wall calendar of August 2026. Monday the 3rd was the first commit, Friday the 7th her own calendar was on the page. That day is lit, and any day lights under the pointer.
 import * as THREE from 'three';
-import { HEAD, MONO, TOP, VOICE, block, matte, metal, paint, paper, put } from './cases-kit.js';
+import { HEAD, MONO, TOP, VOICE, block, fineFor, matte, metal, paint, paper, put } from './cases-kit.js';
 import { createScreen } from '../../engine/screen.js';
 
 const WIDE = 3.5, HIGH = 3.1, PX = 2048, PY = Math.round((PX * HIGH) / WIDE);
@@ -10,7 +10,7 @@ const ROSE = '#a8324a', INK = '#2a2420';
 const FILM = 'site-therapy-site', FILM_FROM = 0.5;
 const cellOf = (day) => { const i = day - 1 + FIRST; return [i % 7, Math.floor(i / 7)]; };
 
-const page = (job) => paint(PX, PY, (x) => {
+const page = (job, small) => paint(PX, PY, (x) => {
   x.fillStyle = '#fbf7ef'; x.fillRect(0, 0, PX, PY);
   x.fillStyle = ROSE; x.font = `800 440px ${HEAD}`; x.fontStretch = 'condensed'; x.letterSpacing = '-12px';
   x.fillText(job.big, 60, 500);
@@ -39,11 +39,11 @@ const page = (job) => paint(PX, PY, (x) => {
   x.font = `italic 400 40px ${VOICE}`;
   x.fillText('first commit', GRID.x + c0 * GRID.w + 20, y + 28);
   x.fillText('she can be booked', GRID.x + c1 * GRID.w + 16, y + 28);
-});
+}, { fine: fineFor(small) });
 
-export async function createCalendar({ job, films }) {
+export async function createCalendar({ job, films, small }) {
   const group = new THREE.Group(), leaf = new THREE.Group(), value = (v) => ({ value: v }), u = { lit: value(new THREE.Vector4()), glow: value(1) };
-  const front = paper(page(job), { roughness: 0.86 });
+  const front = paper(page(job, small), { roughness: 0.86 });
   front.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 lit; uniform float glow;')

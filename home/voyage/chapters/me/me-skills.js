@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HEAD, MONO, VOICE, block, matte, metal, paint, paper, put } from '../cases/cases-kit.js';
 import { TAU } from '../../engine/clock.js';
+import { breath } from '../../../lib/breath.js';
 import { FLOOR } from './me-place.js';
 
 // where each stands: a row that climbs and goes deeper, behind the photo, left of the way the camera takes
@@ -67,8 +68,14 @@ function panes() {
 }
 
 // ---- 2. 3D and data: the Earth on a brass ring, turning ----
+// on a phone the little globe is a few hundred dots wide: half the map is all it can show, and it comes unpacked off the main thread
+async function phoneEarth(stock) {
+  const map = (name) => stock.picture(`home/img/earth/${name}`, { apart: true, most: 1024 });
+  const [day, night] = await Promise.all([map('day-2k.webp'), map('night-2k.jpg')]);
+  return { day, night };
+}
 async function globe(stock, small) {
-  const g = new THREE.Group(), earth = await stock.earth(), brass = metal('#c79a45', 0.3);
+  const g = new THREE.Group(), earth = await (small ? phoneEarth(stock) : stock.earth()), brass = metal('#c79a45', 0.3);
   const ball = put(g, new THREE.SphereGeometry(0.9, 72, 48), new THREE.MeshStandardMaterial({ map: earth.day, emissiveMap: earth.night, emissive: '#ffcf8a', emissiveIntensity: 0.3, roughness: 0.62 })), tilt = new THREE.Group();
   if (!small) put(ball, new THREE.SphereGeometry(0.912, 64, 40), new THREE.MeshStandardMaterial({ color: '#ffffff', alphaMap: earth.clouds, transparent: true, depthWrite: false, roughness: 0.9 }));
   tilt.rotation.z = 0.41;
@@ -155,7 +162,9 @@ function crate() {
 
 export async function createSkills({ stock, small }) {
   const group = new THREE.Group(), plaster = matte('#f6e3cb', 0.86), brass = metal('#c79a45', 0.36);
-  const made = [panes(), await globe(stock, small), works(), crate()].map((thing, i) => {
+  const things = [];
+  for (const make of [panes, () => globe(stock, small), works, crate]) { things.push(await make()); await breath(); }
+  const made = things.map((thing, i) => {
     const { at, size } = SPOTS[i], top = at[1] - thing.foot * size, stand = new THREE.Group();
     thing.g.position.set(...at);
     thing.g.scale.setScalar(size);

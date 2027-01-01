@@ -102,36 +102,25 @@ function leaf(across, along) {
   return { position: new Float32Array(position), index };
 }
 
-/** The turn that points a feather along `along` with its face towards `face`. */
-export function facing(along, face) {
-  const y = new T.Vector3(...along).normalize();
-  const x = new T.Vector3().crossVectors(y, new T.Vector3(...face)).normalize();
-  const z = new T.Vector3().crossVectors(x, y);
-  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
-}
-
 /**
- * A bunch of feathers. Each one: { root, turn, rootOpen?, turnOpen?, length, width, bend, sweep,
- * base, tip, fray, blunt, hairy } with colours as linear [r, g, b].
+ * A bunch of feathers, from the lists the bake made of them: count, and for each one aRoot and aTurn, aRootOpen and aTurnOpen
+ * for the open fan, aSize (length, width, bend, sweep), aBase (colour at the root and how much longer it gets when open),
+ * aTip (colour at the tip), aKind (fray, blunt, its own number, hairy) and tones, its own small difference in tone.
  */
-export function featherBunch(feathers, { blocker = -1, across = 6, along = 12, gloss = 0.05 } = {}) {
+export function featherBunch(lists, { blocker = -1, across = 6, along = 12, gloss = 0.05 } = {}) {
   const shape = leaf(across, along), geometry = new T.InstancedBufferGeometry();
   geometry.setAttribute('position', new T.BufferAttribute(shape.position, 3));
   geometry.setIndex(shape.index);
-  const put = (name, size, pick) => geometry.setAttribute(name, new T.InstancedBufferAttribute(new Float32Array(feathers.flatMap(pick)), size));
-  put('aRoot', 3, f => f.root); put('aRootOpen', 3, f => f.rootOpen ?? f.root);
-  put('aTurn', 4, f => f.turn.toArray()); put('aTurnOpen', 4, f => (f.turnOpen ?? f.turn).toArray());
-  put('aSize', 4, f => [f.length, f.width, f.bend ?? 0, f.sweep ?? 0]);
-  put('aBase', 4, f => [...f.base, f.stretch ?? 1]); put('aTip', 3, f => f.tip);
-  put('aKind', 4, (f, i) => [f.fray ?? 0.3, f.blunt ?? 0.5, (i * 0.618034) % 1, f.hairy ?? 0]);
-  geometry.instanceCount = feathers.length;
+  const sizes = [['aRoot', 3], ['aRootOpen', 3], ['aTurn', 4], ['aTurnOpen', 4], ['aSize', 4], ['aBase', 4], ['aTip', 3], ['aKind', 4]];
+  for (const [name, size] of sizes) geometry.setAttribute(name, new T.InstancedBufferAttribute(lists[name], size));
+  geometry.instanceCount = lists.count;
   const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
     ...softEdges, side: T.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     uniforms: { ...lightUniforms(blocker), uOpen: { value: 0 }, uSway: { value: new T.Vector3() }, uGloss: { value: gloss } },
   }));
   mesh.frustumCulled = false;
   /** New colours for every feather, as [root, tip] pairs; each feather keeps its own small difference in tone. */
-  const tones = feathers.map(f => f.tone ?? 1);
+  const { tones } = lists;
   mesh.recolour = pairs => {
     const { aBase, aTip } = geometry.attributes;
     pairs.forEach(([base, tip], i) => { for (let k = 0; k < 3; k++) { aBase.array[4 * i + k] = base[k] * tones[i]; aTip.array[3 * i + k] = tip[k] * tones[i]; } });

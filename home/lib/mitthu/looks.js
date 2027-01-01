@@ -1,5 +1,23 @@
 // The bird's measurements and colours, taken from the target drawing: 1 unit is 160 of its pixels
 // and the ground is y = 0. Any colour here can be changed on a finished bird with rig.recolour().
+import { add, normalize, scale } from './math.js';
+
+/** His two eyeballs, left then right: the middle of each, the line it looks along, its size in the skull and the middle of its opening. */
+export function eyePlaces(look) {
+  return [1, -1].map(side => {
+    const centre = [look.eye.centre[0] * side, look.eye.centre[1], look.eye.centre[2]];
+    const axis = normalize([look.eye.axis[0] * side, look.eye.axis[1], look.eye.axis[2]]);
+    return { centre, axis, radius: look.eye.radius * 0.955, opening: add(centre, scale(axis, look.eye.radius * 0.7)) };
+  });
+}
+
+/** How many loose wisps soften the outline of the coat on his head and on his body. */
+export const WISPS = { head: 6000, body: 3000 };
+
+/** The space under the upper beak, where the lower one tucks in. */
+export const HOLLOW = { at: [0, -0.150, 0.0], size: [0.222, 0.152, 0.292] };
+/** The bowl of the lower beak. */
+export const JAW_HOLLOW = { at: [0, -0.050, 0.055], size: [0.196, 0.206, 0.180] };
 
 export const COLOURS = {
   crown: '#36A29C', back: '#2A8E89', mask: '#DCE6CC', bridge: '#BCD4B0', low: '#FFE6C0', blush: '#FFA0A2',

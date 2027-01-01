@@ -7,7 +7,7 @@ import { clamp, damp, during } from './clock.js';
 const SECONDS = 0.1; // how often the numbers change. Faster cannot be read
 const SIDES = { r: [1, -0.5], l: [-1, -0.5], t: [0.45, -1], b: [0.45, 1] };
 
-const LETTER = 8.5, MARGIN = 14; // pixels: how wide one letter is, and what stays free at the side of the screen
+const LETTER = 8.5, MARGIN = 14, FOOT = 76; // pixels: how wide one letter is, what stays free at the side of the screen, and how high the line of live numbers at the bottom and two lines of a mark are together
 
 const hang = (m, side) => {
   if (m.hung === side) return;
@@ -52,6 +52,7 @@ export function createMarks(root) {
           if (place) { spot.applyMatrix4(m.one.matrix).project(ctx.camera); if (spot.z > 1 || Math.abs(spot.x) > 1 || Math.abs(spot.y) > 1) want = 0; } else want = 0;
           const { side = 'r' } = m, x = ((spot.x + 1) * ctx.W) / 2, y = ((1 - spot.y) * ctx.H) / 2;
           if (want > 0 && (side === 'r' || side === 'l')) hang(m, roomySide(m, side, x, ctx.W));
+          if (y + SIDES[side][1] * (m.reach || 64) * 0.9 > ctx.H - FOOT) want = 0; // it would lie on the line at the bottom
           if (want > 0) m.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
         }
         const before = m.shown;

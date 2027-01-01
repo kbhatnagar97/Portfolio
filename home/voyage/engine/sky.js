@@ -22,7 +22,7 @@ export const SKY = `
   // the noise picture is small, so its dots are rounded off by hand
   float soft(vec2 at) { vec2 n = vec2(textureSize(noise, 0)), p = at * n + 0.5, i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return textureLod(noise, (i + f - 0.5) / n, 0.0).r; }
   float cloud(vec3 p, vec3 w) { return soft(p.yz) * w.x + soft(p.zx + 0.37) * w.y + soft(p.xy + 0.71) * w.z; } // from three sides, so nothing is stretched
-  vec3 skyAt(vec3 d) {
+  vec3 airAt(vec3 d) {
     float h = dot(d, up); vec3 c = mix(low, top, smoothstep(-0.55, 0.75, h));
     if (misty > 0.001) {
       vec3 w = d * d; w *= w; w /= w.x + w.y + w.z;
@@ -30,9 +30,9 @@ export const SKY = `
       thick = smoothstep(0.40, 0.72, thick); thick *= thick;
       c += (mist * (0.25 + 0.9 * e * e) + vec3(0.05, 0.01, 0.10) * smoothstep(0.5, 0.75, b)) * misty * thick;
     }
-    if (stars > 0.001) c += starsAt(d) * stars;
     return c;
-  }`;
+  }
+  vec3 skyAt(vec3 d) { return airAt(d) + (stars > 0.001 ? starsAt(d) * stars : vec3(0.0)); }`;
 // Worlds: every app is one of the opening's glass grains, grown so large that you fly into it. From far away it is a globe
 // with a thin bright rim, inside it is a plain colored room, and its skin is thin air: the light only depends on how much of it you look through.
 const MOST = 2, SKIN = 3.2;

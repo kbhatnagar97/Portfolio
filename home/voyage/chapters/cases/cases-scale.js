@@ -66,7 +66,7 @@ export async function createScale({ job, stock }) {
   group.add(scale);
 
   // the screen behind: the 2018 page on the left of the line, the page of today on the right
-  const [before, after] = await Promise.all([stock.picture('home/img/buskers-old.jpg'), stock.picture('home/img/case-buskers.jpg')]), u = { before: { value: before }, after: { value: after }, cut: { value: 0.5 }, size: { value: new THREE.Vector2(SCREEN.wide, SCREEN.high) } };
+  const [before, after] = await Promise.all([stock.picture('home/img/buskers-old.jpg', { apart: true }), stock.picture('home/img/case-buskers.jpg', { apart: true })]), u = { before: { value: before }, after: { value: after }, cut: { value: 0.5 }, size: { value: new THREE.Vector2(SCREEN.wide, SCREEN.high) } };
   const screen = new THREE.Group();
   put(screen, new THREE.PlaneGeometry(SCREEN.wide, SCREEN.high), new THREE.ShaderMaterial({ uniforms: u, ...SHOW, toneMapped: false }), [0, 0, 0.036]);
   put(screen, block(SCREEN.wide + 0.1, SCREEN.high + 0.1, 0.06, 0.03), matte('#1a1b1e', 0.45));

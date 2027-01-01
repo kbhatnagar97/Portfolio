@@ -1,12 +1,13 @@
-// The opening. A lens deep among grains of light, then the black hole, huge, with eight ideas slowly coming apart into it.
-// The scroll goes from grain to grain, rises over the whole of it, finds the astronaut, and follows him away through the blue.
+// The opening. Everything starts as one point, bursts past the lens and settles into a sea of light round a black hole, with eight ideas slowly coming apart into it.
+// The scroll goes from idea to idea, rises over the whole of it, finds the astronaut, and follows him away through the blue.
 import * as THREE from 'three';
 import { APPS } from '../../data.js';
 import { makeMini } from '../../lib/minis.js';
 import { makeMan } from '../../lib/apps/man.js';
 import { breath } from '../../lib/breath.js';
 import { sprinkle } from '../../lib/sprinkle.js';
-import { AROUND, aroundPoint, createHole } from '../cast/hole.js';
+import { AROUND, EDGE, aroundPoint, createHole } from '../cast/hole.js';
+import { createSea } from '../cast/sea.js';
 import { createBead } from '../cast/bead.js';
 import { createMitthu } from '../cast/mitthu-bird.js';
 import { dissolving } from '../cast/dissolve.js';
@@ -27,7 +28,8 @@ const beside = (a, out, along, up) => { const [x, , z] = onRing(a, ORBIT + out);
 const SECOND = FIRST + STEP;
 const EARLY = [2.0, 2.9], EARLY_PART = 0.8; // the grain the lens rests beside last starts to come apart while we are still close enough to watch
 const HIM = [0.9, 1.5, 13.4];
-const AT_ONCE = [1, 0], LATER = [2, 3, 4, 5, 7, 6], GROWS = 1.4; // the lens stops at two of the grains, so their worlds are there from the start. The others grow in, in so many seconds, the slow bird last
+const ORDER = [0, 1, 2, 3, 4, 5, 7, 6], GROWS = 1.4; // the worlds grow into their grains once the page is open, in so many seconds: first the two the lens stops at, the slow bird last
+const GRAINS = { phone: 384, laptop: 640 }; // the sea holds this many times as many grains
 
 const RING = `
   float band = seed.x, r = mix(9.4, 25.0, pow(band, 0.72)), a = seed.y * 6.28318 + flow * 3.1 / (r * sqrt(r)) + seed.w * 0.4;
@@ -66,12 +68,25 @@ const SHED = `
   g.size = 0.012 + 0.03 * pow(fract(seed.w * 5.3), 4.0);
   g.power = seen * smoothstep(seed.z * 0.85, seed.z * 0.85 + 0.15, shred) * smoothstep(0.0, 0.03, p) * smoothstep(1.0, 0.94, p) * 1.3 * amount;`;
 
+// The first line stands in the hole's own shadow, above the bright band of the disc, whatever the size of the screen
+const LINE = { size: 0.265, up: 0.395 }; // in parts of the shadow's radius: how big the letters are, and how far above the middle the lines stand
+const middle = new THREE.Vector3();
+let sized = 0;
+function inTheDark(k, el, { camera, W, H }) {
+  const far = camera.position.length(), angle = Math.asin((EDGE * Math.sqrt(1 - 1 / far)) / far), radius = (Math.tan(angle) / Math.tan((camera.fov * Math.PI) / 360)) * (H / 2);
+  middle.set(0, 0, 0).project(camera);
+  const size = Math.min(radius * LINE.size, W * 0.125);
+  if (Math.abs(size - sized) > 0.4) el.style.setProperty('--size', `${(sized = size).toFixed(1)}px`);
+  el.style.transform = `translate(calc(${((middle.x * 0.5 + 0.5) * W).toFixed(1)}px - 50%), calc(${((0.5 - middle.y * 0.5) * H - radius * LINE.up).toFixed(1)}px - 50%))`;
+}
+
 export default {
   id: 'hole', name: 'Orbit', early: 1.6, late: 0.6,
   stills: [0, 1.15, 3.3, 5.3, 6.94, 7.36, 8.5],
   camera: [
-    { t: -1.3, at: beside(SECOND, 0.95, -0.3, 0.16), look: onRing(SECOND, ORBIT, 0.03), fov: 25, roll: 9, tallFov: 0.8 },
-    { t: -0.95, at: beside(SECOND, 1.35, -0.5, 0.3), look: onRing(SECOND, ORBIT, 0.02), fov: 25, roll: 6, tallFov: 0.85 },
+    // it starts so close to the hole that its shadow fills the picture, and draws back
+    { t: -1.3, at: [0.9, 0.3, 4.3], look: [0, 0, 0], fov: 34, roll: 26, tallFov: 0.8 },
+    { t: -0.85, at: [-0.9, 1.0, 7.0], look: [0, 0.05, 0], fov: 36, roll: 12, tallFov: 0.9 },
     { t: 0, at: [0, 1.32, 12.5], look: [0, 0.16, 0], fov: 32, roll: -4, shift: [0, 0], tallShift: [0, -0.02], tallFov: 1, rest: true },
     { t: 0.28, at: [0.25, 1.26, 12.2], look: [0.1, 0.14, 0], fov: 32, roll: -3, tallShift: [0, -0.02], tallFov: 1 },
     { t: 1.15, at: beside(FIRST, 1.62, -0.35, 0.34), look: onRing(FIRST, ORBIT - 0.2, 0), fov: 28, roll: 4, shift: [0.17, 0.02], tallShift: [0, 0.1], tallFov: 0.72 },
@@ -100,17 +115,17 @@ export default {
     ...FLIGHT.spark,
   ],
   air: [
-    { t: -1.3, top: '#050912', low: '#010204', mist: '#1c3c9c', misty: 0.25, stars: 0.9, ink: '#f4f1ea', accent: '#f0b457', dust: 0.5, dustA: '#3f7bff', dustB: '#bfe0ff', room: 9, glow: 0.16, dim: 0.42, sun: [0, 0.12, -1], sunTint: '#ffb066', sunPower: 3.4, fill: 0.5, rim: '#331a08', mirror: 1 },
+    { t: -1.3, stars: 0, misty: 0, dust: 0 },
+    { t: -0.5, top: '#050912', low: '#010204', mist: '#1c3c9c', misty: 0.25, stars: 0.9, ink: '#f4f1ea', accent: '#f0b457', dust: 0.5, dustA: '#3f7bff', dustB: '#bfe0ff', room: 9, glow: 0.16, dim: 0.42, sun: [0, 0.12, -1], sunTint: '#ffb066', sunPower: 3.4, fill: 0.5, rim: '#331a08', mirror: 1 },
     { t: 2.4, room: 9, misty: 0.25, sun: [0, 0.12, -1], sunPower: 3.4, dust: 0.5 },
     { t: 3.3, room: 22, dust: 0.6 },
     { t: 4.6, top: '#050912', low: '#010204', misty: 0.3, sun: [-0.1, 0.1, -1], sunTint: '#ffb066', sunPower: 4.2, fill: 0.55, rim: '#331a08', mirror: 1, room: 16, glow: 0.16 },
     ...FLIGHT.air,
   ],
   lens: [
-    { t: -1.3, focus: onRing(SECOND, ORBIT), opening: 0.05, blur: 0.05 },
-    { t: -0.6, focus: onRing(SECOND, ORBIT), opening: 0.045, blur: 0.045 },
-    { t: 0, focus: [0, 0, -8], opening: 0.0032, blur: 0.03 },
-    { t: 0.4, focus: [0, 0, -8], opening: 0.005, blur: 0.03 },
+    { t: -1.3, focus: [0, 0, 0], opening: 0.004, blur: 0.02 },
+    { t: 0, focus: [0, 0, 5], opening: 0.0011, blur: 0.016 },
+    { t: 0.4, focus: [0, 0, 4], opening: 0.003, blur: 0.02 },
     { t: 1.1, focus: onRing(FIRST, ORBIT + 0.1), opening: 0.05, blur: 0.045 },
     { t: 1.6, focus: onRing(FIRST, ORBIT + 0.1), opening: 0.05, blur: 0.045 },
     { t: 1.8, focus: onRing(SECOND, ORBIT), opening: 0.04, blur: 0.045 },
@@ -121,7 +136,7 @@ export default {
     ...FLIGHT.lens,
   ],
   words: [
-    { at: [0, 0.52], in: 0.1, arrive: (ctx) => seg(ctx.intro, 0.62, 0.98), leave: 'near', enter: 'up', place: 't', phone: 'c', className: 'in-the-dark', parts: [['title', 'I turn ideas\ninto live\nproducts.']] },
+    { at: [0, 0.52], in: 0.1, arrive: (ctx) => seg(ctx.intro, 0.5, 0.86), leave: 'near', enter: 'up', place: 'c', className: 'in-the-dark', set: inTheDark, parts: [['title', 'I turn ideas\ninto live\nproducts.']] },
     { at: [0.95, 1.75], place: 'bl', phone: 'bl', enter: 'up', leave: 'up', parts: [['title', 'Every grain here\nis an idea.']] },
     { at: [2.85, 3.75], place: 'l', phone: 'b', enter: 'up', leave: 'up', parts: [['title', 'Eight of them\nbecame apps.']] },
     { at: [4.05, 5.0], place: 'bl', phone: 'bl', enter: 'up', leave: 'left', parts: [['title', 'Follow this one.']] },
@@ -172,18 +187,36 @@ export default {
     const river = createGrains({ count: small ? 2200 : 6000, seed: 5, uniforms: { ...shared, amount: riverAmount }, declare: 'uniform float flow, amount; uniform vec3 eye, poke;', place: STREAM });
     const shed = createGrains({ count: N * per, seed: 8, more: (i) => [Math.floor(i / per), 0, 0, 0], uniforms: { ...shared, amount: shedAmount, shred, beads: places, tints }, declare: `uniform float flow, amount, shred; uniform vec3 eye, poke, tints[${N}]; uniform vec4 beads[${N}]; ${AROUND}`, place: SHED });
     [ring, river, shed].forEach((g, i) => { g.mesh.renderOrder = 2 + i; scene.add(g.mesh); });
-    for (const i of AT_ONCE) await fill(i, async () => () => {}, 1);
+    const sea = createSea(renderer, { side: small ? GRAINS.phone : GRAINS.laptop });
+    sea.mesh.renderOrder = 1;
+    scene.add(sea.mesh);
+    await sea.warm();
     await backdrop.warm();
     // the flight: what his visor mirrors, and the inside of his helmet. The worlds are read off the road itself, which is loaded by now
     const { STORY } = await import('../story.js'), flight = FLIGHT.createFlight({ worlds: STORY.slice(1, 1 + N).map(({ place }) => new THREE.Vector3(...place.at)), tints: APPS.map(({ id }) => TINTS[id]) });
     scene.add(flight.mesh);
 
     const spot = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), zero = new THREE.Vector3(), aside = new THREE.Vector3();
+    const finger = { way: new THREE.Vector3(), strength: 0 }, ghost = new THREE.Vector3();
     let spun = 0, front = 0, stirred = 0;
+    // where the sea is touched. When no hand has moved for a while, and on a phone, a ghost draws slow loops through it
+    const touchSea = ({ camera, ptr, t, calm: still }, c) => {
+      const alone = clamp((0.9 - ptr.awake) / 0.5);
+      ghost.set(Math.sin(t * 0.47) * 0.72, -0.34 + Math.sin(t * 0.83) * 0.2, 0.5).unproject(camera).sub(camera.position).normalize();
+      finger.way.copy(ptr.ray).lerp(ghost, alone).normalize();
+      finger.strength = still ? 0 : lerp(1, 0.28, alone) * (1 - smooth(seg(c, 2.6, 3.4)) * 0.6);
+      return finger;
+    };
     return {
       scene, beads, hole, flight: flight.read,
       // The worlds in the grains are slow to make, and at first sight each is only a few points wide
-      async later(ready) { for (const i of LATER) { await breath(); await fill(i, ready).catch((err) => console.error(beads[i].id, err)); } }, // without its world a grain is still a grain
+      async later(ready) { for (const i of ORDER) { await breath(); await fill(i, ready).catch((err) => console.error(beads[i].id, err)); } }, // without its world a grain is still a grain
+      press(ctx, c) {
+        const touch = c < 4 && ctx.ptr.on(zero, ctx.camera, spot, up);
+        if (!touch || touch.length() > 40) return false;
+        sea.press(touch.x, touch.z);
+        return true;
+      },
       set(c, ctx) {
         const { camera, t, dt } = ctx, near = c < 6.4;
         flow.value += dt * (1 + ctx.heat * 5);
@@ -200,6 +233,8 @@ export default {
         if (touch && far < 40) { poke.value.set(touch.x, touch.z, stirred); hole.u.ptr.value.set(touch.x, touch.z); }
         hole.u.stir.value = stirred * 0.8;
 
+        // the way in: a dark beat, then everything bursts out of the middle and the disc catches fire
+        const born = seg(ctx.intro, 0.05, 0.62), lit = smooth(seg(ctx.intro, 0.1, 0.46)), come = smooth(seg(ctx.intro, 0.4, 0.75));
         shred.value = c < 0 ? 0.3 : lerp(0.42, 1, smooth(seg(c, 2.3, 3.4)));
         const all = smooth(seg(c, 2.5, 3.5)), watched = (((1 - front) % N) + N) % N;
         beads.forEach((b, i) => {
@@ -224,7 +259,7 @@ export default {
           }
           b.bead.u.amount.value = 1 - eaten;
           b.bead.u.heat.value = eaten * (1 - eaten) * 2 + b.warm * 0.25;
-          b.bead.g.scale.setScalar(1 + b.warm * 0.12 + Math.sin(t * 0.9 + i * 2) * 0.012);
+          b.bead.g.scale.setScalar(Math.max(0.001, come) * (1 + b.warm * 0.12 + Math.sin(t * 0.9 + i * 2) * 0.012));
           b.bead.set(ctx);
         });
         // each one draws a furrow of its own color through the gas
@@ -232,17 +267,20 @@ export default {
         beads.forEach((b, i) => hole.u.wakes.value[(N - i) % N].set(TINTS[b.id]).multiplyScalar(0.55));
 
         key.position.copy(camera.position).add(spot.set(-5, 6, 3).applyQuaternion(camera.quaternion));
-        ringAmount.value = 1 - smooth(seg(c, 6.6, 7.4));
-        shedAmount.value = 1 - smooth(seg(c, 5.6, 6.4));
+        ringAmount.value = (1 - smooth(seg(c, 6.6, 7.4))) * come;
+        shedAmount.value = (1 - smooth(seg(c, 5.6, 6.4))) * come;
         riverAmount.value = smooth(seg(c, 3.6, 5.2)) * (1 - smooth(seg(c, 9.3, 10.2)));
         ring.mesh.visible = ringAmount.value > 0;
         shed.mesh.visible = shedAmount.value > 0;
         river.mesh.visible = riverAmount.value > 0;
         for (const g of [ring, river, shed]) if (g.mesh.visible) g.set(ctx);
+        const beside = during(c, 0.4, 1.0, 2.6, 3.1), seen = (1 - smooth(seg(c, 5.4, 6.6))) * (1 - 0.68 * beside);
+        sea.mesh.visible = seen > 0;
+        if (sea.mesh.visible) { sea.few(clamp((ctx.sharp - 0.4) / 0.8, 0.25)); sea.set(ctx, { flow: flow.value, born, amount: seen, clear: beside * 0.94, finger: touchSea(ctx, c) }); }
 
         backdrop.mesh.visible = c < 6.5;
         if (backdrop.mesh.visible) {
-          hole.u.gain.value = 1 - 0.3 * during(c, 0.45, 1.0, 2.5, 3.1); // beside the grains the disc is seen edge on and would burn out to white
+          hole.u.gain.value = lit * (1 - 0.55 * during(c, 0.35, 0.9, 2.5, 3.1)); // beside the grains the disc is seen edge on and would burn out to white
           hole.aim(camera, t);
           backdrop.paint(ctx, camera.position.length() + 27); // behind the furthest grain of the ring
         }

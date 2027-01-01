@@ -1,6 +1,6 @@
 // The video studio: a strip of film standing on its edge in loose curves, every frame a clip that gets its tag, and a slate that carries the number.
 import * as THREE from 'three';
-import { HEAD, MONO, TOP, VOICE, block, matte, metal, paint, put } from './cases-kit.js';
+import { HEAD, MONO, TOP, VOICE, block, fineFor, matte, metal, paint, put } from './cases-kit.js';
 import { rng } from '../../engine/clock.js';
 
 const HIGH = 0.875, TILE = 7; // the strip's height, and how much of its length one painted picture covers
@@ -89,7 +89,7 @@ export function createStrip({ job, small }) {
 
   const { g, long } = ribbon(way(), small ? 260 : 520);
   const wrap = (map) => { map.wrapS = THREE.RepeatWrapping; return map; };
-  const film = new THREE.MeshPhysicalMaterial({ map: wrap(paint(4096, 512, (x, w, h) => frames(x, w, h, false))), emissiveMap: wrap(paint(2048, 256, (x, w, h) => frames(x, w, h, true))), emissive: '#ffffff', alphaMap: wrap(paint(2048, 256, holes, { color: false })), alphaTest: 0.5, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.12, side: THREE.DoubleSide });
+  const film = new THREE.MeshPhysicalMaterial({ map: wrap(paint(4096, 512, (x, w, h) => frames(x, w, h, false), { fine: fineFor(small) })), emissiveMap: wrap(paint(2048, 256, (x, w, h) => frames(x, w, h, true))), emissive: '#ffffff', alphaMap: wrap(paint(2048, 256, holes, { color: false })), alphaTest: 0.5, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.12, side: THREE.DoubleSide });
   // the frame that is being tagged glows. The light runs along the strip
   film.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);

@@ -1,6 +1,6 @@
 // The film that runs out of the back of the lens, and the three frames that leave it and open into notes.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { lerp, seg, smoother } from '../../engine/clock.js';
 import { CORAL } from './lens.js';
 
@@ -37,7 +37,7 @@ const FACES = [
 function card([name, draw], back) {
   const [wide, high] = CARD, g = new THREE.Group(), face = painted(768, 1024, (x, w, h) => { x.fillStyle = PAPER; x.fillRect(0, 0, w, h); say(x, name, w * 0.08, h * 0.15, h * 0.09, INK, 800); pill(x, w * 0.08, h * 0.225, w * 0.16, h * 0.012, CORAL); draw(x, w, h); });
   const sheet = (map, turn) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(wide * 0.99, high * 0.99), new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.62 })); m.position.z = turn ? -0.016 : 0.016; m.rotation.y = turn; return m; };
-  g.add(new THREE.Mesh(new RoundedBoxGeometry(wide, high, 0.03, 2, 0.012), new THREE.MeshStandardMaterial({ color: '#e9d9cb', roughness: 0.7 })), sheet(face, 0), sheet(back, Math.PI));
+  g.add(new THREE.Mesh(roundedBox(wide, high, 0.03, 2, 0.012), new THREE.MeshStandardMaterial({ color: '#e9d9cb', roughness: 0.7 })), sheet(face, 0), sheet(back, Math.PI));
   return g;
 }
 

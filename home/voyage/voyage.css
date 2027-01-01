@@ -38,11 +38,6 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
 .press:focus-visible, #bar button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (hover: hover) { .press:hover { transform: translateY(-2px); } }
 
-/* the first line stands in the hole's own shadow, where the picture is black */
-.beat.in-the-dark { top: 25.5vh; }
-.in-the-dark .title { font-size: clamp(30px, 8.3vh, 104px); }
-.tall .in-the-dark .title { font-size: 10.6vw; }
-
 /* ---- readings ---- */
 .mark { position: absolute; left: 0; top: 0; visibility: hidden; opacity: 0; font: 500 14px/1.45 var(--mono); color: var(--ink); text-shadow: 0 0 3px var(--under), 0 0 12px var(--under); }
 .mark i { position: absolute; left: 0; top: 0; height: 1px; transform-origin: 0 50%; background: linear-gradient(currentColor, currentColor) 0 0 / calc(var(--drawn, 1) * 100%) 100% no-repeat; opacity: 0.6; }
@@ -52,25 +47,27 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
 
 /* ---- the frame ---- */
 #bar { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: clamp(14px, 1.8vw, 26px) var(--edge); }
-#bar button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 620 17px/1 var(--head); letter-spacing: -0.02em; cursor: pointer; pointer-events: auto; }
+#bar button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 620 17px/1 var(--head); letter-spacing: -0.02em; cursor: pointer; pointer-events: auto; text-shadow: 0 0 2px var(--under), 0 0 14px var(--under); }
 #ways { display: flex; gap: 26px; }
+/* both labels lie in one place, so the button keeps its width. Only the one that applies is seen and read out */
+#bar #sound { display: flex; align-items: center; gap: 8px; }
+#sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#sound .body { fill: currentColor; }
+#sound .words { display: grid; text-align: left; }
+#sound .words > * { grid-area: 1 / 1; }
+#sound:not(.on) .mute, #sound.on .play, #sound:not(.on) .wave, #sound.on .cross { visibility: hidden; }
+#sound.on .wave { animation: sing 0.92s ease-in-out infinite alternate; }
+#sound.on .wave + .wave { animation-delay: 0.3s; }
+@keyframes sing { from { opacity: 0.25; } to { opacity: 1; } }
+.tall #sound .words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tall #bar #sound { min-width: 44px; justify-content: center; }
+.tall #ways { gap: 14px; }
 #foot { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; padding: 0 var(--edge) clamp(16px, 2vw, 28px); font: 400 13px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
 #foot p { margin: 0; white-space: pre; }
 #cue { position: absolute; left: 50%; bottom: 0; display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; translate: -50% 0; font: 500 15px/1 var(--head); opacity: 0; }
 #cue i { width: 1.5px; height: clamp(44px, 8vh, 76px); overflow: hidden; background: color-mix(in srgb, var(--ink) 28%, transparent); }
 #cue i::after { content: ''; display: block; width: 100%; height: 45%; background: var(--accent); animation: fall 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
 @keyframes fall { from { transform: translateY(-110%); } to { transform: translateY(240%); } }
-
-#hello { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; background: #020308; color: #f4f1ea; transition: background-color 700ms ease-out, visibility 0s 1500ms; }
-#hello > * { grid-area: 1 / 1; place-self: center; }
-#hello p { margin: 0; font: 400 24px/1.2 var(--voice); max-width: 30ch; text-align: center; transition: opacity 400ms ease-out; }
-/* the ring of light round the hole, before the hole is there. It turns by transform alone, so it keeps turning while the page works */
-#loaded { width: 260px; aspect-ratio: 1; transition: transform 1500ms cubic-bezier(0.7, 0, 0.3, 1), opacity 1100ms ease-in 300ms; }
-#loaded::before { content: ""; position: absolute; width: inherit; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(rgba(255, 214, 150, 0) 0 8%, #ffb45c 46%, #fff3dc 62%, #ff9d4d 74%, rgba(255, 157, 77, 0)); mask: radial-gradient(closest-side, transparent 95.5%, #000 97%, #000 98.6%, transparent); animation: turn 2.6s linear infinite; }
-#hello.gone { background-color: transparent; visibility: hidden; pointer-events: none; }
-#hello.gone p { opacity: 0; }
-#hello.gone #loaded { transform: scale(9); opacity: 0; }
-@keyframes turn { to { transform: rotate(1turn); } }
 
 /* ---- without 3D ---- */
 .plain-road section { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; min-height: 78vh; padding: 12vh var(--edge); background: #04060f; color: var(--ink); }
@@ -95,9 +92,7 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
 .tall :is(.phone-t, .phone-c, .phone-b) .actions { justify-content: center; }
 @media (max-width: 380px) { .press { padding: 0 17px; } }
 .tall .wide-only, .tall #reading { display: none; }
-@media (max-height: 800px) { .tall .in-the-dark .title { font-size: 9.8vw; } }
 @media (max-height: 700px) {
-  .tall .in-the-dark .title { font-size: 8.7vw; }
   .tall .beat { gap: 10px; }
   .tall .title { font-size: 10.2vw; }
   .tall .say { font-size: 22px; }
@@ -117,7 +112,7 @@ body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-
   .at-bl, .at-b, .at-br { bottom: 48px; }
 }
 
-@media (prefers-reduced-motion: reduce) { #hello, #hello *, .press { transition-duration: 1ms; } #loaded::before { animation: none; } #cue i::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .press { transition-duration: 1ms; } #cue i::after, #sound.on .wave { animation: none; } }
 
 /* ---- before the flight ---- */
 /* the words of the page as plain text, for whoever has no JavaScript. The flight takes them away */

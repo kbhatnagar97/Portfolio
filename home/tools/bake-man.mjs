@@ -1,12 +1,12 @@
 // Packs the muscle man of Habit Tracker, doing one move, into a small file the page can play without any of his app's code.
-// node tools/bake-man.mjs <habit-tracker/packages/motion> <move> <out.js>
+// node home/tools/bake-man.mjs <habit-tracker/packages/motion> <move>      writes home/public/home/shapes/man.pack
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
-import { pack } from './pack.mjs';
+import { pack, SKIN_STEPS } from './pack.mjs';
 
-const [from, move = 'squat', out = 'man.js'] = process.argv.slice(2);
+const [from, move = 'squat'] = process.argv.slice(2), OUT = fileURLToPath(new URL('../public/home/shapes/man.pack', import.meta.url));
 const load = (path) => import(pathToFileURL(resolve(from, path)));
 const json = (path) => JSON.parse(readFileSync(join(from, path), 'utf8'));
 
@@ -82,5 +82,7 @@ for (let f = 0; f < FRAMES; f++) {
 
 const parts = { position, turn, light, held: bones, shares, muscle, red, index: new Uint16Array(faces), turns, grips, efforts };
 if (n > 65535) throw new Error('too many corners');
-const kilobytes = pack(out, { corners: n, frames: FRAMES, seconds: reel.seconds, bones: file.bones, muscles: M, lo: file.lo, size: file.size }, parts);
+const head = { corners: n, frames: FRAMES, seconds: reel.seconds, bones: file.bones, muscles: M, lo: file.lo, size: file.size };
+// the moves are fractions, so they are only kept with their bytes sorted
+const kilobytes = pack(OUT, head, parts, { ...SKIN_STEPS, turns: 0, grips: 0 });
 console.log({ corners: n, of: file.corners, triangles: faces.length / 3, kilobytes });

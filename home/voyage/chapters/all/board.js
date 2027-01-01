@@ -1,14 +1,15 @@
 // The body of the board: a dark metal slab with a brushed frame, rails between the lines, lit keys at its foot, and the carriage that rides down beside the list with the counts and one picture.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COLUMNS, ROWS } from './plan.js';
+import { breath } from '../../../lib/breath.js';
 
 const DEEP = 0.9; // how thick the slab is
 const CAPTION = 0.2; // the strip of words under the picture, as a part of its width
 const HINT = 0.7; // how tall the line is that says what the keys are for
 
-const box = (w, h, d, x, y, z, round = 0.04) => new RoundedBoxGeometry(w, h, d, 3, Math.min(round, w / 2.01, h / 2.01, d / 2.01)).translate(x, y, z);
+const box = (w, h, d, x, y, z, round = 0.04) => roundedBox(w, h, d, 3, Math.min(round, w / 2.01, h / 2.01, d / 2.01)).translate(x, y, z);
 
 // fine streaks, as on metal that was brushed one way
 function brushed() {
@@ -17,9 +18,10 @@ function brushed() {
   x.fillRect(0, 0, size, size);
   let seed = 5;
   const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const greys = Array.from({ length: 256 }, (_, shade) => `rgb(${shade},${shade},${shade})`); // the same text again costs the canvas nothing
   for (let i = 0; i < 5200; i++) {
-    const shade = Math.round(70 + random() * 120);
-    x.fillStyle = `rgba(${shade},${shade},${shade},${0.08 + random() * 0.22})`;
+    x.fillStyle = greys[Math.round(70 + random() * 120)];
+    x.globalAlpha = 0.08 + random() * 0.22;
     x.fillRect(random() * size - 120, random() * size, 60 + random() * 320, 0.6 + random() * 1.4);
   }
   const map = new THREE.CanvasTexture(canvas);
@@ -49,8 +51,9 @@ const type = (x, text, at, y, size, { weight = 600, stretch = 'condensed', color
   x.fillText(text, at, y);
 };
 
-export function createBoard(plan, { small }) {
+export async function createBoard(plan, { small }) {
   const group = new THREE.Group(), { outer, left, right, top, bottom, stepY, car, keys, picture } = plan, [mx, my] = plan.middle, [wide, high] = plan.size, streaks = brushed();
+  await breath();
   const steel = new THREE.MeshStandardMaterial({ color: '#33363c', metalness: 0.92, roughness: 0.42, roughnessMap: streaks, bumpMap: streaks, bumpScale: 0.35 });
   const dark = new THREE.MeshStandardMaterial({ color: '#0b0c0f', metalness: 0.55, roughness: 0.62 });
   const pit = new THREE.MeshStandardMaterial({ color: '#030304', metalness: 0.2, roughness: 0.9 });
@@ -62,15 +65,18 @@ export function createBoard(plan, { small }) {
     box(bar, high, proud, outer.left + bar / 2, my, proud / 2 - 0.12, 0.07), box(bar, high, proud, outer.right - bar / 2, my, proud / 2 - 0.12, 0.07),
   ];
   if (!small) frame.push(box(0.14, high - bar * 2, 0.3, left - 0.175, my, 0.05, 0.03));
+  await breath();
   const rails = [];
   for (let r = 0; r <= ROWS; r++) rails.push(box(right - left + 0.16, 0.034, 0.1, (left + right) / 2, -(r - 0.5) * stepY, 0, 0.012));
   // ribs and a duct on the back, for the moment the camera goes round it
   const back = [box(wide, high, DEEP, mx, my, -DEEP / 2 - 0.1, 0.08)];
   for (let i = 0; i < 6; i++) back.push(box(0.3, high - 1, 0.3, outer.left + 1.2 + (i * (wide - 2.4)) / 5, my, -DEEP - 0.2, 0.05));
   back.push(box(wide - 2, 0.5, 0.36, mx, my + high * 0.3, -DEEP - 0.4, 0.1), box(wide - 2, 0.5, 0.36, mx, my - high * 0.3, -DEEP - 0.4, 0.1));
+  await breath();
   const slab = new THREE.Mesh(mergeGeometries(back), dark), rim = new THREE.Mesh(mergeGeometries(frame), steel), lines = new THREE.Mesh(mergeGeometries(rails), steel);
   const well = new THREE.Mesh(new THREE.PlaneGeometry(right - left + 0.3, top - bottom + 0.2).translate((left + right) / 2, (top + bottom) / 2, -0.07), pit);
   group.add(slab, rim, lines, well);
+  await breath();
 
   // screw heads along the frame
   const head = new THREE.CylinderGeometry(0.07, 0.07, 0.04, 14).rotateX(Math.PI / 2), spots = [];
@@ -92,6 +98,8 @@ export function createBoard(plan, { small }) {
     }) }));
     group.add(plate);
   }
+
+  await breath();
 
   // ---- four keys ----
   const caps = keys.map((k) => {
@@ -116,9 +124,13 @@ export function createBoard(plan, { small }) {
   group.add(new THREE.Mesh(mergeGeometries(keys.map((k) => new THREE.PlaneGeometry(k.wide + 0.1, k.high + 0.1).translate(k.x, k.y, -0.06))), pit));
   const hintWide = small ? 2.4 : car.wide - 0.3, hintAt = small ? [outer.left + 0.5 + hintWide / 2, outer.bottom + 0.62] : [car.x + car.wide / 2, keys[0].y];
   const hint = new THREE.Mesh(new THREE.PlaneGeometry(hintWide, HINT).translate(hintAt[0], hintAt[1], small ? 0.39 : 0.02), new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffb85a', emissiveIntensity: 0, transparent: true, depthWrite: false, alphaMap: null }));
-  const hintMap = lettered(hintWide, HINT, (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, hintWide, HINT); type(x, 'PRESS A KEY TO FILTER  \u2192', hintWide / 2, HINT * 0.52, 0.34, { color: '#fff', align: 'center', space: 0.14, weight: 640 }); });
-  hint.material.emissiveMap = hint.material.alphaMap = hintMap;
-  if (!small) group.add(hint);
+  // a phone has no room for the hint, so its words are not drawn there either: the arrow alone sends the browser looking through every font it has
+  if (!small) {
+    await breath();
+    hint.material.emissiveMap = hint.material.alphaMap = lettered(hintWide, HINT, (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, hintWide, HINT); type(x, 'PRESS A KEY TO FILTER  \u2192', hintWide / 2, HINT * 0.52, 0.34, { color: '#fff', align: 'center', space: 0.14, weight: 640 }); });
+    group.add(hint);
+  }
+  await breath();
 
   // ---- the carriage ----
   const ride = new THREE.Group(), shell = [box(car.wide, car.high, 0.3, car.wide / 2, -car.high / 2, car.z - 0.17, 0.09)];

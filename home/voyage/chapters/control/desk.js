@@ -1,7 +1,7 @@
 // The room the program stands in: a curved wall of monitors, a console with lit keys bent around the operator, cables across the deck.
 // Everything is laid out on circles around the operator's seat, so every screen faces it.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LIGHT } from '../../engine/picture.js';
 
@@ -27,7 +27,7 @@ export function createDesk({ small, flows }) {
   group.add(main, frame);
 
   // ---- side monitors: an inner pair on each side for the other workflows, an outer pair for their numbers ----
-  const wingShape = new RoundedBoxGeometry(WING[0] + 0.26, WING[1] + 0.26, 0.2, 3, 0.05), wingGlass = new THREE.PlaneGeometry(...WING);
+  const wingShape = roundedBox(WING[0] + 0.26, WING[1] + 0.26, 0.2, 3, 0.05), wingGlass = new THREE.PlaneGeometry(...WING);
   const wings = Array.from({ length: 8 }, (_, i) => {
     const holder = new THREE.Group(), glass = new THREE.Mesh(wingGlass, glassOf(null)), box = new THREE.Mesh(wingShape, steel);
     glass.position.z = 0.105;
@@ -143,7 +143,7 @@ export function createDesk({ small, flows }) {
       main.scale.set(wide, high, 1);
       main.position.set(0, middle, 0);
       frame.geometry.dispose();
-      frame.geometry = new RoundedBoxGeometry(wide + 0.44, high + 0.44, 0.34, 3, 0.08).translate(0, middle, -0.18);
+      frame.geometry = roundedBox(wide + 0.44, high + 0.44, 0.34, 3, 0.08).translate(0, middle, -0.18);
       const half = Math.asin(Math.min(0.9, (wide / 2 + 0.3) / WALL)), each = (WING[0] / 2 + 0.22) / WALL;
       for (const w of wings) {
         const a = w.side * (half + each + (w.outer ? each * 2 + 0.03 : 0.02));

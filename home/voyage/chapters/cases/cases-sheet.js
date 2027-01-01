@@ -1,6 +1,6 @@
 // The architects: a drawing on a drafting board, and beside the plan its own record of issue, which fills itself in. Five cells by the machine, one stamp by the lead.
 import * as THREE from 'three';
-import { HEAD, MONO, TOP, block, matte, metal, paint, paper, put } from './cases-kit.js';
+import { HEAD, MONO, TOP, block, matte, metal, fineFor, paint, paper, put } from './cases-kit.js';
 import { rng } from '../../engine/clock.js';
 
 const WIDE = 4.4, HIGH = 3.05, LEAN = 0.66; // the sheet, and how far the board leans back
@@ -89,9 +89,9 @@ function pencil() {
   return g;
 }
 
-export function createSheet({ job }) {
+export function createSheet({ job, small }) {
   const group = new THREE.Group(), board = new THREE.Group();
-  const drawing = paint(PX, PY, (x) => plan(x, job));
+  const drawing = paint(PX, PY, (x) => plan(x, job), { fine: fineFor(small) });
   put(board, block(WIDE + 0.36, HIGH + 0.3, 0.1, 0.03), matte('#aeb9ae', 0.74), [0, (HIGH + 0.3) / 2, 0]);
   put(board, new THREE.PlaneGeometry(WIDE, HIGH), paper(drawing), [0, (HIGH + 0.3) / 2, 0.052]);
   const live = Object.assign(document.createElement('canvas'), { width: RECORD.w, height: RECORD.h }), brush = live.getContext('2d'), filled = new THREE.CanvasTexture(live);

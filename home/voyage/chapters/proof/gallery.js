@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { when } from '../../pages/html.js';
 import { during, seg, smooth } from '../../engine/clock.js';
+import { breath } from '../../../lib/breath.js';
 import { FRAME, HOLD, MOUNT, PRINTS } from './hang.js';
 
 const LIP = 0.028, THICK = 0.1; // the gold lip inside the frame, and how thick the frame is
@@ -52,12 +53,12 @@ function engraved(cred) {
 }
 
 export async function createGallery({ stock }) {
-  const group = new THREE.Group(), pictures = await Promise.all(PRINTS.map((p) => stock.picture(p.cred.pic)));
+  const group = new THREE.Group(), pictures = await Promise.all(PRINTS.map((p) => stock.picture(p.cred.pic, { apart: true })));
   await Promise.all([document.fonts.load('700 50px Archivo'), document.fonts.load('500 30px "JetBrains Mono"')]);
   const bronze = new THREE.MeshPhysicalMaterial({ color: '#4a3418', metalness: 1, roughness: 0.38, envMapIntensity: 1.2 }), gold = new THREE.MeshPhysicalMaterial({ color: '#f0b54a', metalness: 1, roughness: 0.16, envMapIntensity: 1.6 }), wire = new THREE.MeshBasicMaterial({ vertexColors: true });
   const wires = [];
-  const prints = PRINTS.map((p, i) => {
-    const one = new THREE.Group(), { wide, high } = p, map = pictures[i];
+  const hang = (p, map) => {
+    const one = new THREE.Group(), { wide, high } = p;
     one.position.set(...p.at);
     one.rotation.set(-p.tilt, p.yaw, 0, 'YXZ');
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), new THREE.MeshStandardMaterial({ color: '#6f6a60', map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.1, roughness: 0.6 }));
@@ -72,7 +73,9 @@ export async function createGallery({ stock }) {
     for (const side of [-1, 1]) wires.push(fading(new THREE.CylinderGeometry(0.006, 0.006, WIRE, 5, 6)).translate(side * (wide / 2 + MOUNT * 0.5), high / 2 + MOUNT + FRAME + WIRE / 2, -0.03).applyMatrix4(new THREE.Matrix4().makeRotationY(p.yaw).setPosition(...p.at)));
     group.add(one);
     return { ...p, one, paper, mount, plate: plate.material[4], warm: 0 };
-  });
+  };
+  const prints = [];
+  for (const [i, p] of PRINTS.entries()) { prints.push(hang(p, pictures[i])); await breath(); }
   group.add(new THREE.Mesh(mergeGeometries(wires), wire));
   // one lamp goes from print to print with the lens
   const lamp = new THREE.PointLight('#fff0d6', 0, 14, 1.4), spot = new THREE.Vector3();

@@ -5,21 +5,25 @@ import { rng } from './kit.js';
 function paintNoise(size = 512) {
   const random = rng(77), out = new Uint8Array(size * size * 4);
   const lattice = (n) => { const g = new Float32Array(n * n); for (let i = 0; i < g.length; i++) g[i] = random(); return g; };
-  const value = (g, nx, ny, x, y) => {
-    const X = x * nx, Y = y * ny, i = Math.floor(X), j = Math.floor(Y), a = X - i, b = Y - j, n = Math.sqrt(g.length);
-    const p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), at = (c, d) => g[(d % ny) * n + (c % nx)];
-    return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q;
-  };
-  const layers = (nx, ny, count) => Array.from({ length: count }, (_, k) => { const m = 2 ** k; return [lattice(Math.max(nx, ny) * m), nx * m, ny * m, 0.5 ** k]; });
-  const soft = layers(5, 5, 6), torn = layers(7, 7, 6), thread = layers(4, 24, 4), grain = layers(40, 40, 3);
-  const sum = (set, x, y, shape = (v) => v) => { let s = 0, w = 0; for (const [g, nx, ny, a] of set) { s += shape(value(g, nx, ny, x, y)) * a; w += a; } return s / w; };
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const X = x / size, Y = y / size, k = (y * size + x) * 4;
-    out[k] = 255 * sum(soft, X, Y);
-    out[k + 1] = 255 * sum(torn, X, Y, (v) => 1 - Math.abs(v * 2 - 1));
-    out[k + 2] = 255 * sum(thread, X, Y);
-    out[k + 3] = 255 * sum(grain, X, Y);
-  }
+  const layers = (nx, ny, count) => Array.from({ length: count }, (_, k) => { const m = 2 ** k; return { spots: lattice(Math.max(nx, ny) * m), nx: nx * m, ny: ny * m, share: 0.5 ** k }; });
+  const kinds = [layers(5, 5, 6), layers(7, 7, 6), layers(4, 24, 4), layers(40, 40, 3)], ease = (v) => v * v * (3 - 2 * v);
+  // Between two rows of spots every dot is a mix of the same two lines, so each line is drawn once and kept until it is passed
+  const drawLine = ({ spots, nx, ny }, j, line) => { const n = Math.sqrt(spots.length), row = (j % ny) * n; for (let x = 0; x < size; x++) { const X = (x / size) * nx, i = Math.floor(X), p = ease(X - i); line[x] = spots[row + i] * (1 - p) + spots[row + ((i + 1) % nx)] * p; } };
+  const sum = new Float32Array(size);
+  kinds.forEach((set, kind) => {
+    const whole = set.reduce((s, { share }) => s + share, 0), torn = kind === 1;
+    for (const layer of set) Object.assign(layer, { above: new Float32Array(size), below: new Float32Array(size), at: -1 });
+    for (let y = 0; y < size; y++) {
+      sum.fill(0);
+      for (const layer of set) {
+        const Y = (y / size) * layer.ny, j = Math.floor(Y), q = ease(Y - j);
+        if (layer.at !== j) { drawLine(layer, j, layer.above); drawLine(layer, j + 1, layer.below); layer.at = j; }
+        const { above, below, share } = layer;
+        for (let x = 0; x < size; x++) { const v = above[x] * (1 - q) + below[x] * q; sum[x] += (torn ? 1 - Math.abs(v * 2 - 1) : v) * share; }
+      }
+      for (let x = 0; x < size; x++) out[(y * size + x) * 4 + kind] = (255 * sum[x]) / whole;
+    }
+  });
   const t = new THREE.DataTexture(out, size, size);
   Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   return t;

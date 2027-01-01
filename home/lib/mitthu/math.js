@@ -17,6 +17,20 @@ export const distance = (a, b) => length(sub(a, b));
 /** The part of `v` that lies flat against a surface with normal `n`. */
 export const tangent = (v, n) => sub(v, scale(n, dot(v, n)));
 
+const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+/** The directions to the corners of an even grid on each of the six faces of a ball, row by row: the skin a coat is layered over. */
+export function gridDirections(detail) {
+  const list = [];
+  for (const face of FACES) {
+    const u = Math.abs(face[1]) > 0.5 ? [1, 0, 0] : normalize(cross([0, 1, 0], face)), v = cross(face, u);
+    for (let j = 0; j <= detail; j++) for (let i = 0; i <= detail; i++) {
+      const a = Math.tan((i / detail * 2 - 1) * Math.PI / 4), b = Math.tan((j / detail * 2 - 1) * Math.PI / 4);
+      list.push(normalize(add(face, add(scale(u, a), scale(v, b)))));
+    }
+  }
+  return list;
+}
+
 /** A repeatable number between 0 and 1 for a direction. */
 export const speckle = d => { const s = Math.sin(d[0] * 127.1 + d[1] * 311.7 + d[2] * 74.7) * 43758.5453; return s - Math.floor(s); };
 

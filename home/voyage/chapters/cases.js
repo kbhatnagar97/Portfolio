@@ -97,7 +97,7 @@ export default {
     { at: [0.9, 1.2], on: [X[1] + 1.75, 0.95, -0.55], side: 'r', reach: 50, lines: (ctx, live) => [`${live.things[1].rows} of 9 rows written`, `${live.things[1].stamps} approved by the lead`] },
     { at: [SEEN[2][0], SEEN[2][1]], on: [X[2] + 1.75, TOP + 0.3, 0.3], side: 'b', reach: 44, lines: (ctx, live) => [`${live.things[2].settled} of ${live.things[2].total} flaps`, 'have settled'] },
     { at: [SEEN[3][0], SEEN[3][1]], on: [X[3] + 0.75, TOP + 0.1, 0.9], side: 'r', reach: 54, lines: (ctx, live) => [`beam ${live.things[3].lean.toFixed(1)}° toward 2018`, `${live.things[3].lighter.toFixed(2)} MB lighter today`] },
-    { at: [SEEN[4][0], SEEN[4][1]], on: [X[4] + 1.0, TOP + 0.12, 0.75], side: 'r', reach: 40, lines: (ctx, live) => { const far = live.things[4].day - 3; return [`${live.things[4].day} August 2026`, far < 0 ? `${-far} days before the first commit` : `${far} days after the first commit`]; } },
+    { at: [SEEN[4][0], SEEN[4][1]], on: [X[4] - 1.15, TOP + 0.15, 0.5], side: 'r', reach: 40, lines: (ctx, live) => { const far = live.things[4].day - 3; return [`${live.things[4].day} August 2026`, far < 0 ? `${-far} days before the first commit` : `${far} days after the first commit`]; } },
   ],
 
   async build({ stock, small, films, act }) {

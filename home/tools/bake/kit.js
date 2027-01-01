@@ -88,7 +88,7 @@ export function folded([x, y, z]) {
   return [Math.round(a * 32767), Math.round(b * 32767)];
 }
 
-// one file: a list of what is inside, then the numbers. run.mjs turns it into a module
+// one file: a list of what is inside, then the numbers. run.mjs packs it for the page
 export function wrap(head, parts) {
   const list = Object.entries(parts).map(([name, a]) => ({ name, kind: a.constructor.name, count: a.length })), words = new TextEncoder().encode(JSON.stringify({ head, list }));
   return new Blob([new Uint32Array([words.length]), words, ...Object.values(parts).map((a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength))]);

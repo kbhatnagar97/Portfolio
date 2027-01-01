@@ -17,7 +17,7 @@ const ROOTS = (process.env.DIST ? [process.env.DIST] : ['home', 'home/public', '
 const THREE_AT = '<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/examples/jsm/":"/three/examples/jsm/"}}</script>';
 const PORT = Number(process.argv[2]) || 4173;
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'orbit-shots');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.m4a': 'audio/mp4', '.txt': 'text/plain', '.png': 'image/png', '.mp4': 'video/mp4', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.m4a': 'audio/mp4', '.txt': 'text/plain', '.png': 'image/png', '.mp4': 'video/mp4', '.json': 'application/json', '.woff2': 'font/woff2' };
 const ORDER_TIMEOUT = 110_000;
 
 const waiting = []; // orders nobody has picked up yet

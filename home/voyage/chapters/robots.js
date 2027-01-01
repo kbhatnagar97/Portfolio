@@ -2,6 +2,7 @@
 // closes again, and a carrier flies it out through the lens into the dark glass where the control room begins.
 import * as THREE from 'three';
 import { createRoom } from '../engine/room.js';
+import { breath } from '../../lib/breath.js';
 import { clamp, damp, drift, seg, smooth, smoother } from '../engine/clock.js';
 import { createRobot, loadBody } from './robots/body.js';
 import { act } from './robots/acting.js';
@@ -135,16 +136,22 @@ export default {
     if (!document.querySelector('link[href$="robots.css"]')) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./robots.css', import.meta.url).href }));
     const room = createRoom({ stock, small, studio: { top: 5, side: 2.6, amb: '#9aa0a6' }, keyPower: 2.5, from: [-4, 7, 6], shadow: 0.55, reach: 5.5 }), { scene } = room;
     await loadBody();
+    await breath();
     const hangar = createHangar(crew, { small }), chest = createRobot({ shadow: false }).boxes.cover;
     scene.add(hangar.g);
-    const robots = crew.map((member, i) => {
+    const robots = [];
+    for (const [i, member] of crew.entries()) {
+      await breath();
       const robot = createRobot({ look: { tints: { shell: member.shell, helmet: member.helmet }, atlas: paintRobot(member, chest, { small }), wear: member.wear, lightTint: member.lamp } });
       robot.root.scale.setScalar(SIZE);
       robot.root.position.set(hangar.place(i), FLOOR, 0);
       hangar.g.add(robot.root);
-      return { robot, member, tool: createTool(member.tool, member.accent, robot), look: [0, 0], aside: 0, at: robot.root.position.clone() };
-    });
-    const inside = createInside(), carrier = createCarrier({ small }), glass = createGlass();
+      robots.push({ robot, member, tool: createTool(member.tool, member.accent, robot), look: [0, 0], aside: 0, at: robot.root.position.clone() });
+    }
+    await breath();
+    const inside = await createInside();
+    await breath();
+    const carrier = createCarrier({ small }), glass = createGlass();
     scene.add(carrier.robot.root, glass.mesh);
     carrier.robot.mesh.castShadow = !small;
     renderer.initTexture(carrier.robot.u.atlas.value); // or the first frame of the way out stalls on it

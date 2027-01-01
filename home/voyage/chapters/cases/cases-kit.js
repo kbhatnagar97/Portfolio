@@ -1,14 +1,18 @@
 // What every object on the long table is made from: painted pictures, bevelled blocks, and a few honest materials.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { rng } from '../../engine/clock.js';
 
 export const TOP = -1.3; // the height of the table top
+// a phone shows a painted sheet on fewer dots than a laptop, so half of them in each direction is enough there
+export const fineFor = (small) => (small ? 0.5 : 1);
 export const HEAD = 'Archivo', VOICE = '"Instrument Serif"', MONO = '"JetBrains Mono"';
 
-// a picture painted by hand. draw(x, w, h) gets the brush
-export function paint(w, h, draw, { color = true, repeat = false } = {}) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = canvas.getContext('2d');
+// a picture painted by hand. draw(x, w, h) gets the brush. fine below 1 paints the same picture on fewer dots
+export function paint(w, h, draw, { color = true, repeat = false, fine = 1 } = {}) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(w * fine), height: Math.round(h * fine) });
+  const x = canvas.getContext('2d');
+  x.scale(canvas.width / w, canvas.height / h);
   draw(x, w, h);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -17,7 +21,7 @@ export function paint(w, h, draw, { color = true, repeat = false } = {}) {
   return map;
 }
 
-export const block = (w, h, d, r = 0.03, steps = 4) => new RoundedBoxGeometry(w, h, d, steps, Math.min(r, w / 2, h / 2, d / 2));
+export const block = (w, h, d, r = 0.03, steps = 4) => roundedBox(w, h, d, steps, Math.min(r, w / 2, h / 2, d / 2));
 
 // fine speckle, so that no surface is perfectly even
 let speckle;

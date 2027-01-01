@@ -54,13 +54,13 @@ const sheetsRead = new Map();
 const readSheet = (href) => { if (!sheetsRead.has(href)) sheetsRead.set(href, fetch(href).then((r) => r.text())); return sheetsRead.get(href); };
 let letters = null;
 const allLetters = (doc) => (letters ??= (async () => {
-  let faces = await (await fetch(doc.querySelector('link[rel=stylesheet][href*="fonts.googleapis"]').href)).text();
-  faces = faces.split('/* ').filter((part) => part.startsWith('latin */')).map((part) => '/* ' + part).join('');
-  for (const [, url] of faces.matchAll(/url\((https[^)]+)\)/g)) faces = faces.replace(url, await asData(url));
+  const { href } = doc.querySelector('link[rel=stylesheet][href*="fonts.css"]');
+  let faces = await (await fetch(href)).text();
+  for (const [, file] of faces.matchAll(/url\("([^"]+)"\)/g)) faces = faces.replace(file, await asData(new URL(file, href).href));
   return faces;
 })().catch((err) => { letters = null; throw err; })); // asked again next time, or one lost request spoils every picture after it
 const allStyles = async (doc) => {
-  const own = await Promise.all([...doc.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.href.includes('fonts.googleapis')).map((l) => readSheet(l.href)));
+  const own = await Promise.all([...doc.querySelectorAll('link[rel=stylesheet]')].filter((l) => !l.href.includes('fonts.css')).map((l) => readSheet(l.href)));
   return (await allLetters(doc)) + own.join('') + [...doc.querySelectorAll('style')].map((el) => el.textContent).join('');
 };
 const seen = new Map(); // pictures the words bring with them, kept between shots

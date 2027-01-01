@@ -1,0 +1,16 @@
+/* What stands on the screen until the flight is there. hello.js writes the name in light; where that is not possible the same name fills with gold from the left */
+#hello { --part: 0; position: fixed; inset: 0; display: grid; place-items: center; background: #020308; color: #f4f1ea; cursor: default; }
+#hello canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#hello p { margin: 0; }
+#say { padding-bottom: 0.14em; font: 800 min(11vw, 150px)/0.92 var(--head); letter-spacing: -0.045em; text-align: center; color: transparent; background: linear-gradient(90deg, #ffb45c calc(var(--part) * 100% - 8%), #1d3f9e calc(var(--part) * 100% + 8%)); background-clip: text; -webkit-background-clip: text; }
+/* whether the light works is known after a moment. Until then there is only the dark. The room below the letters is for the tail of the g, which the cut to the letters would take off */
+#say { animation: arrive 500ms ease-out 1200ms both; }
+.in-words #say { animation: none; }
+.in-light #say { position: absolute; animation: none; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#touch-it { position: absolute; bottom: max(7vh, 40px); font: 400 22px/1 var(--voice); opacity: 0; }
+.in-light #touch-it { animation: arrive 900ms ease-out 1500ms forwards; }
+#hello.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 260ms ease-out, visibility 0s 260ms; }
+#hello.gone #touch-it { animation: none; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 0.85; transform: none; } }
+@media (orientation: portrait) { #say { font-size: 17vw; max-width: 5em; } }
+@media (prefers-reduced-motion: reduce) { #hello.gone { transition-duration: 1ms; } }

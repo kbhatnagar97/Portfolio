@@ -10,10 +10,14 @@ The exact sources: /home/img/earth/SOURCES.md
 
 NASA has nothing to do with this page and does not endorse it.
 
-Archivo, Instrument Serif and JetBrains Mono are typefaces under the SIL Open Font License,
-served by Google Fonts.
+Archivo, Instrument Serif and JetBrains Mono are typefaces under the SIL Open Font License.
+The license and who made them: /home/fonts/OFL.txt
 
-The music and every sound were written and made for this page.
+The music and every sound were written and made for this page, by code. No recordings or samples were used.
+
+The pictures beside the prices are the first screens of sites built by Kshitij Bhatnagar. Logos,
+posters and photos shown in them belong to their owners, among them Buskers Dance Institute and the
+organisers of the events listed on Hapnin.
 
 The page is drawn with three.js and uses the springs and curves of Motion, both under the MIT License:
 

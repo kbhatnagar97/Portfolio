@@ -1,8 +1,10 @@
 // Puts the parts together and turns a pose, a plain set of numbers, into joint movements.
-import { clamp, mix, normalize } from './math.js';
+import { clamp, mix } from './math.js';
 import { shared } from './light.js';
 import { makeHead } from './head.js';
 import { makeBody, wingTurn } from './body.js';
+import { readBird } from './shapes.js';
+import { breath } from '../breath.js';
 
 import * as T from 'three';
 
@@ -23,8 +25,11 @@ export const REST = {
   footLift: [0, 0], footStep: [0, 0],
 };
 
+// quality: { layers }, how many shells the coat on his head is drawn in. His shapes come baked (shapes.js), so only look `a` of looks.js can be made
 export async function makeRig(renderer, look, quality) {
-  const head = await makeHead(renderer, look, quality), body = await makeBody(renderer, look, quality);
+  const bird = await readBird(), head = makeHead(renderer, look, quality, bird);
+  await breath();
+  const body = await makeBody(renderer, look, quality, bird);
   const root = new T.Group(), hips = new T.Group(), chest = new T.Group(), neck = new T.Group();
   const { height, headAt, neckAt } = look.stance;
 
@@ -61,7 +66,7 @@ export async function makeRig(renderer, look, quality) {
       gaze.set(p.gazeX, p.gazeY, 5);
       head.eyes.forEach((eye, i) => {
         // Part way between straight ahead for each eye and the target, as birds' eyes sit wide.
-        const own = head.form.eyes[i].axis, k = look.eye.converge;
+        const own = head.eyeAxes[i], k = look.eye.converge;
         eye.look(new T.Vector3(mix(own[0], (gaze.x - eye.object.position.x) / 5, k), mix(own[1], (gaze.y - eye.object.position.y) / 5, k), mix(own[2], 1, k)));
         eye.lids(clamp(p.eyeOpen[i], 0, 1.08), p.eyeSmile);
         eye.pupil(p.pupil);
@@ -95,7 +100,7 @@ export async function makeRig(renderer, look, quality) {
 
     /** 0 is grown up. 1 is newly hatched: a big head on a small round body, with a short crest. */
     young(amount) {
-      const crown = head.form.surface(normalize(look.crest.root)), short = mix(1, 0.62, amount);
+      const { crown } = head, short = mix(1, 0.62, amount);
       chest.scale.setScalar(mix(1, 0.72, amount)); neck.scale.setScalar(mix(1, 1.24, amount));
       head.crest.scale.setScalar(short); head.crest.position.set(...crown.map(v => v * (1 - short)));
       for (const { object } of body.feet) object.scale.setScalar(mix(1, 0.82, amount));

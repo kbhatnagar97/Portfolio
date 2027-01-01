@@ -1,8 +1,8 @@
 // Big, deep, glossy eyes. The iris sits below a clear dome, so it shifts as he turns; lids are cut
 // from a second, slightly larger ball, so any shape from wide open to a happy squint is one curve.
-import { add, linear, mix, normalize, scale, seeded } from './math.js';
+import { linear, normalize } from './math.js';
 import { LIGHT, lightUniforms, softEdges } from './light.js';
-import { facing, featherBunch } from './feathers.js';
+import { featherBunch } from './feathers.js';
 
 import * as T from 'three';
 
@@ -136,21 +136,8 @@ void main() {
   gl_FragColor = vec4(colour, cover);
 }`;
 
-/** Many fine short lashes along the upper lid, longest at the outer corner. */
-function makeLashes({ radius, opening, lashes = 96 }, rim, side) {
-  const dark = linear(rim), random = seeded(17);
-  return featherBunch(Array.from({ length: lashes }, (_, i) => {
-    const t = (i + 0.7 * (random() - 0.5)) / (lashes - 1), x = mix(-0.80, 0.95, Math.max(0, Math.min(1, t)) ** 0.8) * opening[0];
-    const y = opening[1] * (1 - (Math.abs(x) / opening[0]) ** 2.3) ** (1 / 2.3);
-    const out = normalize([x / opening[0] ** 2, y / opening[1] ** 2, 0]), place = add([x, y, 0], scale(out, 0.012 + 0.016 * t));
-    const root = [place[0] * side, place[1], Math.sqrt(Math.max(0.01, radius * radius * 1.055 - place[0] ** 2 - place[1] ** 2))];
-    const along = [(out[0] + 0.40 * t + 0.35 * (random() - 0.5)) * side, out[1], 0.42];
-    return { root, turn: facing(along, [0, 0.9, -0.5]), length: radius * (0.09 + 0.11 * t) * (0.6 + 0.7 * random()), width: radius * 0.014, bend: 0.5, sweep: 0.7 * side, base: dark, tip: dark, fray: 0, blunt: 0.1, hairy: 1 };
-  }), { blocker: 0, across: 2, along: 5, gloss: 0 });
-}
-
-/** One eye in its socket. `side` is 1 for his left eye, -1 for his right. */
-export function makeEye(look, side) {
+/** One eye in its socket. `side` is 1 for his left eye, -1 for his right. lashList: the fine short lashes along its upper lid, as the bake laid them. */
+export function makeEye(look, side, lashList) {
   const { centre, radius, axis, opening, iris, pupil, sparkle = 1 } = look.eye;
   const c = look.colours;
   const lids = { uOpening: { value: new T.Vector2(opening[0] / radius, opening[1] / radius) }, uUpper: { value: 1 }, uLower: { value: -1 } };
@@ -170,7 +157,7 @@ export function makeEye(look, side) {
   socket.position.set(centre[0] * side, centre[1], centre[2]);
   socket.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(...normalize([axis[0] * side, axis[1], axis[2]])));
   const lashes = new T.Group();
-  lashes.add(makeLashes(look.eye, c.rim, side));
+  lashes.add(featherBunch(lashList, { blocker: 0, across: 2, along: 5, gloss: 0 }));
   socket.add(ball, lid, lashes);
   const highest = Math.asin(opening[1] / radius);
 

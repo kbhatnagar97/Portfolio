@@ -1,5 +1,5 @@
 // machine parts, built in code: gears, screws, springs, rings, boards, glass. Everything the eight apps are made of.
-import * as THREE from 'three'; import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'; import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as THREE from 'three'; import { roundedBox } from './rounded.js'; import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { V, std, canvas, tex, rng, clamp, lerp, seg, FONT } from './kit.js';
 export const glow = (color, o = {}) => new THREE.MeshBasicMaterial({ color, toneMapped: false, ...o });
 export const metal = (color, r = 0.28, o = {}) => std(color, { metalness: 1, roughness: r, ...o });
@@ -7,7 +7,7 @@ export const gloss = (color, o = {}) => std(color, { roughness: 0.3, clearcoat: 
 export const clear = (color, opacity = 0.3, o = {}) => std(color, { roughness: 0.06, metalness: 0.1, transparent: true, opacity, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false, ...o });
 export const mesh = (g, m, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); return q; };
 // small corners need fewer steps to look round
-export const rbox = (w, h, d, r, m, x, y, z) => mesh(new RoundedBoxGeometry(w, h, d, r < 0.009 ? 1 : r < 0.022 ? 2 : 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), m, x, y, z);
+export const rbox = (w, h, d, r, m, x, y, z) => mesh(roundedBox(w, h, d, r < 0.009 ? 1 : r < 0.022 ? 2 : 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), m, x, y, z);
 export const cyl = (r, h, m, x, y, z, n = 72, r2 = r) => mesh(new THREE.CylinderGeometry(r, r2, h, n), m, x, y, z);
 export const ball = (r, m, x, y, z, n = 32) => mesh(new THREE.SphereGeometry(r, n, Math.round(n * 0.75)), m, x, y, z);
 export const wire = (r, t, m, y = 0, n = 180) => { const q = mesh(new THREE.TorusGeometry(r, t, 10, n), m, 0, y, 0); q.rotation.x = Math.PI / 2; return q; };
@@ -31,7 +31,7 @@ export function board(w, d, color, { seed = 3, chips = 9, gold = '#e2b04a', h = 
   const g = new THREE.Group(), R = rng(seed), round = !d, D = d || w, K = 700, [c, x] = canvas(K, Math.round((K * D) / w)); const Hh = c.height; x.fillStyle = color; x.fillRect(0, 0, K, Hh); x.lineWidth = 3; x.lineCap = 'round'; x.lineJoin = 'round';
   for (let i = 0; i < 120; i++) { let a = R() * K, b = R() * Hh, dir = Math.floor(R() * 4) * 0.785; x.strokeStyle = i % 5 ? 'rgba(255,255,255,.16)' : gold; x.lineWidth = i % 5 ? 3 : 4; x.beginPath(); x.moveTo(a, b); for (let k = 0; k < 4; k++) { const l = 24 + R() * 90; a += Math.cos(dir) * l; b += Math.sin(dir) * l; x.lineTo(a, b); dir += R() < 0.5 ? 0.785 : -0.785; } x.stroke(); x.fillStyle = gold; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); x.fillStyle = color; x.beginPath(); x.arc(a, b, 2.6, 0, 7); x.fill(); }
   const face = std('#ffffff', { map: tex(c), roughness: 0.42, metalness: 0.15 }), edge = std(gold, { metalness: 0.9, roughness: 0.35 }); g.add(round ? mesh(new THREE.CylinderGeometry(w / 2, w / 2, h, 128), [edge, face, face]) : mesh(new THREE.BoxGeometry(w, h, D), [edge, edge, face, face, edge, edge]));
-  const ok = (a, b, m = 0.12) => (round ? Math.hypot(a, b) < w / 2 - m : Math.abs(a) < w / 2 - m && Math.abs(b) < D / 2 - m), spot = () => { for (let k = 0; k < 40; k++) { const a = (R() - 0.5) * w, b = (R() - 0.5) * D; if (ok(a, b, 0.16)) return [a, b]; } return [0, 0]; }; const box = new RoundedBoxGeometry(1, 1, 1, 2, 0.06), C = [], F = [], P = [], S = [];
+  const ok = (a, b, m = 0.12) => (round ? Math.hypot(a, b) < w / 2 - m : Math.abs(a) < w / 2 - m && Math.abs(b) < D / 2 - m), spot = () => { for (let k = 0; k < 40; k++) { const a = (R() - 0.5) * w, b = (R() - 0.5) * D; if (ok(a, b, 0.16)) return [a, b]; } return [0, 0]; }; const box = roundedBox(1, 1, 1, 2, 0.06), C = [], F = [], P = [], S = [];
   for (let i = 0; i < chips; i++) { const [a, b] = spot(), sx = 0.1 + R() * 0.16, sz = 0.1 + R() * 0.12, sy = 0.035 + R() * 0.03; C.push({ x: a, y: h / 2 + sy / 2, z: b, sx, sy, sz, c: i % 4 ? '#141518' : '#2a2c31' }); for (let k = 0; k < 6; k++) for (const s of [-1, 1]) F.push({ x: a + ((k - 2.5) / 6) * sx, y: h / 2 + 0.008, z: b + s * (sz / 2 + 0.012), sx: sx * 0.08, sy: 0.014, sz: 0.03 }); }
   for (let i = 0; i < chips * 2.2; i++) { const [a, b] = spot(); P.push({ x: a, y: h / 2 + 0.045, z: b, sx: 0.034, sy: 0.09, sz: 0.034, c: ['#c9ccd2', '#3b6fd8', '#c9ccd2', '#d86a3b'][i % 4] }); } for (let i = 0; i < chips * 7; i++) { const [a, b] = spot(); S.push({ x: a, y: h / 2 + 0.01, z: b, sx: 0.034, sy: 0.02, sz: 0.018, ry: R() < 0.5 ? 0 : 1.5708, c: ['#d9c08a', '#2a2a2a', '#efefef'][i % 3] }); }
   g.add(many(box, std('#ffffff', { roughness: 0.45 }), C), many(box, edge, F), many(new THREE.CylinderGeometry(1, 1, 1, 20), metal('#ffffff', 0.35), P), many(box, std('#ffffff', { roughness: 0.4 }), S)); return g; }
@@ -50,4 +50,4 @@ export function opener() {
     label(o, text, at = V()) { L.push({ o, text, at }); }, also(f) { F.push(f); },
     set(e, t = 0) { for (const { p, home, away, from, to, spin, tip, turn } of P) { const k = seg(e, from, to), s = k * k * k * (k * (k * 6 - 15) + 10); p.position.set(home.x + away.x * s, home.y + away.y * s, home.z + away.z * s); if (tip) p.rotation.set(tip.x * s, spin * s + turn * t, tip.z * s); else if (spin || turn) p.rotation.y = spin * s + turn * t; } F.forEach((f) => f(e, t)); } };
 }
-export { mergeGeometries, RoundedBoxGeometry, clamp, lerp, seg };
+export { mergeGeometries, roundedBox, clamp, lerp, seg };

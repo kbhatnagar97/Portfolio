@@ -1,7 +1,8 @@
 // The small solid things that float before the black hole: one of each kind met on the way, made once and drawn many times.
 // Keys, coins, map pins, screws, letter tiles, gears, nuts, glass grains and a few tiny astronauts.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
+import { breath } from '../../../lib/breath.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const CELLS = 4; // the picture of legends holds 4 by 4 of them
@@ -20,18 +21,51 @@ const moved = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateY
 const lathe = (points, steps) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), steps);
 const join = (parts) => { const g = mergeGeometries(parts); g.computeBoundingSphere(); return g; };
 
-function legends() {
-  const size = 512, cell = size / CELLS, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = canvas.getContext('2d');
+// A sign the page's own letters lack sends the browser looking through every font it has, which freezes the page for a moment.
+// So a worker paints those signs on glass, and the page only lays the glass over its own legends
+const FROM_ANOTHER_FONT = /[^\x20-\x7e]/;
+const PAINTER = `onmessage = ({ data: { size, jobs } }) => {
+  const x = new OffscreenCanvas(size, size).getContext('2d');
+  x.textAlign = 'center';
+  for (const [text, font, color, cx, cy] of jobs) { x.fillStyle = color; x.font = font; x.fillText(text, cx, cy); }
+  const glass = x.canvas.transferToImageBitmap();
+  postMessage(glass, [glass]);
+};`;
+function paintedApart(size, jobs) {
+  const address = URL.createObjectURL(new Blob([PAINTER], { type: 'text/javascript' }));
+  return new Promise((done, failed) => {
+    const worker = new Worker(address);
+    worker.onmessage = ({ data }) => done(data);
+    worker.onerror = failed;
+    worker.postMessage({ size, jobs });
+  }).finally(() => URL.revokeObjectURL(address));
+}
+
+// what to print for each legend and where: [text, font, color, x, y]
+function legendJobs(cell) {
+  return [...KEY_LEGENDS, ...TILE_LEGENDS].map((text, i) => {
+    const cx = (i % CELLS + 0.5) * cell, cy = (Math.floor(i / CELLS) + 0.5) * cell, tile = i >= KEY_LEGENDS.length;
+    const font = tile ? `600 ${cell * 0.62}px "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif` : `600 ${cell * (text.length > 1 ? 0.3 : 0.46)}px Archivo, sans-serif`;
+    return [text, font, tile ? '#4a2c14' : '#23252b', cx, cy + (tile ? cell * 0.04 : 0)];
+  });
+}
+
+async function legends() {
+  const size = 512, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = canvas.getContext('2d');
+  const jobs = legendJobs(size / CELLS), slow = jobs.filter(([text]) => FROM_ANOTHER_FONT.test(text));
+  const print = ([text, font, color, cx, cy]) => { x.fillStyle = color; x.font = font; x.fillText(text, cx, cy); };
   x.fillStyle = '#fff';
   x.fillRect(0, 0, size, size);
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  [...KEY_LEGENDS, ...TILE_LEGENDS].forEach((text, i) => {
-    const cx = (i % CELLS + 0.5) * cell, cy = (Math.floor(i / CELLS) + 0.5) * cell, tile = i >= KEY_LEGENDS.length;
-    x.fillStyle = tile ? '#4a2c14' : '#23252b';
-    x.font = tile ? `600 ${cell * 0.62}px "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif` : `600 ${cell * (text.length > 1 ? 0.3 : 0.46)}px Archivo, sans-serif`;
-    x.fillText(text, cx, cy + (tile ? cell * 0.04 : 0));
-  });
+  jobs.filter((job) => !slow.includes(job)).forEach(print);
+  // the worker has no Archivo to take the middle of a line from, so it is told where the foot of each line is
+  const footed = ([text, font, color, cx, cy]) => {
+    x.font = font;
+    const high = (baseline) => { x.textBaseline = baseline; return x.measureText('x').actualBoundingBoxAscent; };
+    return [text, font, color, cx, cy + high('alphabetic') - high('middle')];
+  };
+  try { x.drawImage(await paintedApart(size, slow.map(footed)), 0, 0); } catch { for (const job of slow) { print(job); await breath(); } }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -41,12 +75,12 @@ function legends() {
 const cellOf = (i) => [(i % CELLS) / CELLS, 1 - (Math.floor(i / CELLS) + 1) / CELLS];
 
 function keyShape() {
-  const body = new RoundedBoxGeometry(1, 0.62, 1, 3, 0.11), p = body.attributes.position;
+  const body = roundedBox(1, 0.62, 1, 3, 0.11), p = body.attributes.position;
   for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { const lean = 1 - 0.2 * (p.getY(i) / 0.31); p.setX(i, p.getX(i) * lean); p.setZ(i, p.getZ(i) * lean); }
   body.computeVertexNormals();
   return join([part(body, '#ffffff', BLANK), part(moved(new THREE.PlaneGeometry(0.62, 0.62), 0, 0.3125, 0, -Math.PI / 2), '#ffffff')]);
 }
-const tileShape = () => join([part(new RoundedBoxGeometry(1, 0.24, 1, 2, 0.08), '#ffffff', BLANK), part(moved(new THREE.PlaneGeometry(0.8, 0.8), 0, 0.1215, 0, -Math.PI / 2), '#ffffff')]);
+const tileShape = () => join([part(roundedBox(1, 0.24, 1, 2, 0.08), '#ffffff', BLANK), part(moved(new THREE.PlaneGeometry(0.8, 0.8), 0, 0.1215, 0, -Math.PI / 2), '#ffffff')]);
 
 function coinShape() {
   const rim = lathe([[0.385, -0.04], [0.40, -0.058], [0.475, -0.058], [0.5, -0.036], [0.5, 0.036], [0.475, 0.058], [0.40, 0.058], [0.385, 0.04]], 36);
@@ -114,7 +148,7 @@ function manShape() {
     part(moved(new THREE.CapsuleGeometry(0.17, 0.2, 4, 12), 0, 0.02, 0), suit),
     part(moved(new THREE.SphereGeometry(0.155, 18, 14), 0, 0.33, 0.01), '#f6f7f9'),
     part(moved(new THREE.SphereGeometry(0.118, 16, 12).scale(1, 0.82, 0.8), 0, 0.335, 0.075), '#c98a1c'),
-    part(moved(new RoundedBoxGeometry(0.3, 0.36, 0.14, 2, 0.04), 0, 0.06, -0.19), '#c9ccd3'),
+    part(moved(roundedBox(0.3, 0.36, 0.14, 2, 0.04), 0, 0.06, -0.19), '#c9ccd3'),
     limb(0.058, 0.2, -0.27, 0.07, 0.03, -0.9), limb(0.058, 0.2, 0.27, 0.1, 0.03, 1.1),
     limb(0.068, 0.24, -0.1, -0.36, 0.03, -0.14, 0.2), limb(0.068, 0.24, 0.1, -0.35, -0.03, 0.16, -0.25),
   ]);
@@ -146,8 +180,8 @@ const KINDS = [
 ];
 
 // gives back one drawn-many-times mesh for each kind, and for every single piece which kind it is and how big
-export function createPieces({ small, random }) {
-  const map = legends(), value = (v) => ({ value: v }), toFire = value(new THREE.Vector3(0, 0, -1));
+export async function createPieces({ small, random }) {
+  const map = await legends(), value = (v) => ({ value: v }), toFire = value(new THREE.Vector3(0, 0, -1));
   const printed = new THREE.MeshStandardMaterial({ map, roughness: 0.48, metalness: 0, vertexColors: true });
   printed.onBeforeCompile = (shader) => { shader.vertexShader = 'attribute vec2 cell;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv = vMapUv / ${CELLS.toFixed(1)} + cell;`); };
   const gold = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 1, roughness: 0.27, bumpMap: coinRelief(), bumpScale: 2.2, vertexColors: true });
@@ -171,6 +205,7 @@ export function createPieces({ small, random }) {
     mesh.frustumCulled = false;
     group.add(mesh);
     kinds.push({ mesh, count, sizes, heavy: kind.heavy });
+    await breath();
   }
   return { group, kinds, toFire: toFire.value };
 }

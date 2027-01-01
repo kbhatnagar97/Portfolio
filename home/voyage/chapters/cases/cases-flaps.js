@@ -1,6 +1,6 @@
 // The film brand: a split flap board that says only checked facts. The scroll turns it: it rattles into place as you walk up to it, and is settled when you stand in front of it. The pointer ruffles it.
 import * as THREE from 'three';
-import { HEAD, TOP, block, matte, metal, paint, put } from './cases-kit.js';
+import { HEAD, TOP, block, fineFor, matte, metal, paint, put } from './cases-kit.js';
 
 const LETTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.', ACROSS = 8, DOWN = 5; // every sign a flap can show, and how they lie in the painted picture
 const BIG = { cols: 8, wide: 0.58, high: 1.0 }, SMALL = { cols: 16, wide: 0.29, high: 0.5 };
@@ -10,7 +10,7 @@ const SPREAD = 0.62, OWN = 0.38; // of the walk up to the board: how late the la
 const LAST = ['0 COOKIES SET', '33 OF 33 FIXED', '1.04 S TO SETTLE'];
 const centered = (text, cols) => text.padStart(Math.floor((cols + text.length) / 2)).padEnd(cols);
 
-const cards = () => paint(ACROSS * 256, DOWN * 384, (x) => {
+const cards = (small) => paint(ACROSS * 256, DOWN * 384, (x) => {
   x.textAlign = 'center'; x.textBaseline = 'alphabetic';
   [...LETTERS].forEach((sign, i) => {
     const left = (i % ACROSS) * 256, top = Math.floor(i / ACROSS) * 384, shade = x.createLinearGradient(0, top, 0, top + 384);
@@ -20,9 +20,9 @@ const cards = () => paint(ACROSS * 256, DOWN * 384, (x) => {
     x.fillText(sign, left + 128, top + 300);
     x.fillStyle = '#0b0b0c'; x.fillRect(left, top + 189, 256, 6);
   });
-});
+}, { fine: fineFor(small) });
 
-export function createFlaps({ job }) {
+export function createFlaps({ job, small }) {
   const group = new THREE.Group(), board = new THREE.Group();
   const lines = [{ ...BIG, text: job.big.toUpperCase() }, { ...SMALL, text: centered(job.name.toUpperCase(), SMALL.cols) }, { ...SMALL, text: centered(job.of.toUpperCase(), SMALL.cols) }, { ...SMALL, text: centered(LAST[0], SMALL.cols) }];
   const wide = BIG.cols * BIG.wide, high = lines.reduce((sum, l) => sum + l.high, 0) + 0.24;
@@ -35,7 +35,7 @@ export function createFlaps({ job }) {
     y -= line.high / 2 + 0.04;
   });
 
-  const material = new THREE.MeshStandardMaterial({ map: cards(), roughness: 0.56, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ map: cards(small), roughness: 0.56, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 glyph;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv = vec2((glyph.x + uv.x) / ${ACROSS}.0, 1.0 - (glyph.y + glyph.z * 0.5 + (1.0 - uv.y) * 0.5) / ${DOWN}.0);`);

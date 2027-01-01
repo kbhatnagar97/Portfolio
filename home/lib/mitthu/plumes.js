@@ -1,10 +1,7 @@
 // The top coat: little pointed feathers laid over each other like roof tiles. Each one is a soft tuft
 // of hairs that part towards the tip, so up close every strand can be seen.
-import { add, cross, dot, mix, normalize, scale, seeded, smoothstep, sub, tangent } from './math.js';
+// Where each one grows and how it lies is worked out by tools/bake-mitthu.mjs and read by shapes.js.
 import { LIGHT, lightUniforms, softEdges } from './light.js';
-import { skinNormal } from './fur.js';
-import { facing } from './feathers.js';
-import { breath } from '../breath.js';
 
 import * as T from 'three';
 
@@ -104,21 +101,19 @@ function leaf(across, along) {
 }
 
 /**
- * Draws a list of tufts. Each one: { root, dir, normal, along, face, length, width, bend, sweep, tone, seed, blunt },
- * where `along` is the way it grows, `face` the way its upper side looks and `dir` picks its colour.
+ * Draws tufts from the lists the bake made of them: count, and for each one aRoot, aDir (picks its colour), aNormal,
+ * aTurn (the turn that points it the way it grows), aSize (length, half width, bend, sweep) and aKind (tone, seed, blunt).
  *   pattern   shader source that defines `vec3 coatColour(vec3 dir)` and its uniforms
  *   deep      how dark it gets between them, 0 black to 1 no shade
  *   root, tip how bright the colour is at each end; strand is how much neighbouring hairs differ,
  *             ragged how uneven their ends are, halo how much they pale towards the outline
  */
-export function tufts(list, { pattern, uniforms = {}, blocker = -1, hairs = 7, deep = 0.36, root = 0.62, tip = 1.16, strand = 0.18, neck = 0.40, ragged = 1, halo = 1, across = 4, along = 7 }) {
+export function tufts(lists, { pattern, uniforms = {}, blocker = -1, hairs = 7, deep = 0.36, root = 0.62, tip = 1.16, strand = 0.18, neck = 0.40, ragged = 1, halo = 1, across = 4, along = 7 }) {
   const shape = leaf(across, along), geometry = new T.InstancedBufferGeometry();
   geometry.setAttribute('position', new T.BufferAttribute(shape.position, 3));
   geometry.setIndex(shape.index);
-  const put = (name, size, pick) => geometry.setAttribute(name, new T.InstancedBufferAttribute(new Float32Array(list.flatMap(pick)), size));
-  put('aRoot', 3, t => t.root); put('aDir', 3, t => t.dir); put('aNormal', 3, t => t.normal); put('aTurn', 4, t => facing(t.along, t.face).toArray());
-  put('aSize', 4, t => [t.length, t.width, t.bend || 0.01, t.sweep || 0.01]); put('aKind', 3, t => [t.tone, t.seed, t.blunt || 0]);
-  geometry.instanceCount = list.length;
+  for (const [name, size] of [['aRoot', 3], ['aDir', 3], ['aNormal', 3], ['aTurn', 4], ['aSize', 4], ['aKind', 3]]) geometry.setAttribute(name, new T.InstancedBufferAttribute(lists[name], size));
+  geometry.instanceCount = lists.count;
   const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
     ...softEdges, side: T.DoubleSide, vertexShader: VERTEX.replace('//PATTERN', pattern), fragmentShader: FRAGMENT,
     uniforms: { ...lightUniforms(blocker), ...uniforms, uSway: { value: new T.Vector3() }, uHairs: { value: hairs }, uDeep: { value: deep }, uRoot: { value: root }, uTipLight: { value: tip }, uStrand: { value: strand }, uNeck: { value: neck }, uWiden: { value: 1 }, uHalo: { value: halo }, uRagged: { value: ragged } },
@@ -127,55 +122,9 @@ export function tufts(list, { pattern, uniforms = {}, blocker = -1, hairs = 7, d
   return mesh;
 }
 
-/** Directions spread evenly over a ball along a spiral, jittered: no clumps, no rows. */
-function spiral(count, random, jitter) {
-  return Array.from({ length: count }, (_, i) => {
-    const y = 1 - 2 * (i + random()) / count, a = i * 2.399963 + (random() - 0.5) * jitter, r = Math.sqrt(Math.max(0, 1 - y * y));
-    return [Math.cos(a) * r, y, Math.sin(a) * r];
-  });
-}
-
-/**
- * Tufts all over a rounded form.
- *   form      { surface, comb, plumed, lift } where plumed(dir) is their size there, 0 for none, and lift(dir), if given, scales the lift
- *   lift      how far they stand away from the skin at the root, in radians
- *   bend      how much they curl back towards the skin along their length
- *   wild      how much they stray from the comb direction
- *   varied    how much lighter or darker one tuft is than the next
- *   locks     { count, pull, shade }: neighbours lean together into this many locks all round, with shade between them
- */
-export async function plumage(form, { count, length: long, width, lift = 0.5, bend = 0.55, wild = 0.22, blunt = 0, varied = 0.24, locks, seed = 1, ...material }) {
-  const random = seeded(seed), list = [], flowAt = (d, n) => normalize(tangent(form.comb(d, n), n));
-  const centres = locks ? spiral(locks.count, seeded(seed + 70), 1.6).map(d => {
-    const n = skinNormal(form.surface, d);
-    return { d, tip: add(form.surface(d), scale(flowAt(d, n), long * 1.15)), tone: random() };
-  }) : [];
-  let done = 0;
-  for (const d of spiral(count, random, 0.5)) {
-    if (done++ % 32 === 0) await breath();
-    const size = form.plumed(d);
-    if (size < 0.12) continue;
-    const root = form.surface(d), n = skinNormal(form.surface, d), flow = flowAt(d, n), side = cross(n, flow);
-    const stray = (random() - 0.5) * 2 * wild, up = lift * (form.lift?.(d) ?? 1) * (0.75 + 0.5 * random());
-    let lie = add(scale(flow, Math.cos(stray)), scale(side, Math.sin(stray))), tone = random(), shade = 1;
-    if (locks) {
-      const lock = centres.reduce((best, c) => dot(c.d, d) > dot(best.d, d) ? c : best), away = Math.acos(Math.min(1, dot(lock.d, d))) * Math.sqrt(locks.count) / 2;
-      lie = normalize(add(scale(lie, 1 - locks.pull), scale(normalize(tangent(sub(lock.tip, root), n)), locks.pull)));
-      tone = mix(tone, lock.tone, 0.6); shade = 1 - locks.shade * smoothstep(0.35, 1.0, away);
-    }
-    list.push({
-      root, dir: d, normal: n,
-      along: add(scale(lie, Math.cos(up)), scale(n, Math.sin(up))), face: add(scale(n, Math.cos(up)), scale(lie, -Math.sin(up))),
-      length: long * size * (0.82 + 0.36 * random()), width: width * (0.4 + 0.6 * size) * (0.8 + 0.4 * random()),
-      bend: -bend * (0.7 + 0.6 * random()), sweep: (random() - 0.5) * 0.5, tone: (1 + varied * (tone - 0.5)) * shade, seed: random(), blunt: Math.min(1, blunt * (0.7 + 0.6 * random())),
-    });
-  }
-  const mesh = tufts(shuffled(list, seeded(seed + 9)), material);
-  mesh.userData.all = list.length;                   // detail() in the rig may draw only a share of them
+/** Tufts all over a rounded form. detail() in the rig may draw only a share of them, and the bake has mixed them so that any share is spread evenly. */
+export function plumage(lists, material) {
+  const mesh = tufts(lists, material);
+  mesh.userData.all = lists.count;
   return mesh;
-}
-
-function shuffled(list, random) {
-  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  return list;
 }

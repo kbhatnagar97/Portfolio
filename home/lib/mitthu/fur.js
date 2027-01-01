@@ -1,8 +1,7 @@
 // The fluffy coat. Each furry form is wrapped in thin layers; every layer keeps only the slices of
 // the strands that reach it. Strands lean along the comb direction and gather into soft pointed tufts.
-import { add, cross, normalize, scale, seeded, sub, tangent } from './math.js';
+// The skin the layers lie on and the loose wisps are grown by tools/bake-mitthu.mjs and read by shapes.js.
 import { LIGHT, lightUniforms, softEdges } from './light.js';
-import { breath } from '../breath.js';
 
 import * as T from 'three';
 
@@ -54,45 +53,28 @@ function mapFor(renderer, options) {
   return maps.get(key);
 }
 
-/** Which way the skin faces at the point in direction `d`. */
-export function skinNormal(surface, d) {
-  const side = normalize(cross(Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)), up = cross(d, side), e = 0.012;
-  const slope = axis => sub(surface(normalize(add(d, scale(axis, e)))), surface(normalize(sub(d, scale(axis, e)))));
-  return normalize(cross(slope(side), slope(up)));
+/** Two triangles for every square of the grid that gridDirections in math.js lays over a ball. */
+function gridIndex(detail) {
+  const row = detail + 1, index = new (6 * row * row > 65535 ? Uint32Array : Uint16Array)(36 * detail * detail);
+  let at = 0;
+  for (let face = 0; face < 6; face++) for (let j = 0; j < detail; j++) for (let i = 0; i < detail; i++) {
+    const k = face * row * row + j * row + i;
+    index.set([k, k + 1, k + row + 1, k, k + row + 1, k + row], at);
+    at += 6;
+  }
+  return index;
 }
-
-const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 /**
  * Layers of coat over a rounded form.
- *   surface(dir)      the skin point in direction `dir`
- *   length(dir)       how long the coat is there
- *   comb(dir, normal) which way it lies, and how flat (0 stands up, 1 lies back)
- *   tufted(dir)       1 where it gathers into little feathers, 0 where it is fine as velvet
+ *   skin     what the bake grew at every corner of the grid: position, normal, aDir (the way out from the middle),
+ *            aComb (which way the coat lies, and how flat), aLength (how long it is there) and aTufted
+ *            (1 where it gathers into little feathers, 0 where it is fine as velvet), and detail, how fine the grid is
  */
-async function coatGeometry({ surface, length, comb, tufted = () => 1 }, layers, detail) {
-  const position = [], normal = [], dirs = [], combs = [], lengths = [], tufting = [], index = [];
-  for (const face of FACES) {
-    const u = Math.abs(face[1]) > 0.5 ? [1, 0, 0] : normalize(cross([0, 1, 0], face));
-    const v = cross(face, u);
-    const first = position.length / 3;
-    for (let j = 0; j <= detail; j++) for (let i = 0; i <= detail; i++) {
-      if (!i) await breath();
-      const a = Math.tan((i / detail * 2 - 1) * Math.PI / 4), b = Math.tan((j / detail * 2 - 1) * Math.PI / 4);
-      const d = normalize(add(face, add(scale(u, a), scale(v, b))));
-      const p = surface(d), n = skinNormal(surface, d);
-      position.push(...p); normal.push(...n); dirs.push(...d);
-      combs.push(...tangent(comb(d, n), n)); lengths.push(length(d)); tufting.push(tufted(d));
-      if (i < detail && j < detail) {
-        const k = first + j * (detail + 1) + i;
-        index.push(k, k + 1, k + detail + 2, k, k + detail + 2, k + detail + 1);
-      }
-    }
-  }
+function coatGeometry(skin, layers) {
   const geometry = new T.InstancedBufferGeometry();
-  const put = (name, data, size) => geometry.setAttribute(name, new T.BufferAttribute(new Float32Array(data), size));
-  put('position', position, 3); put('normal', normal, 3); put('aDir', dirs, 3); put('aComb', combs, 3); put('aLength', lengths, 1); put('aTufted', tufting, 1);
-  geometry.setIndex(index);
+  for (const [name, size] of [['position', 3], ['normal', 3], ['aDir', 3], ['aComb', 3], ['aLength', 1], ['aTufted', 1]]) geometry.setAttribute(name, new T.BufferAttribute(skin[name], size));
+  geometry.setIndex(new T.BufferAttribute(gridIndex(skin.detail), 1));
   // Outermost layer first: strands already drawn in front save the chip from shading what they hide.
   const layer = new Float32Array(layers + 1).map((_, i) => 1 - i / layers);
   geometry.setAttribute('aLayer', new T.InstancedBufferAttribute(layer, 1));
@@ -215,41 +197,30 @@ void main() {
   gl_FragColor = vec4(colour, smoothstep(1.0, 0.72, abs(vAcross)));
 }`;
 
-async function wispGeometry({ surface, length, comb, tufted = () => 1 }, count, width, seed) {
-  const random = seeded(seed), rows = 5, position = [], index = [];
+/** One narrow strip for every wisp the bake grew: where it is rooted, which way it leans, and its length, width, tone and tuftedness. */
+function wispGeometry(wisps) {
+  const rows = 5, position = [], index = [];
   for (let j = 0; j <= rows; j++) {
     position.push(-1, j / rows, 0, 1, j / rows, 0);
     if (j < rows) index.push(2 * j, 2 * j + 1, 2 * j + 3, 2 * j, 2 * j + 3, 2 * j + 2);
   }
-  const roots = [], normals = [], combs = [], dirs = [], wisps = [];
-  for (let i = 0; i < count; i++) {
-    if (i % 64 === 0) await breath();
-    // An even spiral over the ball, jittered: no clumps, no rows.
-    const y = 1 - 2 * (i + random()) / count, a = i * 2.399963 + random() * 0.6, r = Math.sqrt(1 - y * y);
-    const d = [Math.cos(a) * r, y, Math.sin(a) * r], n = skinNormal(surface, d), long = length(d);
-    if (long < 0.03) continue;
-    roots.push(...surface(d)); normals.push(...n); dirs.push(...d);
-    combs.push(...add(tangent(comb(d, n), n), [(random() - 0.5) * 0.28, (random() - 0.5) * 0.28, (random() - 0.5) * 0.28]));
-    wisps.push(long * (0.90 + 0.22 * random() ** 2), width * (0.6 + 0.8 * random()), 0.88 + 0.26 * random(), tufted(d));
-  }
   const geometry = new T.InstancedBufferGeometry();
   geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(position), 3));
   geometry.setIndex(index);
-  const put = (name, data, size) => geometry.setAttribute(name, new T.InstancedBufferAttribute(new Float32Array(data), size));
-  put('aRoot', roots, 3); put('aNormal', normals, 3); put('aComb', combs, 3); put('aDir', dirs, 3); put('aWisp', wisps, 4);
-  geometry.instanceCount = wisps.length / 4;
+  for (const [name, size] of [['aRoot', 3], ['aNormal', 3], ['aComb', 3], ['aDir', 3], ['aWisp', 4]]) geometry.setAttribute(name, new T.InstancedBufferAttribute(wisps[name], size));
+  geometry.instanceCount = wisps.count;
   return geometry;
 }
 
 /**
  * A furry form ready to add to the rig.
- *   form      { surface, length, comb } as in coatGeometry
+ *   skin      the grid the coat is layered over, as in coatGeometry
+ *   wisps     the loose wisps that soften its outline, if it has any
  *   pattern   shader source that defines `vec3 coatColour(vec3 dir)` and its uniforms
  *   blocker   index of the shadow stand-in this form belongs to
- *   wisps     how many loose wisps soften the outline
  *   hairs     true to show the wisps all over, for forms that are nothing but hair
  */
-export async function furryMesh(renderer, form, { pattern, uniforms = {}, blocker = -1, layers = 40, detail = 24, tufts = 10, strands = 74, gather = 0.78, tuftDepth = 0.62, rootShade = 0.44, seed = 1, wisps = 0, wispWidth = 0.012, hairs = false }) {
+export function furryMesh(renderer, { skin, wisps }, { pattern, uniforms = {}, blocker = -1, layers = 40, tufts = 10, strands = 74, gather = 0.78, tuftDepth = 0.62, rootShade = 0.44, seed = 1, hairs = false }) {
   const common = { ...lightUniforms(blocker), ...uniforms, uSway: { value: new T.Vector3() }, uRootShade: { value: rootShade } };
   const coat = COAT.replace('//PATTERN', pattern);
   const material = new T.ShaderMaterial({
@@ -263,10 +234,10 @@ export async function furryMesh(renderer, form, { pattern, uniforms = {}, blocke
     vertexShader: VERTEX,
     fragmentShader: coat + FRAGMENT,
   });
-  const mesh = new T.Mesh(await coatGeometry(form, layers, detail), material);
+  const mesh = new T.Mesh(coatGeometry(skin, layers), material);
   mesh.frustumCulled = false;
   if (wisps) {
-    const loose = new T.Mesh(await wispGeometry(form, wisps, wispWidth, seed + 40), new T.ShaderMaterial({ ...softEdges, side: T.DoubleSide, uniforms: { ...common, uEverywhere: { value: hairs ? 1 : 0 } }, vertexShader: WISP_VERTEX, fragmentShader: coat + WISP_FRAGMENT }));
+    const loose = new T.Mesh(wispGeometry(wisps), new T.ShaderMaterial({ ...softEdges, side: T.DoubleSide, uniforms: { ...common, uEverywhere: { value: hairs ? 1 : 0 } }, vertexShader: WISP_VERTEX, fragmentShader: coat + WISP_FRAGMENT }));
     loose.frustumCulled = false;
     mesh.add(loose);
   }

@@ -1,6 +1,6 @@
 // The lift under a block of keys: a lit shaft, the slab the keys ride on, and the exercise man from the app, who comes up on them out of the dark into his own light.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { roundedBox } from '../../../lib/rounded.js';
 import { makeMan } from '../../../lib/apps/man.js';
 import { TOP } from './keys.js';
 import { clamp, smooth } from '../../engine/clock.js';
@@ -48,7 +48,7 @@ function lamp({ color, power, from, cone }, aim) {
 // at: the middle of the block on the plate. size: how wide and deep it is
 export async function createLift({ at, size: [wide, deep] }) {
   const group = new THREE.Group(), shaft = new THREE.Mesh(new THREE.BoxGeometry(wide, DEEP, deep).translate(0, -DEEP / 2, 0), walls());
-  const slab = new THREE.Mesh(new RoundedBoxGeometry(wide - 0.03, SLAB, deep - 0.03, 3, 0.05).translate(0, -SLAB / 2, 0), new THREE.MeshStandardMaterial({ color: '#0b2616', roughness: 0.4, metalness: 0.6 }));
+  const slab = new THREE.Mesh(roundedBox(wide - 0.03, SLAB, deep - 0.03, 3, 0.05).translate(0, -SLAB / 2, 0), new THREE.MeshStandardMaterial({ color: '#0b2616', roughness: 0.4, metalness: 0.6 }));
   group.position.copy(at);
   group.add(shaft, slab);
   const man = await makeMan(), bar = man?.g.children[1];
