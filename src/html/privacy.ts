@@ -12,8 +12,8 @@ const GA = Boolean(GA_MEASUREMENT_ID);
 const DESCRIPTION = GA
   ? 'What kshitijbhatnagar.com collects: Google Analytics 4, Google Fonts, hosting, and what an email link or a problem report shares. How to opt out.'
   : 'What kshitijbhatnagar.com collects: no analytics, Google Fonts, hosting, browser storage, what an email link shares and what a problem report holds.';
-const UPDATED = '2027-01-01';
-const UPDATED_LABEL = '1 January 2027';
+const UPDATED = '2027-01-02';
+const UPDATED_LABEL = '2 January 2027';
 const OPT_OUT = 'https://tools.google.com/dlpage/gaoptout';
 const PARTNER_SITES = 'https://policies.google.com/technologies/partner-sites';
 
@@ -73,7 +73,8 @@ ${sec('email', 'Email links', [
   ...(GA ? ['Google Analytics records that an email link was tapped. It never receives your address or your message.'] : []),
 ])}
 ${sec('report', 'Report a problem', [
-  'If you press Report a problem and send a note, I get what you wrote, the page you were on, the time and your email address if you typed one. It reaches me by email: the site passes it through my private dashboard, which runs on Cloudflare and keeps a copy, into my own Gmail inbox. Only I read it, to put the problem right and to reply if you asked.',
+  'If you press Report a problem and send a note, I get what you wrote, the page you were on, the time and your email address if you typed one. It reaches me by email: the site passes it through my private dashboard, which runs on Cloudflare and keeps a copy, into my own Gmail inbox. Only I read it, to put the problem right.',
+  'If you typed your address, I may write back to it by email, from this site\'s own address, to thank you, ask about it or ask what else you would improve. Cloudflare sends that answer. The dashboard also keeps a list of the problems, without names or your words, and a coded mark (a one way code of your address) that I have answered you, for 180 days.',
   'The site counts notes by IP address for a day at most, in memory, so that nobody can flood me. The address is not written down and does not come with the note.',
   `I delete the note and the email if you ask at <a href="mailto:${esc(P.email)}">${esc(P.email)}</a>.`,
 ])}

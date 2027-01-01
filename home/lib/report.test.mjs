@@ -47,6 +47,11 @@ test('the button fetches the form on the press and not before, and nothing of it
 })
 // #endregion
 
+test('the privacy page says that I may write back, and what the dashboard keeps of it', () => {
+  const privacy = read('src/html/privacy.ts')
+  for (const said of ['I may write back to it by email', 'without names or your words', 'a one way code of your address']) assert.ok(privacy.includes(said), said)
+})
+
 // #region The form, in as much of a browser as it touches
 test('a failed send keeps the words and says so; a good one says thanks', async () => {
   const sent = [], dialogs = []
