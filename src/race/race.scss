@@ -601,7 +601,23 @@ $other: "html:not([data-venue='monaco']) .venue--monaco, html[data-venue='monaco
     text-underline-offset: 3px;
   }
 
-  a + a {
+  // tall enough for a finger, and no taller than its words in the line
+  button {
+    min-height: 44px;
+    margin-block: -14px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  a + a,
+  a + button {
     margin-left: 14px;
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { openReport, REPORT } from '../../../../home/lib/report.js';
 import { COPY, fill } from '../../content';
 import type { IRaceActions, IUiSnapshot } from '../../contracts';
 import type { IVenueInfo } from '../../venues';
@@ -103,6 +104,9 @@ const Menu = ({ view, other, actions, onResume }: IMenuProps & { readonly onResu
       {view.device === 'desktop' && <p className='hud-note'>{COPY.pause.keys}</p>}
       <footer className='hud-pause__foot'>
         <ClearProgress actions={actions} />
+        <Button className='hud-link hud-pause__report' onClick={openReport}>
+          {REPORT}
+        </Button>
         <a className='hud-link' href='/' data-hud>
           {COPY.pause.home}
         </a>

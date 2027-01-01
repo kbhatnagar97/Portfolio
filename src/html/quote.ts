@@ -1,3 +1,4 @@
+import { reportButton } from '../../home/lib/report.js';
 import { SHELVES, STARTS, type IPart, type ISize } from '../../home/shop/catalogue.js';
 import { shopHtml } from '../../home/shop/shelves.js';
 import { analyticsHead, esc, HOME, ld, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
@@ -96,14 +97,17 @@ export const quoteLlms = (full: boolean) => [
 // #endregion
 
 const SHOP = '<!--shop-->';
+const REPORT = '<!--report-->';
 // the script that writes the list when the page is served unbuilt. The build writes the list itself
 const UNBUILT = '<script type="module" src="./unbuilt.js" data-unbuilt></script>';
 
 /** The quote page's index.html with its head filled and the whole price list in place. */
 export const quotePage = (html: string, today: string) => {
   if (!html.includes(SHOP) || !html.includes(UNBUILT)) throw new Error('quote: the place for the shop is missing from quote/index.html');
+  if (!html.includes(REPORT)) throw new Error('quote: the place for "Report a problem" is missing from quote/index.html');
   return html
     .replace(UNBUILT, '')
+    .replace(REPORT, () => reportButton())
     .replaceAll('{{TITLE}}', esc(QUOTE.title))
     .replaceAll('{{DESCRIPTION}}', esc(QUOTE.description))
     .replaceAll('{{IMAGE_ALT}}', esc(A.imageAlt))

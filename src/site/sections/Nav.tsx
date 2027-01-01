@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { openReport, REPORT } from '../../../home/lib/report.js';
 import { lockScroll, scrollToHash } from '../smooth';
 import { PROFILE } from '../data';
 
@@ -92,6 +93,9 @@ const Nav = () => {
         <a href={`mailto:${PROFILE.email}`} className='nav__sheet-mail'>
           {PROFILE.email}
         </a>
+        <button type='button' className='nav__sheet-report' onClick={openReport}>
+          {REPORT}
+        </button>
       </div>
     </header>
   );

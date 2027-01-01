@@ -1,3 +1,4 @@
+import { reportButton } from '../../home/lib/report.js';
 import profileJson from '../content/profile.json';
 import { analyticsHead, esc, ld, SITE } from './core';
 import { SITE_NAV, type ISiteLink } from './nav';
@@ -50,7 +51,7 @@ export const siteHeader = (path: string) => {
         <nav class="top__links" aria-label="Site">${links}</nav>
         <details class="top__menu">
           <summary><span class="sr-only">Menu</span><span aria-hidden="true"></span><span aria-hidden="true"></span></summary>
-          <nav class="top__sheet" aria-label="Site menu">${links}<a class="top__mail" href="mailto:${esc(P.email)}">${esc(P.email)}</a></nav>
+          <nav class="top__sheet" aria-label="Site menu">${links}<a class="top__mail" href="mailto:${esc(P.email)}">${esc(P.email)}</a>${reportButton('top__report')}</nav>
         </details>
       </div>
     </header>`;
@@ -62,6 +63,7 @@ export const siteFooter = (today: string) => `<footer class="foot" id="contact">
         <p class="eyebrow">Contact</p>
         <a class="foot__mail" href="mailto:${esc(P.email)}">${esc(P.email)}</a>
         <ul class="links" aria-label="${esc(P.name)} online">${P.links.map((l) => `<li><a class="pill pill--out" href="${esc(l.href)}" rel="me noopener" data-contact="${esc(l.label.toLowerCase())}"><span>${esc(l.label)}</span></a></li>`).join('')}</ul>
+        ${reportButton('pill foot__report')}
         <p class="updated">${esc(P.name)}, ${esc(P.location)}. Updated ${today}. <a href="/privacy/">Privacy</a></p>
       </div>
     </footer>`;

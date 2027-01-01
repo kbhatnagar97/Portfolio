@@ -4,7 +4,7 @@
 html { background: var(--under); -webkit-text-size-adjust: 100%; }
 body { margin: 0; color: var(--ink); font: 420 17px/1.5 var(--head); }
 a { color: inherit; }
-:is(.top, .foot) a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+:is(.top a, .foot a, .foot button):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(24px, 4vw, 64px); max-width: 1560px; margin: 0 auto; padding: clamp(14px, 1.8vw, 26px) var(--edge); }
 .top a { display: inline-flex; align-items: center; min-height: 44px; font: 620 17px/1 var(--head); letter-spacing: -0.02em; text-decoration: none; }
@@ -19,9 +19,10 @@ a { color: inherit; }
 .foot { max-width: 1560px; margin: clamp(70px, 10vw, 150px) auto 0; padding: 26px var(--edge) 40px; border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); font: 400 13px/1.6 var(--mono); color: color-mix(in srgb, var(--ink) 70%, var(--under)); }
 .foot p { margin: 0 0 6px; }
 .foot p:first-child { display: flex; flex-wrap: wrap; gap: 0 26px; }
-.foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 4px; }
+.foot :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 4px; }
+.foot button { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
 
-@media (hover: hover) { :is(.top, .foot) a:hover { color: var(--accent); } }
+@media (hover: hover) { :is(.top a, .foot a, .foot button):hover { color: var(--accent); } }
 @media (max-width: 899px), (max-aspect-ratio: 82/100) {
   .page { display: block; }
   .page > #shop-dock { margin-top: 0; }

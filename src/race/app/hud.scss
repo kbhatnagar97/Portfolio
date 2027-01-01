@@ -827,6 +827,10 @@ $touch: '(pointer: coarse)';
   gap: 12px;
 }
 
+.hud-pause__report {
+  min-height: 44px;
+}
+
 .hud-pause__confirm {
   display: grid;
   gap: 10px;

@@ -1,5 +1,6 @@
 // The way to everywhere: every stop on the road, every page, and the links out. The scene goes on behind it.
 import { PROFILE } from '../content.js';
+import { reportButton } from '../lib/report.js';
 import { SECTIONS } from './pages/book.js';
 import { ABOUT, CV, RACE, escape, target } from './pages/html.js';
 
@@ -12,7 +13,7 @@ export function createMenu({ plan, open, goTo, opened }) {
   inside.innerHTML = `
     <section><h2>The way</h2><ol class="stops">${plan.map(stop).join('')}</ol></section>
     <section><h2>Read more</h2><ul>${Object.entries(SECTIONS).map(page).join('')}</ul></section>
-    <section><h2>Elsewhere</h2><ul>${out('Race through my career', RACE)}${out('My longer story', ABOUT)}${out('My CV', CV)}${out('Write to me', 'mailto:' + PROFILE.email)}${PROFILE.links.map((l) => out(l.label, l.href)).join('')}${out('Privacy', '/privacy/')}${out('Credits', '/home/credits.txt')}</ul></section>`;
+    <section><h2>Elsewhere</h2><ul>${out('Race through my career', RACE)}${out('My longer story', ABOUT)}${out('My CV', CV)}${out('Write to me', 'mailto:' + PROFILE.email)}${PROFILE.links.map((l) => out(l.label, l.href)).join('')}${out('Privacy', '/privacy/')}${out('Credits', '/home/credits.txt')}<li>${reportButton()}</li></ul></section>`;
 
   const mark = (id) => inside.querySelectorAll('[data-stop]').forEach((el) => { if (el.dataset.stop === id) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
   button.addEventListener('click', () => { mark(dialog.dataset.here); dialog.showModal(); opened(); });

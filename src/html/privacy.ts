@@ -10,8 +10,8 @@ const TITLE = `Privacy | ${P.name}`;
 // the analytics copy follows the measurement ID, so the page never describes a tag the build does not carry
 const GA = Boolean(GA_MEASUREMENT_ID);
 const DESCRIPTION = GA
-  ? 'What kshitijbhatnagar.com collects: Google Analytics 4, Google Fonts, hosting and what an email link shares. How to opt out.'
-  : 'What kshitijbhatnagar.com collects: no analytics, Google Fonts, hosting, browser storage and what an email link shares.';
+  ? 'What kshitijbhatnagar.com collects: Google Analytics 4, Google Fonts, hosting, and what an email link or a problem report shares. How to opt out.'
+  : 'What kshitijbhatnagar.com collects: no analytics, Google Fonts, hosting, browser storage, what an email link shares and what a problem report holds.';
 const UPDATED = '2027-01-01';
 const UPDATED_LABEL = '1 January 2027';
 const OPT_OUT = 'https://tools.google.com/dlpage/gaoptout';
@@ -71,6 +71,11 @@ ${sec('browser', 'Stored in your browser', [
 ${sec('email', 'Email links', [
   'An email link opens your own mail app. Nothing is sent until you send the message. When you do, I receive your email address and whatever you write, and I use them only to reply to you.',
   ...(GA ? ['Google Analytics records that an email link was tapped. It never receives your address or your message.'] : []),
+])}
+${sec('report', 'Report a problem', [
+  'If you press Report a problem and send a note, I get what you wrote, the page you were on, the time and your email address if you typed one. It reaches me by email: the site passes it through my private dashboard, which runs on Cloudflare and keeps a copy, into my own Gmail inbox. Only I read it, to put the problem right and to reply if you asked.',
+  'The site counts notes by IP address for a day at most, in memory, so that nobody can flood me. The address is not written down and does not come with the note.',
+  `I delete the note and the email if you ask at <a href="mailto:${esc(P.email)}">${esc(P.email)}</a>.`,
 ])}
 ${sec('other-sites', 'Links to other sites', ['Project and profile links lead to other sites, including my own products. Each of them has its own privacy policy.'])}`;
 

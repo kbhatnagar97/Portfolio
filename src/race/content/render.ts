@@ -1,6 +1,7 @@
 // Build time only: the static page around the race, written from page.json and the venue registry. vite.race.config.ts
 // calls the exports in Node, so nothing here may touch the DOM. The markup is the same for every venue's page: the
 // stylesheet and main.ts read <html data-venue> to start the page's own game and link to the other one.
+import { reportButton } from '../../../home/lib/report.js';
 import { esc } from '../../html/core';
 import { brand } from '../brands';
 import { FAN_MADE, VENUES, type IVenueInfo } from '../venues/info';
@@ -77,11 +78,11 @@ export const renderIntro = (): string => {
   ].join('\n');
 };
 
-/** The fan made line every game page carries, and where the licences and the privacy note live. */
+/** The fan made line every game page carries, where the licences and the privacy note live, and the way to report a problem. */
 export const renderFooter = (): string =>
   [
     element('p', 'race-footer__fan', FAN_MADE),
-    `<p class="race-footer__links"><a href="${PRIVACY_HREF}">${esc(page.footer.privacy)}</a> <a href="${CREDITS_HREF}">${esc(page.footer.credits)}</a></p>`,
+    `<p class="race-footer__links"><a href="${PRIVACY_HREF}">${esc(page.footer.privacy)}</a> <a href="${CREDITS_HREF}">${esc(page.footer.credits)}</a> ${reportButton()}</p>`,
   ].join('\n');
 
 /** Every string main.ts shows in the Start slot: the entry imports no content, so the page carries it. */

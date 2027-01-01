@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { openReport, REPORT } from '../../../home/lib/report.js';
 import { useMagnetic } from '../motion';
 import { PROFILE } from '../data';
 import { SHAPE } from '../scene/waypoints';
@@ -53,6 +54,9 @@ const Contact = () => {
         <p>Built with React, three.js, GSAP and Claude. Every particle is drawn in a shader.</p>
         <p>
           <a href='/privacy/'>Privacy</a>
+          <button type='button' className='footer__report' onClick={openReport}>
+            {REPORT}
+          </button>
         </p>
       </footer>
     </section>

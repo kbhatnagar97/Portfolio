@@ -1,4 +1,6 @@
 // The pieces of HTML every page is made of
+import { reportButton } from '../../lib/report.js';
+
 const MONTHS = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export const RACE = '/race/', CV = '/kshitij-bhatnagar-cv.pdf', ABOUT = '/about/';
@@ -27,5 +29,5 @@ export const part = (at, html) => `<section class="part" id="at-${escape(at)}" t
 export const onward = (id, name) => `
   <footer class="part last">
     <button class="onward" type="button" data-go="${id}"><small>Next</small>${escape(name)}</button>
-    <button class="press quiet" type="button" data-back>Back to where you were</button>
+    <p class="ways"><button class="press quiet" type="button" data-back>Back to where you were</button>${reportButton('press quiet')}</p>
   </footer>`;

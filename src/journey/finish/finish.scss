@@ -903,6 +903,16 @@
       color: var(--text);
     }
   }
+
+  // tall enough for a finger, and no taller than its words in the row
+  button {
+    min-height: 44px;
+    margin-block: -12px;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
 }
 
 .finish__band {

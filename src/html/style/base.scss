@@ -350,6 +350,17 @@ a {
     text-transform: none;
     color: var(--sun);
   }
+
+  .top__report {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: 500 16px/1.4 var(--mono);
+    text-align: left;
+    color: var(--muted);
+    cursor: pointer;
+  }
 }
 
 @media (width < 860px) {
@@ -534,6 +545,11 @@ button.pill {
   flex-wrap: wrap;
   gap: 8px;
   margin: 24px 0 0;
+}
+
+.foot__report {
+  min-height: 44px;
+  margin-top: 24px;
 }
 
 // under .foot so the margin outranks the footer paragraph reset above

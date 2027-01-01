@@ -425,6 +425,14 @@ dd {
     color: var(--sun);
   }
 
+  &__sheet-report {
+    flex: none;
+    min-height: 44px;
+    font: 500 16px/1.4 var(--font-mono);
+    text-align: left;
+    color: var(--muted);
+  }
+
   @media (width < 860px) {
     &__links {
       display: none;

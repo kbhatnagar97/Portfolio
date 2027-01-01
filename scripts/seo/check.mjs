@@ -78,6 +78,10 @@ check(!!llms && !!llmsFull, 'llms.txt and llms-full.txt exist')
 const llmsMissing = [CV, '/automations/', '/race/', '/race/vegas/', '/race/monaco/'].filter((p) => !llms.includes(`${SITE}${p})`))
 check(llmsMissing.length === 0, 'llms.txt links the CV, /automations/, the race and both games', llmsMissing.join(', '))
 
+// the home draws its button in the menu with its own script, so its page carries none
+const silent = htmlFiles.filter((f) => f !== join(dist, 'index.html') && !read(f).includes('Report a problem')).map((f) => relative(dist, f))
+check(silent.length === 0 && existsSync(join(dist, 'report.js')), 'every page has its "Report a problem" button, and its form exists', silent.join(', '))
+
 const missing = new Set()
 for (const f of htmlFiles)
   for (const [, p] of read(f).matchAll(/href="(\/(?:projects|case-studies)\/[^"#?]*)"/g))

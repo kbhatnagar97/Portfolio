@@ -2,6 +2,7 @@
 // ?plain shows it on any device. retry: for one that could draw it and ran out of memory, a way back to the flight
 import { STORY } from './story.js';
 import { pageOf } from './pages/book.js';
+import { REPORT, openReport } from '../lib/report.js';
 
 const make = (tag, name, text) => Object.assign(document.createElement(tag), { className: name, textContent: text ?? '' });
 const TAGS = { huge: 'h2', title: 'h2' };
@@ -40,6 +41,10 @@ export function showPlain(films, { retry } = {}) {
     if (!section.querySelector('h2') && section.firstChild?.textContent !== chapter.name) section.prepend(make('h2', 'title', chapter.name));
     root.append(section);
   }
+  const end = make('section', 'retry'), report = Object.assign(make('button', 'press quiet', REPORT), { type: 'button' });
+  report.addEventListener('click', openReport);
+  end.append(report);
+  root.append(end);
   document.documentElement.classList.add('plain');
   for (const id of ['road', 'stage', 'veil', 'over', 'hello']) document.getElementById(id)?.remove();
   document.body.prepend(root);
