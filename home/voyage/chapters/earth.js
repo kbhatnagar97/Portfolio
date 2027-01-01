@@ -36,7 +36,11 @@ const PAPER = { land: '#f4ebdd', sea: '#dde6e2', ink: '#1e1712', accent: '#b8402
 // which longitude faces us, in degrees, as the scroll goes
 const facing = createTrack([{ t: -1.2, v: 20 }, { t: 0, v: 58 }, { t: 0.8, v: 76 }, { t: 1.35, v: 190 }, { t: 1.9, v: 152 }, { t: 2.9, v: 150 }], 'v', 0);
 
+// the planet fills the screen here, so a laptop gets maps twice as fine
+const mapFile = (name, small) => (small ? `home/img/earth/${name}-2k.${name === 'day' ? 'webp' : 'jpg'}` : `home/img/earth/${name}-4k.webp`);
+
 export default {
+  files: (small) => ['day', 'night', 'clouds', 'height'].map((name) => mapFile(name, small)),
   id: 'earth', name: 'OrbitalSpace', early: 0.6, late: 0.55,
   stills: [0.78, 1.42, 2.3, 4.1],
   camera: [
@@ -135,8 +139,7 @@ export default {
 
   async build({ small, stock }) {
     const scene = new THREE.Scene(), noise = noisePicture();
-    // the planet fills the screen here, so a laptop gets maps twice as fine
-    const map = (name, look) => stock.picture(small ? `home/img/earth/${name}-2k.${name === 'day' ? 'webp' : 'jpg'}` : `home/img/earth/${name}-4k.webp`, { wrap: true, ...look });
+    const map = (name, look) => stock.picture(mapFile(name, small), { wrap: true, ...look });
     const [day, night, clouds, height] = await Promise.all([map('day'), map('night'), map('clouds', { color: false }), map('height', { color: false })]);
     const globe = createGlobe({ maps: { day, night, clouds, height }, noise, places: { cities: CITIES, quakes: QUAKES }, small, paperLand: PAPER.land, paperSea: PAPER.sea, ink: PAPER.ink, accent: PAPER.accent });
     const blast = createBlast({ small, noise }), flash = createGlare(), sunrise = createGlare(), arcs = createArcs({ cities: CITIES, links: LINKS }), pins = createPins({ cities: HAPNIN_CITIES, middle: MIDDLE, ink: PAPER.ink, accent: PAPER.accent });

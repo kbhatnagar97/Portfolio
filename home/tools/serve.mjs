@@ -105,7 +105,7 @@ async function file(req, res, url) {
   const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
   const from = range ? Number(range[1]) : 0;
   const to = range && range[2] ? Number(range[2]) : info.size - 1;
-  res.writeHead(range ? 206 : 200, { 'content-type': type, 'content-length': to - from + 1, 'accept-ranges': 'bytes', 'cache-control': 'no-store', ...(range && { 'content-range': `bytes ${from}-${to}/${info.size}` }) });
+  res.writeHead(range ? 206 : 200, { 'content-type': type, 'content-length': to - from + 1, 'accept-ranges': 'bytes', 'cache-control': process.env.DIST ? 'max-age=600' : 'no-store', ...(range && { 'content-range': `bytes ${from}-${to}/${info.size}` }) });
   createReadStream(path, { start: from, end: to }).pipe(res);
 }
 

@@ -5,6 +5,7 @@
 //   marks: live readings that hang on things (see marks.js)
 //   world: the colored globe it lives in, if it has one (see worlds.js). air then only says what the space around the worlds looks like
 //   build({ renderer, small, calm, films, act, stock, sky }) → { scene, set(clock, ctx), later?(ready), read?(ctx), press?(ctx) → true when it used the press, over?(ctx) → true when something under the pointer can be pressed }
+// files: pictures the chapter will ask for, so the second chapter's can be on their way while the page opens.
 // later: brings in what the first sight can do without. For each piece: const show = await ready(piece), put it in its place, await show().
 // Moments may lie before 0 or past the chapter's length: that is the way in from the last one and the way out to the next.
 // set() is called for every picture while the chapter is near. Nothing in it may stand still: read ctx.t for what moves on its own, the clock for what the scroll moves.

@@ -144,13 +144,15 @@ async function start() {
   measure(true);
   const wanted = world.plan.filter((one) => !only || only.includes(one.id)), show = { ready: 0, total: wanted.length, frame: (p, t, dt, look = {}) => { world.ctx.intro = 1; world.frame(p, t, dt, { x: look.px || 0, y: look.py || 0, seen: look.mx > -1e3, down: !!look.down }); tell(p, 0); }, size: world.size, S: { state: {}, x: { canvas: stage } } };
   globalThis.ORBIT = { show, world, PLAN: world.plan.map(({ id, at, len }) => ({ id, at, len, from: 0 })), renderer: world.renderer, reach, goTo, pages, paint, hold: false };
-  const make = async (one) => { await world.build(one); await world.finish(one); show.ready++; };
+  // what a chapter brings in later never holds up the next chapter
+  const make = async (one) => { await world.build(one); world.finish(one).catch((err) => console.error(one.id, err)).then(() => show.ready++); };
   await world.warmCast();
   await world.build(wanted[0]);
   const asked = pages.address();
   if (asked.page) { opened = 1; const one = world.plan.find((o) => o.id === asked.page.chapter); await world.build(one); pages.startFrom(asked); }
   listen();
   requestAnimationFrame((now) => { last = told = moved = now; frame(now); hello.classList.add('gone'); });
+  for (const file of world.plan[1].chapter.files(small)) new Image().src = file;
   while (opened < 1 && !document.hidden && !globalThis.ORBIT.hold) await rest(60); // nothing may disturb the way in
   // the rest is made while the first scenes play, always the one the scroll will meet next
   const left = new Set(wanted), away = (one) => (one.at + one.len < place ? place - one.at + world.total : one.at - place);
