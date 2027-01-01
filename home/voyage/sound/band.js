@@ -1,7 +1,7 @@
 // The players and the mixing desk. Every sound is one of the page's own takes (tools/bake-sounds.py), moved to the right pitch, place and loudness.
-import { TAKES } from './takes.js';
+import { FILE, TAKES } from './takes.js';
 
-const FILE = 'home/sound/band.m4a', CLICK_BEFORE = 0.25; // the click that opens the file comes within so many seconds
+const CLICK_BEFORE = 0.25; // the click that opens the file comes within so many seconds
 const OPEN = 17000, CLOSED = 480; // how far the whole mix opens, in hertz, and how dull it gets behind a page
 const SOFT = 0.03; // seconds a note takes to die when it is let go
 

@@ -5,6 +5,7 @@ python3 home/tools/bake-sounds.py        needs numpy and ffmpeg
 Writes one file with all of them in a row (public/home/sound/band.m4a) and the list of where each one lies (voyage/sound/takes.js).
 The file opens with a click, because browsers cut a different sliver off the front of a compressed file: the page looks for the click and counts from there.
 """
+import hashlib
 import json
 import subprocess
 import tempfile
@@ -402,6 +403,8 @@ def main():
     (HOME / 'voyage/sound/takes.js').write_text(
         '// Made by tools/bake-sounds.py: where every sound lies in home/sound/band.m4a, in seconds after its opening click, and how long it is.\n'
         '// The number in front is the note it was made at, 0 for sounds without one.\n'
+        '// The address changes with the sound, so a browser never pairs an old file with new places.\n'
+        f"export const FILE = 'home/sound/band.m4a?v={hashlib.md5(target.read_bytes()).hexdigest()[:8]}';\n"
         f'export const TAKES = {{\n{lines},\n}};\n')
     print(f'{at:.0f} seconds, {target.stat().st_size / 1e6:.2f} MB, {sum(len(p) for p in places.values())} takes')
 

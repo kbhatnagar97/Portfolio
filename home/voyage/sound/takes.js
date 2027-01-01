@@ -1,5 +1,7 @@
 // Made by tools/bake-sounds.py: where every sound lies in home/sound/band.m4a, in seconds after its opening click, and how long it is.
 // The number in front is the note it was made at, 0 for sounds without one.
+// The address changes with the sound, so a browser never pairs an old file with new places.
+export const FILE = 'home/sound/band.m4a?v=c119937f';
 export const TAKES = {
   keys: {41: [0.2, 2.6], 46: [2.86, 2.6], 51: [5.52, 2.6], 56: [8.18, 2.6], 61: [10.84, 2.6], 66: [13.5, 2.6], 71: [16.16, 2.6], 76: [18.82, 2.6], 81: [21.48, 2.6]},
   felt: {41: [24.14, 2.8], 46: [27.0, 2.8], 51: [29.86, 2.8], 56: [32.7199, 2.8], 61: [35.5799, 2.8], 66: [38.4399, 2.8], 71: [41.2999, 2.8], 76: [44.1598, 2.8], 81: [47.0198, 2.8]},
