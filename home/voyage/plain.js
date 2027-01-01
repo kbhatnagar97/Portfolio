@@ -14,6 +14,7 @@ export function showPlain(films) {
     words.innerHTML = page.html(true);
     films.fill(words);
     if (!dialog.open) dialog.showModal();
+    page.opened?.(words);
     dialog.scrollTop = 0;
     if (at) words.querySelector('#at-' + CSS.escape(at))?.scrollIntoView();
   };

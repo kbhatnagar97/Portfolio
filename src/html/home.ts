@@ -20,6 +20,7 @@ const reading = () => {
       link('/about/', 'About'),
       link('/case-studies/', 'Case studies'),
       link('/automations/', 'Automations'),
+      link('/quote/', 'Website prices and quote'),
       link('/race/', 'Race through my career'),
       link('/kshitij-bhatnagar-cv.pdf', 'CV'),
       link('/privacy/', 'Privacy'),

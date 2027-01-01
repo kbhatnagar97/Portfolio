@@ -61,22 +61,7 @@ export const SKILLS = [
   { name: 'Interfaces', line: 'Interfaces that feel effortless.', shape: 1 }, { name: '3D and data', line: '3D and data you can touch.', shape: 2 },
   { name: 'AI', line: 'AI that does real work.', shape: 3 }, { name: 'Shipping', line: 'Shipped, secured and paid for.', shape: 4 },
 ];
-// Prices are proposed, in US dollars. Change any number here and the whole quote follows.
-export const RATE = 92.88; // rupees to a dollar, 25 December 2026
-export const LEVELS = [
-  { id: 'page', name: 'One great page', like: 'Shivantika Saxena', url: 'https://therapy-site-ten.vercel.app', price: 0, line: 'Calm, clear, and made to get you booked.', has: ['phone', 'booking', 'contact', 'launch'] },
-  { id: 'live', name: 'A site that reacts', like: 'Astrolenz', url: 'https://astrolenz.com', price: 0, line: 'Flat at first glance. The sky follows your cursor.', has: ['phone', 'contact', 'launch', 'hero', 'motion'] },
-  { id: 'world', name: 'A 3D world', like: 'OrbitalSpace', url: 'https://orbitalspace.in', price: 0, line: 'You go inside it, turn it and take it apart.', has: ['phone', 'contact', 'launch', 'hero', 'motion', 'world'] },
-];
-export const GROUPS = [
-  { name: 'Look', color: '#f3bd63', parts: [['hero', 'Interactive hero', 'Hero', 0, 'The first screen answers your cursor.'], ['motion', 'Motion all through', 'Motion', 0, 'Every press and scroll feels alive.'], ['world', '3D scroll story', '3D story', 0, 'Real 3D that moves as you scroll.'], ['sound', 'Soundtrack', 'Sound', 0, 'Music made for you, led by the scroll.'], ['brand', 'Logo and brand', 'Brand', 0, 'Name mark, colors, type and icons.'], ['film', 'Launch film', 'Film', 0, 'One video that shows it all.']] },
-  { name: 'Content', color: '#ff9d8a', parts: [['pages', 'Five more pages', '+5 pages', 0, 'About, services, work and more.'], ['copy', 'Words written for you', 'Copy', 0, 'I write it. You approve it.'], ['cms', 'Edit it yourself', 'Editor', 0, 'Change words and pictures any time.'], ['lang', 'Second language', '2nd language', 0, 'The whole site, in both.'], ['blog', 'Blog', 'Blog', 0, 'Ready for your first post.']] },
-  { name: 'Get found', color: '#8fd0ff', parts: [['seo', 'Search engine optimization', 'SEO', 0, 'Built so Google can read and rank it.'], ['ai', 'Found by AI', 'AI search', 0, 'Set up so ChatGPT and others can quote you.'], ['maps', 'Google Maps listing', 'Maps', 0, 'Hours, photos and directions.'], ['share', 'Share previews', 'Previews', 0, 'A picture whenever your link is sent.'], ['stats', 'Visitor numbers', 'Numbers', 0, 'See what people do, on one screen.']] },
-  { name: 'Safe and fast', color: '#9be38c', parts: [['cloudflare', 'Cloudflare setup', 'Cloudflare', 0, 'Faster worldwide. Attacks stopped early.'], ['security', 'Security setup', 'Security', 0, 'Locked down, then tested.'], ['mail', 'Domain and email', 'Email', 0, 'you@yourname.com, landing in inboxes.'], ['speed', 'Speed tuning', 'Speed', 0, 'Quick, even on an old phone.'], ['backup', 'Backups and alerts', 'Backups', 0, 'If it breaks, I know first.']] },
-  { name: 'Do things', color: '#ffd166', parts: [['booking', 'Booking calendar', 'Booking', 0, 'People book without messaging you.'], ['pay', 'Payments', 'Payments', 0, 'Cards, UPI and receipts.'], ['login', 'Accounts and sign in', 'Sign in', 0, 'Google or a code by email.'], ['shop', 'Online shop', 'Shop', 0, 'Products, cart and orders.'], ['map', 'Live map', 'Live map', 0, 'Your places, on a map that moves.'], ['app', 'Install as an app', 'App', 0, 'On the home screen, without a store.']] },
-  { name: 'Smart', color: '#d8a6ff', parts: [['chat', 'AI helper', 'AI helper', 0, 'Answers visitors from your own facts.'], ['robot', 'One automation', 'Automation', 0, 'A robot for one boring daily job.'], ['admin', 'Your own dashboard', 'Dashboard', 0, 'Orders, people and numbers in one place.'], ['wa', 'WhatsApp enquiries', 'WhatsApp', 0, 'One tap from the page to your phone.']] },
-];
-export const BASICS = { phone: 'Perfect on phones', contact: 'Contact form', launch: 'Launch day' };
+// how a site gets made, shown on the quote page. The prices live in shop/catalogue.js
 export const STEPS = [
   { name: 'Pick', who: 'You', line: 'You choose a site to start from and the parts you want.' },
   { name: 'Agree', who: 'Both', line: 'You get the list, the price and the date in writing.' },

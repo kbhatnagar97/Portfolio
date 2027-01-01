@@ -9,7 +9,7 @@ import { lockScroll, plainClick, scrollToHash } from '../scroll';
 const LINKS = SITE_NAV.map((l) => ({ label: l.label, href: l.href === JOURNEY_PAGE.path ? '#play' : l.href.replace(/^\/#/, '#') }));
 const ANCHORS = LINKS.filter((l) => l.href.startsWith('#'));
 
-/** The journey's header: the monogram back to the home, five links, and a sheet on small screens. */
+/** The journey's header: the monogram back to the home, the site's links, and a sheet on small screens. */
 const Nav = () => {
   const [active, setActive] = useState('');
   const [open, setOpen] = useState(false);

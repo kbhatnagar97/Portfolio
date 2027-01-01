@@ -1,0 +1,295 @@
+/* The shop: the price list and its bag. It stands alone on /quote/ and inside the flight's page, so every color comes from --ink, --under and --accent. */
+/* Every rule starts at #shop or #shop-dock and names a class: the flight's page styles plain p, h2 and li by its own id. */
+#shop, #shop-dock { --ground: var(--under, #020308); --line: color-mix(in srgb, var(--ink) 22%, transparent); --soft: color-mix(in srgb, var(--ink) 80%, var(--ground)); --dim: color-mix(in srgb, var(--ink) 64%, var(--ground)); color: var(--ink); font: 420 17px/1.5 var(--head); font-variant-numeric: tabular-nums; }
+#shop { position: relative; container: shop / inline-size; width: 100%; }
+#shop :is(ul, ol), #shop-dock ul { margin: 0; padding: 0; list-style: none; }
+#shop :is(button, input), #shop-dock button { font: inherit; color: inherit; }
+#shop :is(button, a, input):focus-visible, #shop-dock :is(button, a, .bag-h):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#shop .shop-step:focus { outline: none; }
+#shop-dock :is(.say, .vh), #shop .skips .link:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#shop .skips { position: absolute; z-index: 2; top: 0; left: 0; display: flex; gap: 18px; background: var(--ground); }
+
+/* ---- the words at the top of each step ---- */
+#shop .shop-top { padding: clamp(40px, 9cqw, 120px) 0 clamp(28px, 5cqw, 64px); }
+#shop .shop-label, #shop .shop-no { display: block; margin: 0 0 14px; font: 500 14px/1.4 var(--mono); letter-spacing: 0.01em; color: var(--accent); }
+#shop .shop-title { margin: 0 0 22px; font: 800 clamp(52px, 13cqw, 156px)/0.86 var(--head); letter-spacing: -0.052em; text-wrap: balance; }
+#shop .shop-lead { max-width: 24ch; font: 400 clamp(25px, 4cqw, 42px)/1.14 var(--voice); text-wrap: balance; }
+#shop .shop-step { padding: clamp(44px, 8cqw, 96px) 0 0; scroll-margin-top: 24px; }
+#shop .shop-h { margin: 0 0 12px; font: 640 clamp(32px, 6.4cqw, 60px)/0.98 var(--head); letter-spacing: -0.042em; text-wrap: balance; }
+#shop .shop-h.second { margin-top: clamp(40px, 7cqw, 80px); font-size: clamp(26px, 4.4cqw, 40px); }
+#shop .shop-sub { max-width: 36ch; margin: 0 0 clamp(22px, 4cqw, 40px); font: 400 clamp(21px, 2.8cqw, 27px)/1.2 var(--voice); color: var(--soft); text-wrap: pretty; }
+#shop .cost { font: 500 15px/1.3 var(--mono); white-space: nowrap; }
+#shop .out, #shop-dock .out { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+
+/* ---- buttons ---- */
+#shop .press, #shop-dock .press { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 1.5px solid var(--ink); border-radius: 24px; background: var(--ink); color: var(--ground); font: 600 16px/1 var(--head); text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform 160ms ease-out; }
+#shop .press.quiet { background: transparent; color: var(--ink); }
+#shop .link, #shop-dock .link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: none; font: 560 15px/1.2 var(--head); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 5px; white-space: nowrap; cursor: pointer; }
+#shop .step, #shop-dock .step { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; font: 400 20px/1 var(--mono); cursor: pointer; }
+#shop .step:disabled, #shop-dock .step:disabled { color: var(--dim); border-style: dashed; cursor: default; }
+#shop .count-n, #shop-dock .count-n { min-width: 2ch; font: 500 16px/1 var(--mono); text-align: center; }
+
+/* ---- step 1: the starts ---- */
+#shop .starts { border-bottom: 1px solid var(--line); }
+#shop .start { position: relative; padding: 0 0 20px 38px; border-top: 1px solid var(--line); }
+#shop .start-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 18px; width: 100%; min-height: 64px; padding: 20px 0 8px; border: 0; background: none; text-align: left; cursor: pointer; }
+#shop .start-dot { position: absolute; left: 0; top: 27px; width: 20px; height: 20px; border: 1.5px solid var(--soft); border-radius: 50%; }
+#shop .start-dot::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent); scale: 0; transition: scale 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+#shop .start-name { font: 640 clamp(23px, 4.4cqw, 33px)/1.05 var(--head); letter-spacing: -0.035em; }
+#shop .start-line { grid-column: 1 / -1; font: 400 clamp(20px, 2.8cqw, 25px)/1.2 var(--voice); color: var(--soft); }
+#shop .start .cost { font-size: 17px; }
+#shop .to-parts { display: none; margin: -12px 0 12px; }
+#shop .start-ask { display: none; margin: 0 0 14px; font: 500 14px/1.5 var(--mono); color: var(--accent); }
+#shop[data-ask-start] .start-ask { display: block; animation: shop-in 240ms ease-out; }
+#shop .start-more { width: auto; border: 0; }
+#shop .start-more > summary { display: none; }
+#shop .start-more > summary::-webkit-details-marker, #shop .start-more > summary::after { display: none; }
+/* every thing in a start stays whole, with a dot before it. The dot of the first thing on a line falls in the strip that is cut away */
+#shop .start-in { display: flex; flex-wrap: wrap; margin-left: -19px; clip-path: inset(0 0 0 19px); font-size: 15px; line-height: 24px; color: var(--dim); }
+#shop .start-in li { position: relative; padding-left: 19px; white-space: nowrap; }
+#shop .start-in li::before { content: ''; position: absolute; left: 8px; top: 11px; width: 3px; height: 3px; border-radius: 50%; background: var(--accent); }
+/* a site he built, as it looks when it opens. The picture and the name under it are one link */
+#shop :is(.start-like, .seen) { color: var(--soft); font-size: 15px; line-height: 1.4; text-decoration: none; }
+#shop :is(.start-like, .seen) img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 8px; background: var(--line); transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+#shop .shown-name { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+#shop .start-like { display: grid; gap: 10px; align-content: start; margin: 12px 0 6px; }
+#shop .seen { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: center; gap: 16px; max-width: 440px; margin-top: 6px; }
+#shop .start[data-chosen] .start-dot { border-color: var(--accent); }
+#shop .start[data-chosen] .start-dot::after { scale: 1; }
+#shop .start[data-chosen] :is(.start-name, .cost) { color: var(--accent); }
+#shop .start[data-chosen] :is(.start-line, .start-in) { color: var(--ink); }
+
+/* ---- step 2: search, currency, shelves ---- */
+#shop .tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin: 0 0 8px; }
+#shop .find { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; max-width: 420px; }
+#shop .find-name { font: 500 13px/1.4 var(--mono); color: var(--dim); }
+#shop .find input { width: 100%; min-height: 48px; padding: 0; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0; background: none; font: 500 19px/1.2 var(--head); letter-spacing: -0.01em; appearance: none; }
+#shop .find input::placeholder { color: var(--dim); opacity: 1; }
+#shop .find input:focus-visible { outline: none; border-bottom-color: var(--accent); box-shadow: 0 2px 0 var(--accent); }
+#shop .money, #shop-dock .money { display: inline-flex; }
+#shop .money button, #shop-dock .money button { position: relative; width: 44px; height: 44px; padding: 0; border: 0; background: none; font: 500 16px/1 var(--mono); color: var(--dim); cursor: pointer; }
+#shop .money button[aria-pressed="true"], #shop-dock .money button[aria-pressed="true"] { color: var(--ink); }
+#shop .money button[aria-pressed="true"]::after, #shop-dock .money button[aria-pressed="true"]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 1.5px; background: var(--accent); }
+#shop :is(.rate, .found) { min-height: 0; font: 400 13px/1.5 var(--mono); color: var(--dim); }
+#shop .found:not(:empty) { margin: 8px 0 0; color: var(--ink); }
+#shop .shelves { margin-top: 18px; border-bottom: 1px solid var(--line); }
+#shop .shelf { border-top: 1px solid var(--line); }
+#shop .shelf-head { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 18px; align-items: center; gap: 4px 14px; width: 100%; min-height: 72px; padding: 14px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+#shop .shelf-head::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--hue); }
+#shop .shelf-name { font: 640 clamp(22px, 4cqw, 32px)/1.05 var(--head); letter-spacing: -0.035em; }
+#shop .shelf-count { font: 400 13px/1.3 var(--mono); color: var(--dim); text-align: right; }
+#shop .shelf[data-has] .shelf-in { color: var(--accent); }
+#shop .shelf-sign { position: relative; width: 18px; height: 18px; }
+#shop .shelf-sign::before, #shop .shelf-sign::after { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 1.5px; background: currentColor; transition: rotate 260ms cubic-bezier(0.32, 0.72, 0, 1); }
+#shop .shelf-sign::after { rotate: 90deg; }
+#shop .shelf[data-open] .shelf-sign::after { rotate: 0deg; }
+#shop .shelf[data-open] .shelf-name { color: var(--hue); }
+#shop .shelf-list { padding: 0 0 26px 26px; }
+.js #shop .shelf:not([data-open]) .shelf-list, .js #shop .item:not([data-open]) .item-more { display: none; }
+
+/* ---- a part ---- */
+/* the price and the button each have a column of their own, so every price ends on one line whatever its button says */
+#shop .item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 128px 236px; align-items: center; column-gap: 16px; border-top: 1px solid var(--line); }
+#shop .item-row .cost { text-align: right; }
+#shop .item[hidden], #shop .shelf[hidden], #shop .add[hidden] { display: none; }
+#shop .item-row { display: contents; }
+#shop .item[data-depth="1"] { margin-left: 26px; }
+#shop .item[data-depth="2"] { margin-left: 52px; }
+#shop[data-finding] .item[data-depth] { margin-left: 0; }
+#shop[data-finding] .item[data-depth]::before { display: none; }
+#shop .item:not([data-depth="0"])::before { content: ''; position: absolute; left: -18px; top: -1px; width: 10px; height: 30px; border: solid var(--line); border-width: 0 0 1px 1px; }
+#shop .item-open { display: block; min-height: 64px; padding: 13px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+#shop .item-name { display: block; font: 600 18px/1.25 var(--head); letter-spacing: -0.015em; }
+#shop .item-name::after { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 0 2px 10px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; rotate: 45deg; transition: rotate 200ms ease-out; }
+#shop .item[data-open] .item-name::after { margin-bottom: -2px; rotate: 225deg; }
+#shop .item-line { display: block; font-size: 15.5px; line-height: 1.4; color: var(--soft); }
+#shop .add { justify-self: end; min-width: 104px; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 22px; background: none; font: 600 15px/1 var(--head); white-space: nowrap; cursor: pointer; transition: transform 160ms ease-out; }
+#shop .item-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font: 400 13px/1.5 var(--mono); }
+#shop .item-note:not(:empty) { margin: -8px 0 10px; }
+#shop .item-more { grid-column: 1 / -1; padding: 0 0 22px; font-size: 15.5px; line-height: 1.5; }
+.js #shop .item[data-open] .item-more { animation: shop-in 240ms ease-out; }
+/* whole pixels all the way, so every dash is drawn the same */
+#shop .gets li, #shop .basics li { position: relative; padding: 4px 0 4px 22px; font-size: 15px; line-height: 24px; }
+#shop .gets li::before, #shop .basics li::before { content: ''; position: absolute; left: 0; top: 15px; width: 12px; height: 2px; background: var(--accent); }
+#shop .fact, #shop .count, #shop .sizes { margin: 14px 0 0; }
+#shop .fact-name { display: block; margin: 0 0 2px; padding: 0; font: 400 13px/1.5 var(--mono); color: var(--dim); }
+#shop .fact .out { display: inline-block; padding: 9px 0; }
+#shop .fact-said .out { padding: 2px 0; white-space: nowrap; }
+#shop .count { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#shop .count .fact-name { flex-basis: 100%; }
+#shop .count-sum { margin-left: 8px; font: 400 14px/1.3 var(--mono); color: var(--soft); }
+#shop .sizes { min-width: 0; padding: 0; border: 0; }
+#shop .size { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; }
+#shop .size input { width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--soft); border-radius: 50%; background: none; appearance: none; cursor: pointer; }
+#shop .size input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 4px var(--ground); }
+#shop .size-name { font-weight: 600; }
+#shop .size-line { color: var(--soft); }
+
+/* where a part stands */
+#shop .item[data-state="in"] .item-name, #shop .item[data-state="in"] .item-row .cost { color: var(--accent); }
+#shop .item[data-state="in"] .add { border-color: var(--line); color: var(--soft); }
+#shop .item[data-state="lacking"] :is(.item-name, .item-line, .item-note), #shop .item[data-state="lacking"] .item-row .cost { color: var(--dim); }
+#shop .item[data-state="lacking"] .add { border-color: var(--dim); }
+#shop .item[data-state="given"] .item-row .cost { display: none; }
+#shop .item[data-state="given"] .item-note { grid-column: 2 / -1; grid-row: 1; justify-content: flex-end; margin: 0; color: var(--accent); }
+#shop .item[data-state="lacking"] .fact-needs { display: none; }
+#shop .item[data-state="asking"] .add { border-color: var(--accent); background: var(--accent); color: var(--ground); }
+
+/* ---- step 3 and after ---- */
+#shop .send-say { margin: 0 0 18px; font: 640 clamp(22px, 3.6cqw, 30px)/1.15 var(--head); letter-spacing: -0.025em; text-wrap: balance; }
+#shop .send-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+#shop .send-mail { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 15.5px; color: var(--soft); }
+#shop-dock .send-mail { padding-bottom: 8px; font-size: 15px; line-height: 1.5; color: var(--soft); }
+#shop .mail, #shop-dock .mail { font: 500 15px/1.4 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+#shop .made li { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 0 18px; padding: 14px 0; border-top: 1px solid var(--line); }
+#shop .made-name { font: 640 19px/1.3 var(--head); letter-spacing: -0.015em; }
+#shop .made-who { grid-row: 2; font: 400 13px/1.5 var(--mono); color: var(--accent); }
+#shop .made-line { grid-column: 2; grid-row: 1 / span 2; color: var(--soft); }
+#shop .basics { columns: 2 260px; column-gap: 40px; }
+#shop .basics li { break-inside: avoid; }
+
+/* ---- the bag ---- */
+#shop-dock .bag { display: flex; flex-direction: column; min-height: 0; }
+#shop-dock .bag-top { display: flex; align-items: baseline; gap: 14px; padding: 0 0 14px; border-bottom: 1px solid var(--ink); }
+#shop-dock .bag-h { margin: 0; font: 640 28px/1 var(--head); letter-spacing: -0.035em; text-wrap: nowrap; }
+#shop-dock .bag-h:focus { outline: none; }
+#shop-dock .bag-n { flex: 1; font: 400 13px/1.4 var(--mono); color: var(--accent); }
+#shop-dock .bag-close { display: none; }
+/* the receipt fades out at its lower edge, so a line is never cut in half and it shows that there is more */
+#shop-dock .bag-body { flex: 1 1 auto; min-height: 0; padding: 4px 0 28px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+#shop-dock .bag[data-empty] .bag-body { flex: 0 0 auto; padding-bottom: 6px; -webkit-mask-image: none; mask-image: none; }
+#shop-dock .bag-none { padding: 22px 0; font: 400 22px/1.25 var(--voice); color: var(--soft); text-wrap: balance; }
+#shop-dock .bag-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--accent); font-size: 15.5px; }
+#shop-dock .bag-warn .link { color: var(--ink); }
+#shop-dock .bag-gh { display: block; padding: 16px 0 4px; font: 400 12.5px/1.4 var(--mono); color: var(--dim); }
+#shop-dock .bag-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 0 10px; border-bottom: 1px solid var(--line); }
+#shop-dock .line-name { padding: 10px 0; font: 520 15.5px/1.3 var(--head); }
+#shop-dock .line-name i { display: block; font: 400 12.5px/1.4 var(--mono); color: var(--dim); }
+#shop-dock .line-count { grid-column: 1; grid-row: 2; display: flex; align-items: center; gap: 6px; padding: 0 0 10px; }
+#shop-dock .line-count .step { width: 44px; height: 44px; }
+#shop-dock .line-cost { font: 500 14px/1.3 var(--mono); text-align: right; white-space: nowrap; }
+#shop-dock .line-out { width: 44px; height: 44px; padding: 0; border: 0; background: none; font: 400 22px/1 var(--mono); color: var(--dim); cursor: pointer; }
+#shop-dock .line-ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; padding: 0 0 6px; font: 400 13px/1.5 var(--mono); }
+#shop-dock .bag-line[data-asking] { grid-template-columns: minmax(0, 1fr) auto; }
+#shop-dock .bag-with { padding: 0 0 6px; font-size: 14.5px; line-height: 1.45; color: var(--soft); }
+#shop-dock .bag-pays li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.45; color: var(--soft); }
+#shop-dock .pay-name { font-weight: 600; color: var(--ink); }
+#shop-dock .bag-pays .out { display: inline-block; padding: 2px 0; white-space: nowrap; }
+#shop-dock .bag-sum { padding: 12px 0 0; border-top: 1px solid var(--ink); transform-origin: 50% 100%; }
+#shop-dock .sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#shop-dock .sum-name { font: 400 13px/1.4 var(--mono); color: var(--dim); }
+#shop-dock .sum-n { font: 700 clamp(30px, 2.6vw, 44px)/1.05 var(--head); font-stretch: 84%; letter-spacing: -0.03em; }
+#shop-dock .sum + .sum .sum-n { font-size: clamp(22px, 1.8vw, 28px); }
+#shop-dock .sum .sum-n.sum-n[data-none] { font: 400 15px/1.4 var(--mono); letter-spacing: 0; color: var(--dim); }
+#shop-dock .sum + .sum { margin-top: 5px; }
+#shop-dock .sum-foot { display: flex; flex-wrap: wrap; align-items: center; margin: 2px 0 0 -12px; }
+/* a long note (the rate date) takes its own line under the switch, a short one stays beside it */
+#shop-dock .tax { flex: 1 1 auto; max-width: 100%; padding-left: 12px; font: 400 12.5px/1.4 var(--mono); color: var(--dim); }
+#shop-dock .bag-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; padding: 8px 0 0; }
+#shop-dock .bag-acts .send { flex: 1 1 100%; margin-bottom: 4px; }
+#shop-dock .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 15px; }
+#shop-dock .bump { animation: bag-bump 360ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+/* the bar a phone shows, and the sheet it opens */
+#shop-dock .bag-sheet { inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 18px var(--edge, 20px) calc(14px + env(safe-area-inset-bottom)); border: 0; background: var(--ground); color: var(--ink); }
+#shop-dock .bag-sheet[open] { display: flex; flex-direction: column; }
+#shop-dock .bag-sheet::backdrop { background: none; }
+#shop-dock .bag-sheet .bag { display: flex; flex: 1; }
+#shop-dock .bag-sheet .bag-close { display: inline-flex; }
+/* what just happened: a line in the bag, above the totals, with the way back at its right */
+#shop-dock .toast { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 18px; border-top: 1.5px solid var(--accent); font-size: 15px; line-height: 1.35; animation: shop-in 220ms ease-out; }
+#shop-dock .toast > span { flex: 1 1 14ch; padding: 10px 0 2px; }
+#shop-dock .toast[hidden], #shop-dock .bag-foot { display: none; }
+#shop-dock .grains { position: fixed; z-index: 7; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+
+@keyframes shop-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes bag-bump { 35% { transform: scale(1.03); } }
+
+/* ---- inside the flight: the bag stands at the right, over the scene ---- */
+#page #at-shop { display: block; min-height: 0; padding-top: 0; }
+#page > #shop-dock { opacity: var(--shown); }
+#page > #shop-dock > .bag { position: fixed; z-index: 1; top: clamp(76px, 10vh, 104px); right: var(--edge); max-height: calc(100vh - clamp(76px, 10vh, 104px) - 22px); width: clamp(292px, 27vw, 400px); padding: 20px 22px 18px; background: color-mix(in srgb, var(--ground) 78%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#page #shop #at-start { padding-top: 0; }
+/* the flight's Back button stands at the top left, so a step that is jumped to stops under it */
+#page #shop .shop-step { scroll-margin-top: 96px; }
+
+@media (hover: hover) {
+  #shop .press:hover, #shop-dock .press:hover, #shop .add:hover { transform: translateY(-2px); }
+  #shop .item[data-state="free"] .add:hover, #shop .item[data-state="lacking"] .add:hover { border-color: var(--ink); background: var(--ink); color: var(--ground); }
+  /* gold means "in the bag", so a name under the mouse gets a thin line, not the gold */
+  #shop :is(.item-open, .start-pick):hover :is(.item-name, .start-name) { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; text-decoration-color: var(--dim); }
+  #shop-dock .line-out:hover { color: var(--ink); }
+  #shop :is(.start-like, .seen):hover img { transform: translateY(-3px); }
+  #shop .shelf-head:hover .shelf-name { color: var(--hue); }
+  #shop .step:not(:disabled):hover, #shop-dock .step:not(:disabled):hover { border-color: var(--ink); }
+}
+#shop .press:active, #shop-dock .press:active, #shop .add:active { transform: scale(0.97); }
+
+/* wide enough for both: the start with its price at the left, the site he built at the right */
+@container shop (min-width: 540px) {
+  #shop .start { display: grid; grid-template: auto 1fr / minmax(0, 1fr) 42%; column-gap: clamp(20px, 4cqw, 40px); }
+  #shop .start-like { grid-area: 1 / 2 / span 2; margin: 24px 0 4px; }
+  #shop .start-more { grid-area: 2 / 1; }
+}
+/* a narrow list: the name has the whole line, the price stands under it at the left and the button at the right */
+@container shop (max-width: 700px) {
+  #shop .item { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+  #shop .item-open { grid-column: 1 / -1; grid-row: 1; min-height: 0; padding: 14px 0 4px; }
+  #shop .item-note, #shop .item[data-state="given"] .item-note { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; margin: 0; }
+  #shop .item-note:not(:empty) { margin: 6px 0 0; }
+  #shop .item[data-state="given"] .item-note { margin-bottom: 14px; }
+  #shop .item .item-row .cost { grid-column: 1; grid-row: 3; text-align: left; }
+  #shop .add { grid-column: 2; grid-row: 3; margin: 10px 0 14px; }
+  #shop .item-more { grid-row: 5; }
+  /* a part that waits for another has a long button, which takes a line of its own */
+  #shop .item[data-state="lacking"] .item-row .cost { grid-column: 1 / -1; padding-top: 10px; }
+  #shop .item[data-state="lacking"] .add { grid-column: 1 / -1; grid-row: 4; justify-self: start; max-width: 100%; margin-top: 8px; padding-block: 8px; line-height: 1.25; text-align: left; white-space: normal; }
+  #shop .shelf-list { padding-left: 0; }
+  #shop .item[data-depth="1"] { margin-left: 20px; }
+  #shop .item[data-depth="2"] { margin-left: 40px; }
+  #shop .item:not([data-depth="0"])::before { left: -14px; width: 8px; }
+  #shop .shelf-head { grid-template-columns: 12px minmax(0, 1fr) 18px; }
+  #shop .shelf-count { grid-column: 2; grid-row: 2; text-align: left; }
+  #shop .shelf-sign { grid-column: 3; grid-row: 1; }
+  #shop .size { grid-template-columns: 24px minmax(0, 1fr) auto; }
+  #shop .size-line { grid-column: 2 / -1; grid-row: 2; }
+  #shop .start { padding-left: 32px; }
+  #shop .send-acts .press { flex: 1 1 auto; }
+}
+/* narrower still: a long price and a long button do not fit on one line, so the button takes the next one */
+@container shop (max-width: 300px) {
+  #shop .item .item-row .cost { grid-column: 1 / -1; padding-top: 10px; }
+  #shop .add { grid-column: 1 / -1; grid-row: 4; justify-self: start; margin-top: 8px; }
+}
+@container shop (max-width: 400px) {
+  #shop .start-in li { white-space: normal; }
+}
+
+/* ---- a phone: the bag is a bar at the bottom that opens a sheet ---- */
+@media (max-width: 899px), (max-aspect-ratio: 82/100) {
+  #shop-dock > .bag, #page > #shop-dock > .bag { display: none; }
+  #shop-dock .bag-foot { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; display: block; background: var(--ground); }
+  #shop-dock .bag-foot .toast { padding: 0 var(--edge, 20px) 4px; }
+  #shop-dock .bag-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 14px; width: 100%; min-height: 64px; padding: 8px var(--edge, 20px) calc(8px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--ink); background: none; text-align: left; cursor: pointer; }
+  #shop-dock .bar-n { grid-column: 1; font: 400 12.5px/1.3 var(--mono); color: var(--accent); }
+  #shop-dock .bar-n:nth-last-child(2) { grid-row: 1 / span 2; color: var(--soft); }
+  #shop-dock .bar-sum { grid-column: 1; font: 700 22px/1.15 var(--head); font-stretch: 84%; letter-spacing: -0.02em; }
+  #shop-dock .bar-sum i { display: inline-block; margin-left: 7px; font: 400 12.5px/1.2 var(--mono); letter-spacing: 0; color: var(--soft); }
+  #shop-dock .bar-go { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 20px; font: 600 15px/1 var(--head); }
+  #shop-dock .bar-go[data-quiet] { border-color: var(--line); color: var(--soft); }
+  #shop .to-parts { display: inline-flex; }
+  #shop .start-more > summary { display: inline-flex; align-items: center; min-height: 44px; font: 400 13px/1.4 var(--mono); color: var(--soft); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; cursor: pointer; list-style: none; }
+  #shop .start-more[open] > summary { color: var(--ink); }
+  #shop { padding-bottom: 96px; }
+  #shop-dock .sum-n { font-size: 36px; }
+  #shop-dock .sum + .sum .sum-n { font-size: 24px; }
+}
+
+/* without JavaScript the whole list is open to read, and nothing pretends to be a button */
+html:not(.js) #shop :is(.add, .tools, .count, .start-dot, .shelf-sign, .sizes input, .skips, .to-parts) { display: none; }
+html:not(.js) #shop .item-name::after { display: none; }
+html:not(.js) #shop .start { padding-left: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  #shop *, #shop-dock * { transition-duration: 1ms !important; animation: none !important; }
+}

@@ -1,6 +1,7 @@
 // Usage: node scripts/seo/check.mjs <distDir>. Asserts the crawlable identity and SEO contract on a built site.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
+import { gzipSync } from 'node:zlib'
 
 const dist = process.argv[2]
 if (!dist || !existsSync(join(dist, 'index.html'))) {
@@ -338,6 +339,67 @@ const journeyIssues = [
 check(journeyIssues.length === 0, 'race/index.html: prerendered, one h1 with the name, canonical, links both games and the CV, one module script, no three.js up front, Person and BreadcrumbList', journeyIssues.join(', '))
 check(existsSync(join(dist, CV)), `${CV} is in dist`)
 check(sitemap.includes(`<loc>${SITE}/automations/</loc>`) && aboutHtml.includes('href="/automations/"'), '/automations/ is in the sitemap and the static nav')
+
+// the quote page at /quote/: the whole price list in the HTML with real prices, the same prices in the JSON-LD, found from the home,
+// the sitemap and llms.txt, and light enough to open at once on a phone
+const { SHELVES, STARTS } = await import(new URL('../../home/shop/catalogue.js', import.meta.url))
+// what travels to the phone (compressed) and what the phone has to read (as written)
+const QUOTE_BUDGET = { sent: 30 * 1024, read: 90 * 1024 }
+const quote = readIf('quote', 'index.html')
+const quoteText = visible(quote)
+const pounds = (n) => `£${n.toLocaleString('en-GB')}`
+const pricesOf = (part) => (part.sizes ?? [part]).map((one) => one.price ?? one.monthly)
+const listed = [...STARTS, ...SHELVES.flatMap((shelf) => shelf.parts)]
+const quoteH1 = [...quote.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)]
+const quoteDescription = decode(quote.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '')
+const quoteHead = [
+  [quoteH1.length !== 1, `${quoteH1.length} h1`],
+  [!quote.includes(`<link rel="canonical" href="${SITE}/quote/">`), 'canonical is not /quote/'],
+  [!quoteDescription || quoteDescription.length > 160, `description is ${quoteDescription.length} chars`],
+  [!/<meta property="og:image" content="[^"]+"/.test(quote) || !quote.includes('name="twitter:card"'), 'no share tags'],
+  [quote.includes('{{') || quote.includes('unbuilt'), 'a placeholder or the unbuilt script is left'],
+  [!quote.includes('href="/"') || !quote.includes('href="/#work"'), 'no way back to the flight and the work'],
+].filter(([bad]) => bad).map(([, issue]) => issue)
+check(!!quote && quoteHead.length === 0, 'quote/index.html: one h1, canonical, description, share tags, no placeholder, a way back to the flight and the work', quoteHead.join(', '))
+
+const unpriced = listed.filter((one) => !quoteText.includes(one.name) || !pricesOf(one).every((price) => price > 0 && quoteText.includes(pounds(price)))).map((one) => one.id)
+check(listed.length > 100 && unpriced.length === 0, `the quote page shows every start and part with its price without JavaScript (${listed.length})`, unpriced.join(', '))
+
+// offers sit inside catalogs inside the Service, so they are gathered from any depth
+const offersIn = (node) => (Array.isArray(node) ? node.flatMap(offersIn) : node && typeof node === 'object' ? [...(node['@type'] === 'Offer' ? [node] : []), ...Object.values(node).flatMap(offersIn)] : [])
+const quoteGraph = ldOf(quote)
+const offers = offersIn(quoteGraph)
+const offerPrices = listed.flatMap(pricesOf).sort((a, b) => a - b)
+const offerIssues = [
+  [!quoteGraph.some((n) => n['@type'] === 'Service' && n.hasOfferCatalog?.['@type'] === 'OfferCatalog'), 'no Service with an OfferCatalog'],
+  [offers.length !== offerPrices.length, `${offers.length} offers for ${offerPrices.length} prices`],
+  [offers.some((o) => o.priceCurrency !== 'GBP' || !(o.price > 0)), 'an offer without a price in GBP'],
+  [offers.map((o) => o.price).sort((a, b) => a - b).join() !== offerPrices.join(), 'the offers do not carry the prices of the list'],
+  [!personOf(quote) || !quoteGraph.some((n) => n['@type'] === 'BreadcrumbList'), 'no Person id or BreadcrumbList'],
+].filter(([bad]) => bad).map(([, issue]) => issue)
+check(offerIssues.length === 0, `the quote page's JSON-LD is an OfferCatalog with every price in GBP (${offers.length} offers)`, offerIssues.join(', '))
+
+// what the page loads from this site: its scripts, the chunks they import, and its styles
+const quoteFiles = new Set([...quote.matchAll(/\s(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]))
+for (const file of quoteFiles) if (file.endsWith('.js') && existsSync(join(dist, file))) for (const [, chunk] of read(join(dist, file)).matchAll(/from\s*"\.\/([^"]+\.js)"/g)) quoteFiles.add(`/assets/${chunk}`)
+const quoteLost = [...quoteFiles].filter((file) => !existsSync(join(dist, file)))
+const quoteOwn = [...quoteFiles].filter((file) => !quoteLost.includes(file)).map((file) => readFileSync(join(dist, file)))
+const quoteBytes = quoteOwn.reduce((sum, file) => sum + file.length, 0)
+const quoteSent = quoteOwn.reduce((sum, file) => sum + gzipSync(file).length, 0)
+const quoteHeavy = [...quoteFiles].filter((file) => file.endsWith('.js') && !quoteLost.includes(file) && /WebGLRenderer|three\.module/.test(read(join(dist, file))))
+const lightIssues = [
+  [(quote.match(/<script type="module"/g) ?? []).length !== 1, 'not one module script'],
+  [quoteLost.length > 0, `missing ${quoteLost.join(' ')}`],
+  [quoteHeavy.length > 0, `three.js in ${quoteHeavy.join(' ')}`],
+  [quoteBytes === 0 || quoteBytes > QUOTE_BUDGET.read || quoteSent > QUOTE_BUDGET.sent, `${quoteBytes} bytes of its own JavaScript and CSS, ${quoteSent} compressed`],
+].filter(([bad]) => bad).map(([, issue]) => issue)
+check(lightIssues.length === 0, `the quote page is light: one module script, no three.js, ${(quoteSent / 1024).toFixed(1)} KB of its own JavaScript and CSS sent (${QUOTE_BUDGET.sent / 1024} at most), ${(quoteBytes / 1024).toFixed(1)} KB as written (${QUOTE_BUDGET.read / 1024} at most)`, lightIssues.join(', '))
+check(
+  sitemap.includes(`<loc>${SITE}/quote/</loc>`) && llms.includes(`${SITE}/quote/)`) && llmsFull.includes(`${SITE}/quote/)`) && home.includes('href="/quote/"') && aboutHtml.includes('href="/quote/"'),
+  '/quote/ is in the sitemap, both llms files, the home and the static nav',
+)
+const llmsUnpriced = listed.filter((one) => !llmsFull.includes(`- ${one.name}: `)).map((one) => one.id)
+check(llmsUnpriced.length === 0 && STARTS.every((start) => llms.includes(`- ${start.name}: ${pounds(start.price)}.`)), 'llms.txt prices every start and llms-full.txt lists every part', llmsUnpriced.join(', '))
 
 // privacy and analytics: every page links the policy, and the tag is on every page or on none, with consent set before config
 const unlinked = htmlFiles.filter((f) => !/404\.html$/.test(f) && !read(f).includes('href="/privacy/"')).map((f) => relative(dist, f))

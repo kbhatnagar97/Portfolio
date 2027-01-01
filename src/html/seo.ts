@@ -27,6 +27,7 @@ import {
   type TCredential,
 } from './facts';
 import { PRIVACY_URL } from './privacy';
+import { QUOTE, quoteLlms } from './quote';
 
 // Build time only: the home's JSON-LD, the sitemap and the two llms files, all composed from src/content.
 
@@ -83,6 +84,7 @@ export const sitemap = (today: string) => {
     entry(HOME, me),
     entry(ABOUT, me),
     entry(AUTOMATIONS_URL),
+    entry(SITE + QUOTE.path),
     entry(SITE + JOURNEY_PAGE.path),
     entry(SITE + RACE_PATH, { src: abs(RACE_IMAGE), title: RACE_NAME }),
     entry(SITE + MONACO_PAGE.path, { src: abs(MONACO_PAGE.image), title: MONACO_PAGE.name }),
@@ -188,6 +190,7 @@ export const llms = (full: boolean, today: string) => {
     ...AUTOMATIONS.map(automationLine),
     '',
     ...caseLlms(SELECTED),
+    ...quoteLlms(full),
     '## Certificates and awards',
     '',
     ...CREDENTIALS.map(credentialLine),
@@ -207,6 +210,7 @@ export const llms = (full: boolean, today: string) => {
     `- [Website](${HOME})`,
     `- [About](${ABOUT})`,
     `- [Automations](${AUTOMATIONS_URL})`,
+    `- [${QUOTE.name}](${SITE}${QUOTE.path})`,
     `- [Resume, one page PDF](${CV_URL})`,
     ...P.links.map((l) => `- [${l.label}](${l.href})`),
     `- Email: ${P.email}`,

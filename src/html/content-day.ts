@@ -1,5 +1,5 @@
 // Build time only: the day the words of the site last changed, which every page and the sitemap state.
-const CONTENT_FILES = 'src/content home/index.html';
+const CONTENT_FILES = 'src/content home/index.html home/quote/index.html home/shop/catalogue.js';
 
 export const buildDay = () => new Date().toISOString().slice(0, 10);
 

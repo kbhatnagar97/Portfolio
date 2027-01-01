@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+  // Without the page's own script it is plain words. The build keeps no onerror on that script, so its failure is heard here
+  document.documentElement.classList.add('js');
+  addEventListener('error', function (e) { if (e.target.type === 'module') document.documentElement.classList.remove('js'); }, true);
+</script>
+<!--analytics-->
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESCRIPTION}}">
+<link rel="canonical" href="https://kshitijbhatnagar.com/quote/">
+<meta name="author" content="Kshitij Bhatnagar">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="theme-color" content="#020308">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<!--rel-me-->
+<link rel="alternate" type="text/plain" title="Profile of Kshitij Bhatnagar for AI assistants" href="/llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kshitij Bhatnagar">
+<meta property="og:url" content="https://kshitijbhatnagar.com/quote/">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{DESCRIPTION}}">
+<meta property="og:image" content="https://kshitijbhatnagar.com/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{IMAGE_ALT}}">
+<meta property="og:locale" content="en_IN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{TITLE}}">
+<meta name="twitter:description" content="{{DESCRIPTION}}">
+<meta name="twitter:image" content="https://kshitijbhatnagar.com/og.jpg">
+<meta name="twitter:image:alt" content="{{IMAGE_ALT}}">
+<link rel="preload" href="../fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="./quote.css">
+<link rel="stylesheet" href="../shop/shop.css">
+<!--jsonld-->
+</head>
+<body>
+<header class="top">
+  <a class="top-name" href="/">Kshitij Bhatnagar</a>
+  <nav class="top-ways" aria-label="Site"><a href="/">The flight</a><a href="/#work">Work</a><a href="/about/">About</a></nav>
+</header>
+<main id="quote-page" class="page"><!--shop--></main>
+<footer class="foot">
+  <p><a href="/">Back to the flight</a><a href="/#work">All my work</a><a href="/case-studies/">Case studies</a><a href="/about/">About me</a><a href="/privacy/">Privacy</a></p>
+  <p>Kshitij Bhatnagar, New Delhi, India. Prices are in pounds, before tax. Updated {{DAY}}.</p>
+</footer>
+<script type="module" src="./unbuilt.js" data-unbuilt></script>
+<script type="module" src="./quote.js"></script>
+</body>
+</html>

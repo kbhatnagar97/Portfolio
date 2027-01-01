@@ -1,4 +1,4 @@
-// The site's five top level links: the static pages' header and the race journey's nav both read them, so they always
+// The site's top level links: the static pages' header and the race journey's nav both read them, so they always
 // agree. No imports, so it bundles into the browser for free.
 
 export interface ISiteLink {
@@ -14,6 +14,8 @@ export const SITE_NAV: readonly ISiteLink[] = [
   // the race journey, whose last page offers both games side by side
   { label: 'Play', href: '/race/', section: ['/race/'] },
   { label: 'About', href: '/about/' },
+  // what a website costs, with a bag to fill and send
+  { label: 'Prices', href: '/quote/' },
   // every page ends in its contact block, so this stays on the page it is clicked on
   { label: 'Contact', href: '#contact' },
 ];
