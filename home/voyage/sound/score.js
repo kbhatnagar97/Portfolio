@@ -1,24 +1,31 @@
-// What each part of the journey sounds like: which song (songs.js), who plays in it and how loud, and what the pictures themselves sound like.
-// Chapters that share a song change only who plays. hum: the deep hum of space. motor: the engine, it follows the speed of the scroll. dust: the crackle of an old record
+// What each stop of the journey sounds like: which song (songs.js), who plays in it and how loud, and what the pictures themselves sound like.
+// Stops that share a song change only who plays. A number is for a group: pad, keys, bass, drums, lead. A player's own name (horns, claps, kalimba) overrules its group.
+// Two numbers grow from the first to the second through the stop. level: how loud the whole band is there, which gives the road its arc. hum: the deep hum of space. motor: the engine, it follows the speed of the scroll. dust: the crackle of an old record
 export const PARTS = {
-  hole: { song: 'horizon', drone: 1, piano: 0.8, lead: 0.9, bass: 0.5, drums: 0.35, hum: 1 },
-  earth: { song: 'horizon', drone: 0.7, piano: 1, lead: 1, bass: 1, drums: 1, hum: 0.6 },
-  hapnin: { song: 'rooftops', piano: 1, lead: 1, bass: 1, drums: 1 },
-  astrolenz: { song: 'seven', drone: 1, piano: 0.5, lead: 1, bass: 0.8, drums: 0.9, hum: 0.3 },
-  contextbridge: { song: 'bridge', piano: 0.9, lead: 1, bass: 1, drums: 1 },
-  habit: { song: 'days', piano: 0.8, lead: 1, bass: 1, drums: 1 },
-  videonote: { song: 'rewind', dust: 1, piano: 1, lead: 1, bass: 1, drums: 0.9 },
-  mitthu: { song: 'namaste', drone: 0.5, piano: 0.7, lead: 1, bass: 0.9, drums: 1 },
-  twocents: { song: 'toss', piano: 0.8, lead: 1, bass: 1, drums: 1 },
-  all: { song: 'departures', piano: 0.6, lead: 0, bass: 0.9, drums: 0.9, hum: 0.3 },
-  robots: { song: 'departures', piano: 1, lead: 1, bass: 1, drums: 1 },
-  control: { song: 'departures', piano: 0.5, lead: 0, bass: 1, drums: 0.6, hum: 0.4 },
-  cases: { song: 'paper', piano: 1, lead: 1, bass: 0.9, drums: 1 },
-  me: { song: 'hello', piano: 1, lead: 1, bass: 0.9, drums: 0.8 },
-  career: { song: 'uphill', piano: 0.8, lead: 1, bass: 1, drums: 1, motor: 1 },
-  proof: { song: 'gold', piano: 1, lead: 1, bass: 0.8, drums: 0.7 },
-  takes: { song: 'ribbons', piano: 0.9, lead: 1, bass: 0.9, drums: 0.8, hum: 0.3 },
-  end: { song: 'home', drone: 0.9, piano: 1, lead: 1, bass: 1, drums: 0.8, hum: 1 },
+  // the bloom: the gentlest beat, and everything grows as the hole pulls you in
+  hole: { song: 'bloom', level: 0.9, pad: 1.6, keys: 1.2, bass: [0.8, 1], drums: [0.8, 1], rim: 0.6, lead: [0.8, 1.1], marimba: [0.4, 0.9], hum: 1 },
+  // the beat drops
+  earth: { song: 'liftoff', level: 1.05, pad: 0.7, horns: 0, claps: 0.6, hum: 0.2 },
+  hapnin: { song: 'liftoff', level: 1, pad: 0.6 },
+  astrolenz: { song: 'stargaze', level: 0.9, pad: 1, claps: 0, openhat: 0.6, keys: 0.8, hum: 0.15 },
+  contextbridge: { song: 'stargaze', level: 0.95, pad: 0.8, bell: 0.6 },
+  habit: { song: 'daily', level: 0.98, pad: 0.6, horns: 0, bell: 0 },
+  videonote: { song: 'daily', level: 0.95, pad: 0.7, keys: 1, kalimba: 0.5, dust: 1 },
+  mitthu: { song: 'parrot', level: 1, pad: 0.5, horns: 0, guitar: 0.6 },
+  twocents: { song: 'parrot', level: 1.05, pad: 0.6 },
+  // the middle of the road: the machine builds, peaks with the robots, and settles in the control room
+  all: { song: 'machine', level: 1.02, pad: 0.7, horns: 0, bell: 0, djslap: 0, drums: 0.9, hum: 0.15 },
+  robots: { song: 'machine', level: 1.12, pad: 0.6 },
+  control: { song: 'machine', level: 0.9, pad: 1, drums: 0.7, horns: 0, kalimba: 0.6, hum: 0.2 },
+  // warm and wide
+  cases: { song: 'hello', level: 0.88, pad: 0.8, brass: 0, drums: 0.85 },
+  me: { song: 'hello', level: 0.85, pad: 1, drums: 0.75, keys: 1 },
+  // the race
+  career: { song: 'race', level: 1.18, pad: 0.5, motor: 1 },
+  proof: { song: 'race', level: 0.95, pad: 1, drums: 0.75, kick: 0.6, guitar: 0.5, talkLow: 0, talkUp: 0 },
+  // home
+  takes: { song: 'home', level: 0.88, pad: 0.8, kalimba: 0, brass: 0, drums: 0.75, hum: 0.15 },
+  end: { song: 'home', level: 1, pad: 1, hum: 1 },
 };
 
 // The same noise at moments an even step apart, so it keeps up with the scroll: fast when you go fast, one by one when you go slowly

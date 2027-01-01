@@ -1,162 +1,271 @@
-// The songs: fifteen small pieces of jazz with Indian instruments, written for this page. The page plays them itself, note by note.
+// The songs: nine grooves written for this page, between Afrobeats, afro house and a little amapiano, with the chords of a jazz band.
+// The page plays them itself, note by note, so they can follow the scroll. One tune, THEME, comes back in different clothes and goes home at the end.
 //
-// A bar has 16 steps (four beats of four) unless `steps` says otherwise. Every string below is one bar.
-// chords: [what the bass may play, what the piano holds], each lasting `hold` bars.
-// bass: which of the chord's bass notes sounds on which step. comp: when the piano plays, x the whole chord, a digit one note of it.
-// lead: who sings, and the tune, as note:steps. A dot rests, ~ slides in from the note before. Two singers may answer each other.
-// drone: the strings of the tanpura, one a beat. tune: how far the tabla is tuned up from D.
-// drums: x loud, o softer, . barely there. swing: how late the off beats come, `swingOn` 2 for eighths, 1 for sixteenths.
+// A bar has 16 steps, four beats of four. Every string below is one bar, and a list of bars goes round and round.
+// chords: one a bar, [what the bass may play, what the piano holds].
+// bass and comp: a digit is one note of the chord, x the whole chord played hard, o softly.
+// drums: x loud, o softer, . barely there. They come in three layers.
+//   bed is what plays while someone reads: the beat itself, which never stops. groove comes in when they scroll. lead comes on top when they keep going.
+// riffs: figures made of the notes of the chord, so they fit whatever chord is playing. up: how many half steps above the piano. A letter a to d is note 0 to 3 damped with the palm.
+// tunes: written out, as note:steps. A dot rests. They belong to the lead, or to the groove if they say so: those are the piano's answers, written the way a player would improvise them.
+// swing: how late every second sixteenth comes, as a share of a step. fill: what the hand drums do at the end of every eight bars.
+export const STEPS = 16;
+
 const SCALE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const pitch = (name) => 12 * (Number(name.at(-1)) + 1) + SCALE[name[0]] + (name[1] === 'b' ? -1 : name[1] === '#' ? 1 : 0);
 const notes = (names) => names.split(' ').map(pitch);
+const chord = (low, high) => ({ low: notes(low), high: notes(high) });
 
-const sing = (bar) => {
+const sing = (bar, by, up) => {
   const sung = [];
   let step = 0;
   for (const word of bar.split(' ')) {
-    const [name, steps] = word.split(':'), slide = name[0] === '~';
-    if (name !== '.') sung.push({ step, steps: Number(steps), note: pitch(slide ? name.slice(1) : name), slide });
+    const [name, steps] = word.split(':');
+    if (name !== '.') sung.push({ step, steps: Number(steps), note: pitch(name) + up });
     step += Number(steps);
   }
-  return { sung, steps: step };
+  if (step !== STEPS) throw new Error(`a bar of the ${by} has ${step} steps, not ${STEPS}: ${bar}`);
+  return sung;
+};
+const checked = (bars, what) => bars.map((bar) => { if (bar.length !== STEPS) throw new Error(`a bar of the ${what} has ${bar.length} steps: ${bar}`); return bar; });
+const layer = (rows = {}) => Object.fromEntries(Object.entries(rows).map(([name, bars]) => [name, checked(bars, name)]));
+
+const song = ({ tonic, chords, bass, comp, drums, riffs = [], tunes = [], swing = 0, ...rest }) => ({
+  ...rest, swing, tonic: pitch(tonic), chords,
+  bass: { ...bass, bars: checked(bass.bars, 'bass') }, comp: checked(comp, 'piano'),
+  drums: { bed: layer(drums.bed), groove: layer(drums.groove), lead: layer(drums.lead) },
+  riffs: riffs.map(({ up = 0, loud = 1, pan = 0, layer: when = 'groove', bars, ...riff }) => ({ ...riff, up, loud, pan, layer: when, bars: checked(bars, riff.by) })),
+  tunes: tunes.map(({ up = 0, loud = 1, pan = 0, layer: when = 'lead', by, bars }) => ({ by, loud, pan, layer: when, bars: bars.map((bar) => sing(bar, by, up)) })),
+});
+
+const REST = '.:16', _ = '----------------';
+const answers = (bars) => ({ by: 'bark', layer: 'groove', pan: 0.1, loud: 0.9, bars: [REST, REST, REST, REST, ...bars] }); // the electric piano answers the tune in the second half of every eight bars
+const CLAVE = 'x--x--x---x-x---', CLAVE_TURNED = '--x-x---x--x--x-'; // three strokes then two, and the other way round
+
+// The tune of the whole road, in D. Five notes, so it can be hummed. The minor one opens the road, the major one closes it
+const THEME = {
+  minor: ['.:2 A4:2 C5:2 .:1 D5:3 C5:2 A4:4', '.:2 G4:2 A4:2 .:1 F4:5 D4:4', '.:2 A4:2 C5:2 .:1 D5:3 F5:2 E5:4', 'D5:3 C5:3 A4:6 .:4'],
+  major: ['.:2 A4:2 B4:2 .:1 D5:3 B4:2 A4:4', '.:2 F#4:2 A4:2 .:1 E4:5 D4:4', '.:2 A4:2 B4:2 .:1 D5:3 F#5:2 E5:4', 'D5:3 B4:3 A4:6 .:4'],
 };
 
-const song = ({ chords, lead, drone, steps = 16, hold = 1, tune = 0, swing = 0, swingOn = 1, ...rest }) => ({
-  steps, hold, tune, swing, swingOn, ...rest, drone: drone ? notes(drone) : [],
-  chords: chords.map(([low, high]) => ({ low: notes(low), high: notes(high) })),
-  lead: lead.map(({ by, pan = 0, loud = 1, bars }) => ({ by, pan, loud, bars: bars.map((bar, i) => {
-    const { sung, steps: counted } = sing(bar);
-    if (counted !== steps) throw new Error(`bar ${i + 1} of the ${by} has ${counted} steps, not ${steps}: ${bar}`);
-    return sung;
-  }) })),
-});
-const REST = '.:16';
+// ---- the chords, each with its ninth or eleventh and without its root, which the bass has ----
+const Dm9 = chord('D2 A2 D3 C3', 'F3 A3 C4 E4'), Bbmaj9 = chord('Bb1 F2 Bb2 A2', 'D3 F3 A3 C4'), Gm11 = chord('G1 D2 G2 F2', 'F3 Bb3 C4 D4'), A7sus = chord('A1 E2 A2 G2', 'G3 A3 D4 E4');
+const Fmaj9 = chord('F1 C2 F2 E2', 'E3 G3 A3 C4'), C9sus = chord('C2 G2 C3 Bb2', 'F3 G3 Bb3 D4');
+const Am9 = chord('A1 E2 A2 G2', 'G3 B3 C4 E4'), Fmaj9high = chord('F1 C2 F2 E2', 'A3 C4 E4 G4'), Em11 = chord('E2 B2 E3 D3', 'G3 A3 B3 D4');
+const Amaj9 = chord('A1 E2 A2 G#2', 'G#3 B3 C#4 E4'), Fsm9 = chord('F#1 C#2 F#2 E2', 'A3 C#4 E4 G#4'), Dmaj9 = chord('D2 A2 D3 C#3', 'F#3 A3 C#4 E4');
+const E9sus = chord('E2 B2 E3 D3', 'A3 B3 D4 F#4'), Csm9 = chord('C#2 G#2 C#3 B2', 'E3 G#3 B3 D#4'), E9 = chord('E2 B2 E3 D3', 'G#3 B3 D4 F#4');
+const D69 = chord('D2 A2 D3 B2', 'F#3 A3 B3 E4'), Gmaj9 = chord('G1 D2 G2 F#2', 'F#3 A3 B3 D4'), Bm9 = chord('B1 F#2 B2 A2', 'A3 C#4 D4 F#4');
+const A11 = chord('A1 E2 A2 G2', 'G3 B3 D4 E4'), A9 = chord('A1 E2 A2 G2', 'G3 B3 C#4 E4'), Em9 = chord('E2 B2 E3 D3', 'G3 B3 D4 F#4');
+const Fs7sus = chord('F#1 C#2 F#2 E2', 'E3 B3 C#4 F#4'), Fs7 = chord('F#1 C#2 F#2 E2', 'E3 A#3 C#4 F#4'), Cmaj9 = chord('C2 G2 C3 B2', 'E3 G3 B3 D4');
+const D9sus = chord('D2 A2 D3 C3', 'G3 A3 C4 E4'), D9 = chord('D2 A2 D3 C3', 'F#3 A3 C4 E4'), Bm7 = chord('B1 F#2 B2 A2', 'A3 B3 D4 F#4');
+const B7sus = chord('B1 F#2 B2 A2', 'A3 B3 E4 F#4'), B7 = chord('B1 F#2 B2 A2', 'A3 B3 D#4 F#4'), Fsm11 = chord('F#1 C#2 F#2 E2', 'A3 B3 C#4 E4');
+
+// What the hand drums do in the second half of a bar that leads somewhere
+export const FILLS = {
+  congas: { tip: 'oo------', conga: '--xo-o--', tumba: '-----ox-', slap: '-------x' },
+  talk: { talkLow: 'x-o-----', talkUp: '---x-x--', talkHigh: '------xx', tip: '-o------' },
+  djembe: { djun: 'x-------', djembe: '-ooo-oo-', djslap: '----x--x' },
+  // on the way into another song, whatever the song
+  away: { snare: '....ooox', talkUp: '----x-x-' },
+};
 
 export const SONGS = {
-  // the hole and the Earth: slow, in D minor, a flute over a held string
-  horizon: song({
-    bpm: 74, hold: 2, swing: 0.12, piano: 'keys',
-    chords: [['D2 A2 D3', 'F3 A3 C4 E4'], ['Bb1 F2 Bb2', 'F3 A3 C4 D4'], ['G1 D2 G2', 'F3 A3 Bb3 D4'], ['A1 E2 A2', 'G3 Bb3 D4 E4']],
-    bass: '0---------1-----', comp: 'x-------2---1---', drone: 'A2 D3 D3 D2',
-    lead: [{ by: 'flute', bars: ['.:4 D5:2 F5:2 A5:8', '~G5:2 A5:2 C6:4 A5:8', '.:4 D5:2 F5:2 G5:6 ~A5:2', 'F5:6 E5:2 D5:8', '.:4 G5:2 Bb5:2 A5:8', '~G5:4 F5:4 G5:2 F5:2 D5:4', 'E5:6 F5:2 E5:4 D5:4', 'C5:4 A4:8 .:4'] }],
-    drums: { kick: 'x---------o-----', rim: '--------x-------', shaker: '..o...o...o...o.', te: '-------.------..' },
+  // the black hole: a bloom in D minor, the gentlest of the nine, but the beat is there from the first bar. The tune comes at half speed on a thumb piano
+  bloom: song({
+    bpm: 104, tonic: 'D2', swing: 0.08, fill: 'talk',
+    chords: [Dm9, Dm9, Bbmaj9, Bbmaj9, Gm11, Gm11, A7sus, A7sus],
+    bass: { by: 'log', bars: ['0-----0--0--1---', '0-----0--0-3-2--'] },
+    comp: ['o-----o---------', '------1--o--3---'],
+    drums: {
+      bed: { kick: ['o-----o---o-----', 'o-----o---o-----', 'o-----o---o-----', 'o-----o---o--o--'], shaker: ['x.o.x.o.x.o.x.o.'], rim: [CLAVE], tip: ['--o---o---o---o.', '--o---o-o-o---o.'] },
+      groove: { snap: ['----x-------x---'], shekere: ['o.o.o.o.o.o.o.oo'], conga: ['------------o-o-', '-------o----o-o-'], tumba: [_, '----------o-----'] },
+      lead: { bellLow: [_, _, _, 'x-----x-----x---'], talkLow: [_, _, _, _, _, _, _, 'x--x------------'], talkUp: [_, _, _, _, _, _, _, '------x---x-----'] },
+    },
+    riffs: [{ by: 'marimba', pan: -0.2, loud: 0.8, bars: ['0--1--2-0--1--3-', '0--1--2-3--2--1-'] }],
+    tunes: [{ by: 'kalimba', up: 12, bars: ['.:4 A4:4 C5:4 D5:4', '.:2 C5:6 A4:8', '.:4 G4:4 A4:4 .:2 F4:2', '.:2 D4:10 .:4', '.:4 A4:4 C5:4 D5:4', '.:2 F5:6 E5:8', 'D5:6 C5:6 A4:4', REST] }],
   }),
-  // Hapnin: a city after dark. Walking bass, a ride cymbal, vibraphone
-  rooftops: song({
-    bpm: 92, swing: 0.66, swingOn: 2, piano: 'keys',
-    chords: [['G1 Bb1 D2 B1', 'F3 A3 Bb3 D4'], ['C2 E2 G2 E2', 'E3 A3 Bb3 D4'], ['F2 E2 D2 C2', 'E3 G3 A3 C4'], ['Bb1 D2 F2 F2', 'D3 F3 A3 C4'], ['E2 D2 Bb1 Bb1', 'D3 G3 Bb3 E4'], ['A1 C#2 E2 Eb2', 'C#3 G3 Bb3 E4'], ['D2 C2 A1 C2', 'C3 E3 F3 A3'], ['D2 C2 A1 F#1', 'C3 Eb3 F#3 A3']],
-    bass: '0---1---2---3---', comp: '--x-------x-----',
-    lead: [{ by: 'vibes', pan: 0.25, bars: ['D5:4 .:2 F5:2 .:2 D5:2 Bb4:4', 'C5:2 .:2 E5:4 D5:2 .:2 A4:4', '.:2 A4:2 C5:4 G5:8', 'F5:2 .:2 D5:4 C5:8', '.:2 Bb4:2 D5:4 G5:4 F5:4', 'E5:4 C#5:4 Bb4:4 G4:4', 'A4:6 F4:2 E5:8', '.:8 Eb5:2 .:2 F#4:4'] }],
-    drums: { ride: 'x---x-o-x---x-o-', hat: '----x-------x---', kick: 'x-----o---.-----', rim: '----o-------o-.-' },
-  }),
-  // Astrolenz: seven beats to the bar, a sitar over a tanpura, tabla
-  seven: song({
-    bpm: 88, steps: 14, hold: 2, tune: 2, piano: 'vibes',
-    chords: [['E2 B1 E2', 'B3 E4 F4 G#4'], ['F1 C2 F2', 'A3 C4 E4 B4'], ['D2 A1 D2', 'F3 A3 C4 E4'], ['E2 B1 E1', 'B3 E4 F4 G#4']],
-    bass: '0-----1---2---', comp: '0---1---2-3---', drone: 'B2 E3 E3 E2',
-    lead: [{ by: 'sitar', pan: 0.15, bars: ['E5:3 F5:1 E5:2 D5:2 C5:2 B4:4', 'C5:2 D5:2 E5:6 .:4', 'F5:3 E5:1 D5:2 C5:2 D5:2 E5:4', '~C5:4 B4:8 .:2', 'B4:2 C5:2 D5:2 F5:4 E5:4', 'D5:2 C5:2 A4:8 .:2', 'G#4:2 A4:2 B4:2 C5:4 B4:4', 'E4:12 .:2'] }],
-    drums: { ge: 'x-----x---o---', na: '--x-o---x---x-', te: '---.-.-.-.-.-.', tin: 'o-----o-------', shaker: 'o-.-.-o-.-o-.-' },
-  }),
-  // ContextBridge: a question on one side, the answer on the other
-  bridge: song({
-    bpm: 94, swing: 0.24, piano: 'keys',
-    chords: [['A1 E2 A2', 'G3 B3 C4 E4'], ['D2 A1 D2', 'F#3 B3 C4 E4'], ['G1 D2 G2', 'F#3 A3 B3 D4'], ['C2 G1 C2', 'E3 G3 B3 D4'], ['F#1 C2 F#2', 'E3 A3 C4 E4'], ['B1 F#2 B2', 'D#3 A3 C4 F#4'], ['E2 B1 E2', 'D3 F#3 G3 B3'], ['E1 B1 D2', 'D3 G#3 B3 G4']],
-    bass: '0------0--2--1--', comp: 'x-----------o---',
-    lead: [
-      { by: 'keys', pan: -0.7, loud: 1.1, bars: ['E5:2 G5:2 .:2 A5:2 G5:4 E5:4', REST, 'D5:2 F#5:2 .:2 A5:2 F#5:4 D5:4', REST, 'C5:2 E5:2 .:2 F#5:2 E5:4 C5:4', REST, 'B4:2 D5:2 .:2 F#5:2 G5:8', REST] },
-      { by: 'vibes', pan: 0.7, bars: [REST, '.:2 A4:2 C5:2 B4:6 F#4:4', REST, '.:2 G4:2 B4:2 D5:6 E5:4', REST, '.:2 F#4:2 A4:2 D#5:6 C5:4', REST, '.:2 G#4:2 B4:2 D5:10'] },
+  // the Earth and Hapnin: the flight starts, the beat drops, and a guitar plays the tune in F
+  liftoff: song({
+    bpm: 108, tonic: 'F2', swing: 0.14, fill: 'congas',
+    chords: [Fmaj9, Dm9, Bbmaj9, C9sus],
+    bass: { by: 'log', bars: ['0--0---1--0---2-', '0--0---1--0-3-2-'] },
+    comp: ['---x--o-----o---', '---x--o---o--o--'],
+    drums: {
+      bed: { kick: ['x--o--x---x-----', 'x--o--x---x--o--', 'x--o--x---x-----', 'x--o--x--ox--o--'], shaker: ['x.o.x.o.x.o.x.o.'], tip: ['o-o---o-o-o-----', 'o-o---o-o-o---o-'] },
+      groove: {
+        rim: [CLAVE], claps: ['----x-------x---'], shekere: ['x.o.x.o.x.o.x.oo'],
+        slap: ['----x-----------', '----x--------o--'], conga: ['------------x-o-', '-------o----x-o-'], tumba: [_, '----------o-----'],
+      },
+      lead: {
+        talkLow: [_, _, _, _, 'x--x------------', _, 'x--x------------', _], talkUp: [_, _, _, _, '------x---------', _, '------x---x-----', _],
+        talkHigh: [_, _, _, _, '----------x-x---', _, '------------x-x-', '--------------x-'],
+      },
+    },
+    riffs: [
+      { by: 'kalimba', up: 12, pan: 0.1, bars: ['3-2-1-3-2-1-3-2-', '1-3-2-1-3-2-1-3-'] },
+      { by: 'horns', up: 12, layer: 'lead', bars: [_, _, _, '----------x--x--', '---x--x---------', _, '---x--x---------', '----------x-x-x-'] },
     ],
-    drums: { kick: 'x------o--x-----', snare: '----x--.-.--x--.', hat: 'x-o-x-oox-o-x-o-' },
-  }),
-  // Habit Tracker: one small thing every step, and the keys keep time
-  days: song({
-    bpm: 104, swing: 0.1, piano: 'keys',
-    chords: [['C2 G1 C2', 'Eb3 G3 Bb3 D4'], ['F1 C2 F2', 'Eb3 G3 A3 D4'], ['Bb1 F2 Bb2', 'D3 F3 A3 C4'], ['Eb2 Bb1 Eb2', 'D3 F3 G3 Bb3'], ['Ab1 Eb2 Ab2', 'C3 Eb3 G3 Bb3'], ['D2 Ab1 D2', 'C3 F3 Ab3 D4'], ['G1 D2 G2', 'B2 F3 Ab3 D4'], ['C2 G1 C2', 'Eb3 G3 Bb3 D4']],
-    bass: '0--0--2---0---1-', comp: '--x-----x--x----',
-    lead: [{ by: 'vibes', pan: 0.2, bars: ['G4:2 C5:2 D5:2 Eb5:3 D5:3 C5:4', 'A4:2 C5:2 D5:2 F5:3 D5:3 C5:4', 'F4:2 Bb4:2 C5:2 D5:3 C5:3 Bb4:4', 'G4:2 Bb4:2 C5:2 D5:6 .:4', 'G4:2 C5:2 Eb5:2 G5:3 Eb5:3 C5:4', 'F4:2 Ab4:2 C5:2 F5:3 D5:3 C5:4', 'B4:2 D5:2 F5:2 Ab5:3 G5:3 F5:4', 'Eb5:2 D5:2 C5:2 G4:6 .:4'] }],
-    drums: { kick: 'x---o---x---o---', snap: '----x-------x---', key: 'o--.o-.-o--.o-.o', shaker: '.-o-.-o-.-o-.-o-' },
-  }),
-  // VideoNote: an old tape, a piano with felt on its hammers
-  rewind: song({
-    bpm: 80, hold: 2, swing: 0.3, piano: 'felt',
-    chords: [['G1 D2 G2', 'F3 A3 Bb3 D4'], ['Eb2 Bb1 Eb2', 'F3 G3 Bb3 D4'], ['C2 G1 C2', 'Eb3 G3 Bb3 D4'], ['D2 A1 D2', 'C3 F#3 A3 F4']],
-    bass: '0-----0---1-----', comp: 'x-------x---2---',
-    lead: [{ by: 'felt', pan: 0.1, loud: 1.2, bars: ['.:2 D5:2 F5:2 D5:2 G5:6 F5:2', 'D5:4 Bb4:4 C5:2 D5:6', '.:2 D5:2 F5:2 G5:2 Bb5:6 G5:2', 'F5:4 D5:12', '.:2 C5:2 Eb5:2 C5:2 G5:6 Eb5:2', 'D5:4 C5:4 Bb4:2 C5:6', '.:2 A4:2 C5:2 F5:2 D5:8', 'C5:4 A4:4 F#4:6 .:2'] }],
-    drums: { kick: 'x-----o-x-------', snare: '----x-------x-.-', hat: 'o-.-o-.-o-.-o-..' },
-  }),
-  // Mitthu: five notes, a flute and a tabla that will not sit still
-  namaste: song({
-    bpm: 100, swing: 0.1, tune: 3, piano: 'keys',
-    chords: [['F1 C2 F2', 'E3 G3 A3 C4'], ['D2 A1 D2', 'F3 A3 C4 E4'], ['G1 D2 G2', 'F3 A3 Bb3 D4'], ['C2 G1 C2', 'E3 A3 Bb3 D4'], ['F1 C2 F2', 'E3 G3 A3 C4'], ['A1 E2 A2', 'E3 G3 C4 E4'], ['Bb1 F2 Bb2', 'D3 F3 A3 C4'], ['C2 G1 C2', 'E3 A3 Bb3 D4']],
-    bass: '0-----0-1---2---', comp: 'x-----x---x-----', drone: 'C3 F3 F3 F2',
-    lead: [{ by: 'flute', bars: ['C5:2 D5:2 F5:4 A5:2 G5:2 F5:4', 'D5:2 F5:2 G5:4 F5:8', 'G5:2 A5:2 C6:4 A5:2 G5:2 F5:4', 'G5:6 ~A5:2 G5:4 .:4', 'C5:2 D5:2 F5:4 A5:2 C6:2 A5:4', 'G5:2 F5:2 G5:4 A5:8', 'D6:3 C6:1 A5:4 G5:2 A5:2 F5:4', 'G5:4 D5:2 C5:6 .:4'] }],
-    drums: { ge: 'x-o-------.-x-o-', na: 'x---x---x-----x-', te: '--.---o-.-o-..-.', tin: '------x-----o---', shaker: 'o-.-o-.-o-.-o-.-' },
-  }),
-  // Two Cents: a blues that asks, and answers
-  toss: song({
-    bpm: 100, swing: 0.66, swingOn: 2, piano: 'keys',
-    chords: [['Bb1 D2 F2 D2', 'D3 G3 Ab3 C4'], ['Eb2 Db2 C2 B1', 'Db3 F3 G3 Bb3'], ['Bb1 C2 Db2 Ab1', 'D3 G3 Ab3 C4'], ['G1 B1 D2 Db2', 'B2 F3 Bb3 D4'], ['C2 Eb2 G2 Gb2', 'Eb3 G3 Bb3 D4'], ['F2 Eb2 C2 B1', 'Eb3 G3 A3 D4'], ['Bb1 D2 F2 Gb2', 'D3 G3 Ab3 C4'], ['F2 Eb2 C2 A1', 'Eb3 A3 C4 Ab4']],
-    bass: '0---1---2---3---', comp: '------x-------x-',
-    lead: [
-      { by: 'keys', pan: -0.4, loud: 1.1, bars: ['F4:2 .:2 Ab4:2 .:2 Bb4:2 .:2 Db5:4', REST, 'F4:2 .:2 Ab4:2 .:2 Bb4:2 .:2 E5:4', REST, 'G4:2 .:2 Bb4:2 .:2 D5:2 .:2 F5:4', REST, 'Ab5:4 G5:4 F5:4 D5:4', REST] },
-      { by: 'vibes', pan: 0.4, bars: [REST, '.:4 Db5:2 .:2 Bb4:8', REST, '.:4 B4:2 .:2 Bb4:2 .:2 G4:4', REST, '.:4 D5:2 .:2 A4:2 .:2 F4:4', REST, '.:4 Ab4:4 F4:8'] },
+    tunes: [
+      { by: 'guitar', up: 3, bars: [...THEME.major, REST, REST, REST, REST] },
+      answers(['.:2 A4:1 C5:1 E5:2 D5:2 C5:2 A4:2 G4:4', '.:3 F4:1 A4:2 C5:2 E5:3 D5:5', '.:2 D5:1 C5:1 A4:2 F4:2 G4:2 A4:2 C5:4', 'D5:2 Bb4:2 G4:2 E4:2 F4:1 G4:1 A4:1 B4:1 C5:4']),
     ],
-    drums: { ride: 'x---x-o-x---x-o-', hat: '----x-------x---', kick: 'o-------o-----.-', brush: '--.---.---.-o---' },
   }),
-  // the board, the robots and the control room: a machine that grooves
-  departures: song({
-    bpm: 98, hold: 2, swing: 0.14, piano: 'keys',
-    chords: [['A1 E2 A2 G2', 'G3 B3 C4 E4'], ['F1 C2 F2 E2', 'A3 B3 C4 E4'], ['D2 A1 D2 C2', 'F3 A3 C4 E4'], ['E1 B1 E2 D2', 'D3 G#3 B3 G4']],
-    bass: '0--0--2-0-3---1-', comp: '---x--x----x----',
-    lead: [{ by: 'sitar', pan: -0.2, loud: 0.9, bars: ['A4:1 .:1 C5:1 .:1 D5:2 E5:4 G5:2 E5:4', 'D5:2 C5:2 A4:4 .:8', 'A4:1 .:1 C5:1 .:1 D5:2 E5:4 B5:2 A5:4', 'G5:2 E5:2 C5:4 .:8', 'D5:1 .:1 F5:1 .:1 A5:2 G5:4 F5:2 E5:4', 'D5:2 C5:2 A4:4 .:8', 'B4:1 .:1 D5:1 .:1 F5:2 E5:4 D5:2 B4:4', 'G#4:8 .:8'] }],
-    drums: { kick: 'x--o----x-o-----', snare: '----x--.----x-.-', hat: 'xoo.xoo.xoo.xo.o', flap: '--.--.--.--.-.--' },
+  // Astrolenz and ContextBridge: afro house under the stars, four on the floor and a marimba in A minor
+  stargaze: song({
+    bpm: 106, tonic: 'A2', swing: 0.06, fill: 'congas',
+    chords: [Am9, Am9, Fmaj9high, Fmaj9high, Dm9, Dm9, Em11, Em11],
+    bass: { by: 'sub', bars: ['0-----0--0--1---', '0-----0--0-3-2--', '0-----0--0--1---', '0-----0--0-3-2--', '0-----0--0--1---', '0-----0--0-3-2--', '0-----0--0--1---', '0--0--1--3--2-1-'] },
+    comp: ['x--o------o-----', '---o--o-----o---'],
+    drums: {
+      bed: { kick: ['x---o---x---o---', 'x---o---x---o---', 'x---o---x---o---', 'x---o---x---o-o-'], shaker: ['o.x.o.x.o.x.o.x.'], tip: ['o-----o-o-------', 'o-----o-o-----o-'] },
+      groove: {
+        openhat: ['--o---o---o---o-'], claps: ['----x-------x---', '----x-------x--.'], rim: ['--o--o----o--o--'],
+        conga: ['---o--o----o-xo-', '---o--o---o--x-o'], tumba: [_, '-------------o--'],
+      },
+      lead: { bell: [_, _, _, _, 'x-----x-----x---'], bellLow: [_, _, _, _, '---x-----x----x-'] },
+    },
+    riffs: [{ by: 'kalimba', up: 12, pan: 0.1, bars: ['0--2--3-0--2--1-', '0--2--3-1--3--2-'] }],
+    tunes: [
+      { by: 'marimba', up: 0, bars: ['E5:3 D5:3 C5:2 .:2 A4:2 C5:4', 'D5:3 E5:5 .:8', 'E5:3 D5:3 C5:2 .:2 A4:2 C5:4', 'G5:3 E5:5 .:8', REST, REST, REST, REST] },
+      answers(['.:2 F4:1 A4:1 C5:2 E5:2 D5:4 C5:2 A4:2', '.:4 E5:1 F5:1 E5:2 C5:2 D5:6', '.:2 G4:1 B4:1 D5:2 A5:2 G5:4 E5:2 D5:2', 'B4:2 D5:2 E5:2 G5:2 G#5:1 A5:1 .:2 E5:4']),
+    ],
   }),
-  // client work: paper, brushes, daylight
-  paper: song({
-    bpm: 84, swing: 0.3, piano: 'felt',
-    chords: [['Eb2 Bb1 Eb2', 'F3 G3 Bb3 D4'], ['G1 D2 G2', 'F3 A3 Bb3 D4'], ['C2 G1 C2', 'Eb3 G3 Bb3 D4'], ['F1 C2 F2', 'Eb3 G3 A3 D4'], ['Bb1 F2 Bb2', 'D3 F3 A3 C4'], ['Bb1 F2 Ab2', 'D3 G3 Ab3 C4'], ['Eb2 Bb1 Eb2', 'F3 G3 Bb3 D4'], ['Ab1 Eb2 Ab2', 'C3 F3 Gb3 Bb3']],
-    bass: '0-------1-----2-', comp: 'x-----2-x---1---',
-    lead: [{ by: 'keys', pan: 0.15, loud: 1.1, bars: ['Bb4:4 D5:4 F5:6 D5:2', 'G5:4 F5:4 D5:8', '.:2 Eb5:2 D5:4 C5:4 Bb4:4', 'C5:4 A4:4 G4:8', 'F4:4 A4:4 C5:6 D5:2', 'Ab4:4 C5:4 Bb4:8', '.:2 G4:2 Bb4:4 D5:4 F5:4', 'Eb5:4 C5:4 Bb4:8'] }],
-    drums: { brush: 'o-.-x-.-o-.-x-..', kick: 'o-------.-o-----', rim: '------------.---' },
+  // Habit Tracker and VideoNote: a bright morning in A, highlife guitar, finger snaps
+  daily: song({
+    bpm: 110, tonic: 'A2', swing: 0.12, fill: 'congas',
+    chords: [Amaj9, Fsm9, Dmaj9, E9sus, Amaj9, Csm9, Dmaj9, E9],
+    bass: { by: 'log', bars: ['0---1--0--2---1-', '0---1--0--2-3-2-'] },
+    comp: ['x-----o--o------', '--o---o-----o---'],
+    drums: {
+      bed: { kick: ['x-----x---x-----', 'x-----x--ox-----', 'x-----x---x-----', 'x--o--x--ox-----'], shaker: ['x.o.x.o.x.o.x.o.'], tip: ['o---o---o---o---', 'o---o---o---o-o-'] },
+      groove: {
+        snap: ['----x-------x---'], rim: [CLAVE_TURNED], shekere: ['o.x.o.x.o.x.o.xo'],
+        conga: ['--x---o---x---oo'], tumba: [_, '------------o---'],
+      },
+      lead: { bell: [_, _, _, _, 'x--x--x--x--x-x-', _, 'x--x--x--x--x-x-', _] },
+    },
+    riffs: [
+      { by: 'guitar', muted: 'chuck', up: 12, pan: 0, bars: [_, _, _, _, '0-cd-2-b-cd-2-3-', '0-cd-2-b-cd-2-1-', '0-cd-2-b-cd-2-3-', '3-cb-2-a-bc-3-2-'] },
+      { by: 'horns', up: 12, layer: 'lead', bars: [_, _, _, '--------x--x----', _, _, _, '--------x--x-x--'] },
+      { by: 'kalimba', up: 12, layer: 'lead', bars: ['------3-----2---', _, '------3-----1---', _, _, _, _, _] },
+    ],
+    tunes: [{ by: 'guitar', bars: ['C#5:2 E5:2 .:1 C#5:2 B4:1 A4:2 .:2 B4:2 C#5:2', 'A4:3 F#4:3 A4:2 .:8', 'F#5:2 E5:2 .:1 D5:2 C#5:1 B4:2 .:2 A4:2 B4:2', 'B4:3 A4:3 B4:2 .:8', REST, REST, REST, REST] }],
   }),
-  // hello: a warm ballad in C
+  // Mitthu and Two Cents: a marimba calls, a talking drum answers, in D
+  parrot: song({
+    bpm: 112, tonic: 'D2', swing: 0.12, fill: 'talk',
+    chords: [D69, D69, Gmaj9, Gmaj9, Bm9, E9, A11, A9],
+    bass: { by: 'log', bars: ['0--0--1---0-2---', '0--0--1--3-2-0--'] },
+    comp: ['---x--o---o-----', '---x--o-----o-o-'],
+    drums: {
+      bed: { kick: ['x--x--x---x--o--', 'x--x--x---x-----', 'x--x--x---x--o--', 'x--x--x---x-x---'], shaker: ['o.o.o.o.o.o.o.o.'], tip: ['o-o-----o-o-----', 'o-o-----o-o---o-'] },
+      groove: {
+        claps: ['----x-------x---'], rim: [CLAVE], shekere: ['x.o.x.oox.o.x.o.'],
+        conga: ['------o------xo-'], slap: ['---------x------'],
+      },
+      lead: {
+        talkLow: [_, 'x--x----x-------', _, 'x--x------------', _, _, _, _], talkUp: [_, '------x---x-----', _, '------x-x-------', _, _, _, _],
+        talkHigh: [_, '------------x-x-', _, '----------x-x-x-', _, _, _, _], talkDown: [_, _, _, _, _, _, _, '------------x---'],
+      },
+    },
+    riffs: [
+      { by: 'guitar', muted: 'chuck', up: 12, pan: 0, loud: 0.8, bars: ['0-c-3--c-1-c-3--', '0-c-3--c-1-d-2--'] },
+      { by: 'horns', up: 12, layer: 'lead', bars: [_, _, _, _, '--------x-------', '--------x-------', 'x--x------------', '--x--x--x-------'] },
+    ],
+    tunes: [{ by: 'marimba', bars: ['F#5:1 .:1 F#5:1 .:1 E5:2 D5:2 .:8', REST, 'B5:1 .:1 B5:1 .:1 A5:2 G5:2 .:8', REST, 'F#5:2 D5:2 B4:2 D5:2 F#5:2 A5:2 F#5:4', 'G#5:2 E5:2 D5:2 E5:2 G#5:2 B5:2 G#5:4', 'A5:3 G5:3 E5:2 D5:3 E5:5', 'C#5:2 E5:2 A4:4 .:8'] }],
+  }),
+  // the board, the robots and the control room: a machine that grooves, in B minor. The log drum leads, and the tune comes back on a marimba
+  machine: song({
+    bpm: 113, tonic: 'B2', swing: 0.04, fill: 'djembe',
+    chords: [Bm9, Bm9, Gmaj9, Gmaj9, Em9, Em9, Fs7sus, Fs7],
+    bass: { by: 'log', bars: ['0--0--0-----2-1-', '0--0--0---3-2-0-', '0--0--0-----2-1-', '0--0-0--2--3--2-'] },
+    comp: ['o---------------', '------o--o------'],
+    drums: {
+      bed: { kick: ['x-----x-----x---', 'x-----x---x-x---', 'x-----x-----x---', 'x--o--x---x-x---'], shaker: ['xoxoxoxoxoxoxoxo'], tumba: ['---o------o-----', '---o------o--o--'] },
+      groove: {
+        claps: ['--------x-------'], rim: ['--x--x--x--x--x-'], shekere: ['o.x.o.x.o.x.o.x.'],
+        openhat: [_, '--------------o-'], djembe: [_, _, '-----o-----o-oo-', _],
+      },
+      lead: { bell: [_, _, _, _, 'x--x--x--x--x-x-', 'x--x--x--x--x---'], djslap: [_, _, _, _, _, '--------------x-', _, '----------x--x--'] },
+    },
+    riffs: [
+      { by: 'kalimba', up: 12, pan: 0.1, bars: ['--3--2--3--2--1-', '--3--2--3--1--2-'] },
+      { by: 'horns', up: 12, layer: 'lead', bars: [_, _, _, _, '---x--x---------', _, '---x--x---------', 'x--x--x--x-x----'] },
+    ],
+    tunes: [
+      { by: 'marimba', up: -3, bars: [...THEME.minor, REST, REST, REST, REST] },
+      answers(['.:2 G4:1 B4:1 D5:2 F#5:3 E5:3 D5:4', '.:3 B4:1 D5:2 E5:2 G5:2 F#5:6', '.:2 B4:1 C#5:1 E5:2 F#5:2 E5:2 C#5:2 B4:4', 'A#4:2 C#5:2 E5:2 G5:2 F#5:2 E5:1 C#5:1 A#4:4']),
+    ],
+  }),
+  // client work and the photo: warm and wide, in G. A guitar sings, horns swell behind it
   hello: song({
-    bpm: 76, swing: 0.3, piano: 'felt',
-    chords: [['C2 G1 C2', 'E3 G3 B3 D4'], ['A1 E2 A2', 'G3 B3 C4 E4'], ['D2 A1 D2', 'F3 A3 C4 E4'], ['G1 D2 G2', 'F3 A3 B3 E4'], ['E2 B1 E2', 'D3 G3 B3 D4'], ['A1 E2 G2', 'C#3 G3 Bb3 E4'], ['D2 A1 D2', 'F3 A3 C4 E4'], ['Db2 Ab1 Db2', 'F3 G3 B3 Eb4']],
-    bass: '0---------1---2-', comp: 'x---2---3---1---',
-    lead: [{ by: 'flute', bars: ['E5:6 D5:2 G5:8', '~E5:4 C5:4 B4:8', 'D5:6 C5:2 F5:6 E5:2', 'E5:4 D5:4 B4:8', 'G5:6 F#5:2 B5:8', 'A5:4 G5:4 E5:2 C#5:6', 'D5:4 F5:4 A5:6 G5:2', 'G5:4 Eb5:4 .:8'] }],
-    drums: { brush: 'o---x---o---x-.-', kick: 'o---------.-----', shaker: '--.---.---.---.-' },
+    bpm: 106, tonic: 'G2', swing: 0.1, fill: 'congas',
+    chords: [Gmaj9, Em9, Cmaj9, D9sus, Bm7, Em9, Am9, D9],
+    bass: { by: 'sub', bars: ['0-----0---1-----', '0-----0---1-3-2-', '0-----0---1-----', '0-----0---1-3-2-', '0-----0---1-----', '0-----0---1-3-2-', '0---1---3---2---', '0---3---1--2-3-2'] }, // the last two bars walk
+    comp: ['x-----o---------', 'o--------o--o---'],
+    drums: {
+      bed: { kick: ['x-----o---x-----', 'x-----o---x--o--', 'x-----o---x-----', 'x--o--o---x--o--'], shaker: ['o.o.o.o.o.o.o.o.'], tip: ['--o---o---o-----', '--o---o---o---o-'] },
+      groove: {
+        snap: ['----x-------x---'], rim: ['------o-------o-'], shekere: ['o.o.o.o.o.o.o.o.'],
+        conga: ['--------------o-', '------------o-o-'],
+      },
+      lead: { bellLow: [_, _, _, _, _, _, _, 'x-----x---x-----'] },
+    },
+    riffs: [
+      { by: 'brass', up: 12, layer: 'lead', bars: [_, _, _, _, '------x---------', _, '------x---------', _] },
+    ],
+    tunes: [
+      { by: 'guitar', bars: ['.:2 B4:4 D5:2 E5:4 D5:4', 'B4:6 G4:6 .:4', '.:2 E5:4 G5:2 F#5:4 E5:4', 'D5:6 A4:6 .:4', REST, REST, REST, REST] },
+      answers(['.:2 D5:1 F#5:1 A5:3 F#5:3 D5:2 B4:4', '.:3 G4:1 B4:2 D5:2 F#5:3 E5:5', '.:2 C5:1 E5:1 G5:2 E5:2 C5:2 B4:2 A4:4', 'F#4:2 A4:2 C5:2 E5:2 Eb5:1 D5:1 B4:2 A4:4']),
+    ],
   }),
-  // the career: uphill, fast, a sitar at the wheel
-  uphill: song({
-    bpm: 116, swing: 0.55, swingOn: 2, tune: 3, piano: 'keys',
-    chords: [['F1 Ab1 C2 B1', 'Eb3 G3 Ab3 C4'], ['Bb1 D2 F2 E2', 'D3 G3 Ab3 C4'], ['Eb2 D2 Bb1 G1', 'D3 F3 G3 Bb3'], ['Ab1 C2 Eb2 D2', 'C3 Eb3 G3 Bb3'], ['Db2 C2 Bb1 Ab1', 'F3 Ab3 C4 Eb4'], ['G1 Bb1 Db2 Db2', 'F3 G3 Bb3 Db4'], ['C2 Bb1 G1 E1', 'E3 G3 Bb3 Db4'], ['F1 Ab1 C2 E2', 'Eb3 G3 Ab3 C4']],
-    bass: '0---1---2---3---', comp: '--x---x-------x-',
-    lead: [{ by: 'sitar', pan: 0.1, bars: ['C5:2 Eb5:2 F5:4 Ab5:2 G5:2 F5:4', 'D5:2 F5:2 Ab5:4 G5:8', 'Bb4:2 D5:2 F5:4 G5:2 F5:2 D5:4', 'Eb5:2 C5:2 G5:4 Eb5:8', 'F5:2 Ab5:2 C6:4 Ab5:2 F5:2 Eb5:4', 'Db5:2 F5:2 G5:4 Bb5:8', 'E5:2 G5:2 Bb5:4 Ab5:2 G5:2 E5:4', 'F5:8 .:8'] }],
-    drums: { ride: 'x---x-o-x---x-o-', kick: 'x---o---x---o-o-', snare: '----o--.----x-.-', hat: '----x-------x---', na: '--.---.---.-o-.-' },
+  // the career and the awards: the race. Fastest and fullest, in E minor, and the horns have the tune
+  race: song({
+    bpm: 116, tonic: 'E2', swing: 0.12, fill: 'djembe',
+    chords: [Em9, Cmaj9, Am9, B7sus, Em9, Cmaj9, D9sus, B7],
+    bass: { by: 'log', bars: ['0--0--0-1--0--2-', '0--0--0-1--3-2-0'] },
+    comp: ['---x--o---x--o--', '---x--o-----x---'],
+    drums: {
+      bed: { kick: ['x--x--x---x--x--', 'x--x--x---x-x---', 'x--x--x---x--x--', 'x--x--x-x-x-x---'], shaker: ['x.o.x.o.x.o.x.o.'], hat: ['--x---x---x---x-', '--x---x---x---xo'] },
+      groove: {
+        claps: ['----x-------x---'], rim: [CLAVE], shekere: ['x.oox.oox.oox.oo'],
+        djembe: ['--o--o----o--oo-', '--o--o--o-o--oo-'], djslap: ['-------x--------', '-------x-------x'], djun: [_, '----------x-----'],
+      },
+      lead: {
+        bell: [_, _, _, _, 'x--x--x--x--x-x-', 'x--x--x--x--x-x-', 'x--x--x--x--x-x-', 'x--x--x-x-x-x-x-'],
+        talkLow: [_, _, _, _, _, 'x--x------------', _, 'x--x--x---------'], talkUp: [_, _, _, _, _, '------x---x-----', _, '--------x-x-x-x-'],
+      },
+    },
+    riffs: [
+      { by: 'guitar', muted: 'chuck', up: 12, pan: 0, loud: 0.8, bars: ['0-cd-2-a-cd-c-3-', '0-cd-2-b-cd-b-2-'] },
+      { by: 'horns', up: 12, layer: 'lead', bars: [_, _, _, _, '---x--x---------', '----------x--x--', '---x--x---------', 'x--x--x---x-x---'] },
+    ],
+    tunes: [
+      { by: 'horns', up: 2, bars: [...THEME.minor, REST, REST, REST, REST] },
+      answers(['.:2 B4:1 D5:1 E5:2 G5:2 F#5:2 E5:2 D5:4', '.:2 G4:1 B4:1 D5:2 E5:2 G5:3 E5:5', '.:2 A4:1 C5:1 E5:2 G5:2 E5:2 C5:2 A4:4', 'A4:2 B4:2 D#5:2 F#5:2 G5:1 F#5:1 D#5:2 B4:4']),
+    ],
   }),
-  // the awards: gold, slow, everything rings
-  gold: song({
-    bpm: 70, hold: 2, swing: 0.1, piano: 'keys',
-    chords: [['Ab1 Eb2 Ab2', 'G3 Bb3 C4 Eb4'], ['F1 C2 F2', 'Eb3 G3 Ab3 C4'], ['Db2 Ab1 Db2', 'F3 Ab3 C4 Eb4'], ['Eb2 Bb1 Eb2', 'Db3 F3 Ab3 C4']],
-    bass: '0-----------1---', comp: 'x---0-1-2-3-2-1-',
-    lead: [{ by: 'vibes', loud: 1.1, bars: ['Eb5:4 G5:4 Bb5:8', '~C6:6 Bb5:2 G5:8', 'Ab5:4 G5:4 Eb5:8', 'C5:4 Eb5:12', 'F5:4 Ab5:4 C6:8', 'Bb5:6 Ab5:2 F5:8', 'G5:4 F5:4 Db5:8', 'Eb5:16'] }],
-    drums: { ride: 'o-------.-------', kick: 'o---------------', shaker: '----.-------.---' },
-  }),
-  // what he writes: a waltz on ribbons
-  ribbons: song({
-    bpm: 92, steps: 12, hold: 2, swing: 0.1, piano: 'keys',
-    chords: [['C2 G1 C2', 'Eb3 G3 Bb3 D4'], ['Ab1 Eb2 Ab2', 'C3 Eb3 G3 Bb3'], ['F1 C2 F2', 'Eb3 G3 Ab3 C4'], ['G1 D2 G2', 'B2 F3 Ab3 D4']],
-    bass: '0-------1---', comp: '0-1-2-3-2-1-',
-    lead: [{ by: 'flute', bars: ['G5:6 Eb5:2 D5:4', 'C5:8 .:4', 'Eb5:6 G5:2 C6:4', 'Bb5:8 .:4', 'Ab5:6 G5:2 F5:4', 'G5:4 F5:2 Eb5:6', 'D5:6 F5:2 Ab5:4', 'G5:8 .:4'] }],
-    drums: { ride: 'x---x-o-x---', hat: '----x-------', kick: 'o-----------', brush: '--------o-.-' },
-  }),
-  // back at the hole: the first tune again, and now it is in D major
+  // what he writes, and the end: home. The first tune again, and now it is in D major
   home: song({
-    bpm: 74, hold: 2, swing: 0.12, piano: 'keys',
-    chords: [['D2 A2 D3', 'F#3 A3 C#4 E4'], ['B1 F#2 B2', 'D3 F#3 A3 C#4'], ['G1 D2 G2', 'F#3 A3 B3 D4'], ['A1 E2 A2', 'G3 B3 D4 F#4']],
-    bass: '0---------1-----', comp: 'x-------2---1---', drone: 'A2 D3 D3 D2',
-    lead: [{ by: 'flute', bars: ['.:4 D5:2 F#5:2 A5:8', '~G5:2 A5:2 C#6:4 A5:8', '.:4 D5:2 F#5:2 G5:6 ~A5:2', 'F#5:6 E5:2 D5:8', '.:4 G5:2 B5:2 A5:8', '~G5:4 F#5:4 G5:2 F#5:2 D5:4', 'E5:6 F#5:2 E5:4 D5:4', 'D5:12 .:4'] }],
-    drums: { kick: 'x---------o-----', rim: '--------x-------', shaker: '..o...o...o...o.', ride: '----o-------o---' },
+    bpm: 106, tonic: 'D2', swing: 0.12, fill: 'congas',
+    chords: [Dmaj9, Bm9, Gmaj9, A11, Dmaj9, Fsm11, Gmaj9, A11],
+    bass: { by: 'log', bars: ['0--0---1--0---2-', '0--0---1--0-3-2-'] },
+    comp: ['---x--o-----o---', 'o-----o---o-----'],
+    drums: {
+      bed: { kick: ['x--o--x---x-----', 'x--o--x---x--o--', 'x--o--x---x-----', 'x--o--x--ox--o--'], shaker: ['x.o.x.o.x.o.x.o.'], tip: ['o-o---o-o-o-----', 'o-o---o-o-o---o-'] },
+      groove: {
+        rim: [CLAVE], claps: ['------------x---'], snap: ['----x-----------'], shekere: ['x.o.x.o.x.o.x.oo'],
+        conga: ['------------x-o-'], slap: ['----x-----------'],
+      },
+      lead: { talkLow: [_, _, _, 'x--x------------', _, _, _, _], talkUp: [_, _, _, '------x---x-----', _, _, _, _] },
+    },
+    riffs: [
+      { by: 'marimba', pan: -0.2, loud: 0.8, bars: ['0--1--2-0--1--3-', '0--1--2-3--2--1-'] },
+      { by: 'brass', up: 12, layer: 'lead', bars: [_, _, _, '------x---------', _, _, _, '------x---------'] },
+    ],
+    tunes: [
+      { by: 'guitar', bars: [...THEME.major, REST, REST, REST, REST] },
+      { by: 'kalimba', up: 12, bars: [REST, REST, REST, REST, ...THEME.major.slice(0, 3), 'D5:3 B4:3 D5:6 .:4'] },
+    ],
   }),
 };
