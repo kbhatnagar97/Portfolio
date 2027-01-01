@@ -23,7 +23,11 @@ The whole page is one flight. One canvas, one camera, one long world. Scrolling 
 - `voyage/chapters/`: one file for each stop, with a folder of its parts beside it. To add a stop, write a chapter and add a line to `story.js`.
 - `voyage/cast/`: who and what turns up in more than one place, such as the astronaut, the spark and the hole.
 - `voyage/pages/`: the full page behind each stop. It opens beside the scene, and the scene moves over. `voyage/menu.js` leads everywhere.
-- `voyage/sound/`: one piece of music from top to end, made by the page itself.
+- `voyage/sound/`: fifteen short songs, one for each part of the road, played live by the page so they can follow the scroll. Nothing is loaded until someone turns the sound on.
+  - `songs.js` holds the songs as text, bar by bar. `score.js` says which chapter plays which song, who plays in it, and which noise the picture makes at which moment of the chapter's clock.
+  - `conductor.js` keeps one beat for the whole page and mixes one song into the next. `band.js` is the players and the mixing desk. `sound.js` joins them to the scroll.
+  - Every instrument and noise is made from scratch by `python3 home/tools/bake-sounds.py` (needs numpy and ffmpeg), which writes `public/home/sound/band.m4a` and `voyage/sound/takes.js` together.
+  - `ORBIT_PORT=4173 node home/tools/look.mjs run home/tools/listen.js` plays the whole road into a sound file in about half a minute.
 - `voyage/plain.js`: the same road without 3D.
 - What loads when: the opening first, so it is on screen within a second. The rest waits until the opening flight is over, then builds nearest first, in small slices between pictures (`lib/breath.js`, `voyage/engine/compile.js`).
 - `lib/`: the models that come from the apps, and small helpers.

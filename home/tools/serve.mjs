@@ -17,7 +17,7 @@ const ROOTS = (process.env.DIST ? [process.env.DIST] : ['home', 'home/public', '
 const THREE_AT = '<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/examples/jsm/":"/three/examples/jsm/"}}</script>';
 const PORT = Number(process.argv[2]) || 4173;
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'orbit-shots');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png', '.mp4': 'video/mp4', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.m4a': 'audio/mp4', '.txt': 'text/plain', '.png': 'image/png', '.mp4': 'video/mp4', '.json': 'application/json' };
 const ORDER_TIMEOUT = 110_000;
 
 const waiting = []; // orders nobody has picked up yet
@@ -73,7 +73,7 @@ async function lab(req, res, url) {
     return reply(res, 200, 'ok');
   }
   if (url.pathname === '/__shot') {
-    const file = join(SHOTS, basename(url.searchParams.get('name') || 'shot') + '.jpg');
+    const file = join(SHOTS, basename(url.searchParams.get('name') || 'shot') + (url.searchParams.has('sound') ? '.wav' : '.jpg'));
     await mkdir(SHOTS, { recursive: true });
     await writeFile(file, await body(req));
     return reply(res, 200, file);

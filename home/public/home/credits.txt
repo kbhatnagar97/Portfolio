@@ -13,6 +13,8 @@ NASA has nothing to do with this page and does not endorse it.
 Archivo, Instrument Serif and JetBrains Mono are typefaces under the SIL Open Font License,
 served by Google Fonts.
 
+The music and every sound were written and made for this page.
+
 The page is drawn with three.js and uses the springs and curves of Motion, both under the MIT License:
 
 three.js, Copyright (c) 2010-2025 three.js authors

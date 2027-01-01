@@ -7,7 +7,7 @@ const stop = (one, i) => `<li><button type="button" data-stop="${one.id}"><i>${S
 const page = ([id, { name }]) => `<li><button type="button" data-page="${id}">${escape(name)}</button></li>`;
 const out = (label, href) => `<li><a href="${href}" ${target(href)}>${escape(label)}</a></li>`;
 
-export function createMenu({ plan, open, goTo }) {
+export function createMenu({ plan, open, goTo, opened }) {
   const dialog = document.querySelector('#menu'), inside = dialog.querySelector('#menu-inside'), button = document.querySelector('#map');
   inside.innerHTML = `
     <section><h2>The way</h2><ol class="stops">${plan.map(stop).join('')}</ol></section>
@@ -15,7 +15,7 @@ export function createMenu({ plan, open, goTo }) {
     <section><h2>Elsewhere</h2><ul>${out('Race through my career', RACE)}${out('My longer story', ABOUT)}${out('My CV', CV)}${out('Write to me', 'mailto:' + PROFILE.email)}${PROFILE.links.map((l) => out(l.label, l.href)).join('')}${out('Privacy', '/privacy/')}${out('Credits', '/home/credits.txt')}</ul></section>`;
 
   const mark = (id) => inside.querySelectorAll('[data-stop]').forEach((el) => { if (el.dataset.stop === id) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
-  button.addEventListener('click', () => { mark(dialog.dataset.here); dialog.showModal(); });
+  button.addEventListener('click', () => { mark(dialog.dataset.here); dialog.showModal(); opened(); });
   dialog.addEventListener('click', (e) => {
     const el = e.target.closest('button, a');
     if (el || e.target === dialog) dialog.close();

@@ -26,7 +26,8 @@ const AHEAD = small && !(atWork && params.has('frame')) ? 10 : Infinity; // a ph
 const STILL_STEP = 0.8; // with motion off the road is a row of still pictures, this many screens apart
 
 const road = $('#road'), stage = $('#stage'), where = $('#where'), reading = $('#reading'), cue = $('#cue'), hello = $('#hello');
-const films = createFilms({ calm }), pace = createPace(), veil = createVeil($('#veil')), sound = createSound();
+const films = createFilms({ calm }), pace = createPace(), veil = createVeil($('#veil'));
+const sound = createSound({ told(on) { $('#sound').setAttribute('aria-pressed', on); $('#sound').textContent = on ? 'Sound on' : 'Sound off'; } });
 let world, reach, pages, menu, stills = [];
 
 // ---- size ----
@@ -48,7 +49,7 @@ let flight = null, leap = null;
 const goTo = (p, ms = 1400) => {
   if (calm) { const near = stills.reduce((best, s, i) => (Math.abs(s - p) < Math.abs(stills[best] - p) ? i : best), 0); scrollTo(0, near * STILL_STEP * H); return; }
   const from = reach.roadAt(scrollY / H);
-  if (Math.abs(p - from) > FAR) { leap = { to: clamp(p, 0, world.total), k: 0, landed: false, colors: world.colorsAt(p) }; flight = null; return; }
+  if (Math.abs(p - from) > FAR) { leap = { to: clamp(p, 0, world.total), k: 0, landed: false, colors: world.colorsAt(p) }; flight = null; sound.hit('leap'); return; }
   flight = { from, to: clamp(p, 0, world.total), k: 0, ms: Math.min(3600, ms + Math.abs(p - from) * 90) };
 };
 const fly = (ms) => {
@@ -99,7 +100,7 @@ const paint = (road, now, dt) => {
   const { place: p, aside } = pages.frame(road, dt);
   if (aside !== world.ctx.aside) document.documentElement.style.setProperty('--aside', (world.ctx.aside = aside));
   const near = world.frame(p, now, dt);
-  sound.at(near.map((one) => ({ id: one.id, away: Math.max(0, one.at - p, p - one.at - one.len) })), world.ctx.speed);
+  sound.at(near, p, world.ctx.speed, aside);
   return p;
 };
 const frame = (now) => {
@@ -126,7 +127,7 @@ const listen = () => {
   addEventListener('touchstart', () => { flight = null; }, { passive: true });
   document.addEventListener('visibilitychange', () => { last = performance.now(); sound.rest(document.hidden); });
   $('#home').addEventListener('click', () => goTo(0));
-  $('#sound').addEventListener('click', (e) => { const on = sound.toggle(); e.target.setAttribute('aria-pressed', on); e.target.textContent = on ? 'Sound on' : 'Sound off'; });
+  $('#sound').addEventListener('click', () => sound.toggle());
   cue.style.transition = 'opacity 700ms ease-out';
   stage.addEventListener('webglcontextlost', () => { globalThis.ORBIT.hold = true; showPlain(films); }); // a phone short of memory takes the picture away
 };
@@ -139,7 +140,7 @@ async function start() {
   reach = createReach(world.plan);
   stills = world.plan.flatMap((one) => (one.chapter.stills || [0]).map((c) => one.at + c));
   pages = createPages({ world, veil, films, calm, sound });
-  menu = createMenu({ plan: world.plan, open: (id) => act({ page: id }), goTo: goToChapter });
+  menu = createMenu({ plan: world.plan, open: (id) => act({ page: id }), goTo: goToChapter, opened: () => sound.hit('menu') });
   measure(true);
   const wanted = world.plan.filter((one) => !only || only.includes(one.id)), show = { ready: 0, total: wanted.length, frame: (p, t, dt, look = {}) => { world.ctx.intro = 1; world.frame(p, t, dt, { x: look.px || 0, y: look.py || 0, seen: look.mx > -1e3, down: !!look.down }); tell(p, 0); }, size: world.size, S: { state: {}, x: { canvas: stage } } };
   globalThis.ORBIT = { show, world, PLAN: world.plan.map(({ id, at, len }) => ({ id, at, len, from: 0 })), renderer: world.renderer, reach, goTo, pages, paint, hold: false };
