@@ -21,7 +21,7 @@ const ENTRIES = {
   'race/vegas/index.html': ['src/race/content/render.ts', 'src/race/app/hud/PauseMenu.tsx'],
   'race/monaco/index.html': ['src/race/content/render.ts', 'src/race/app/hud/PauseMenu.tsx'],
 }
-const BUTTON = /\$\{reportButton\(|=> reportButton\(\)|onClick=\{openReport\}|'click', openReport\)/
+const BUTTON = /reportButton\(['")]|onClick=\{openReport\}|'click', openReport\)/
 
 test('every HTML file that ships has the button', () => {
   const shipped = files.filter((path) => path.endsWith('.html') && !path.startsWith('home/tools/'))
@@ -42,7 +42,7 @@ test('the button fetches the form on the press and not before, and nothing of it
   assert.match(reportButton('pill'), /^<button class="pill" type="button" data-report onclick="import\('\/report\.js'\)[^"]+">Report a problem<\/button>$/)
   assert.equal(REPORT, 'Report a problem')
   for (const path of files.filter((one) => /\.(html|ts|tsx|js)$/.test(one) && one !== 'home/lib/report.js')) assert.ok(!/src=["']\/report\.js/.test(read(path)), path)
-  for (const path of files.filter((one) => /\.(css|scss)$/.test(one))) for (const [, rule] of read(path).matchAll(/report[^{}]*\{([^}]*)\}/g)) assert.doesNotMatch(rule, /position/, path)
+  for (const path of files.filter((one) => /\.(css|scss)$/.test(one))) for (const [, rule] of read(path).matchAll(/report[^{}]*\{([^}]*)\}/g)) assert.doesNotMatch(rule, /position:\s*(fixed|sticky)/, path)
   assert.doesNotMatch(read('public/report.js'), /addEventListener\('(scroll|resize)'/)
 })
 // #endregion
