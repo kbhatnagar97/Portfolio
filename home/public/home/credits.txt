@@ -1,0 +1,37 @@
+The home page of kshitijbhatnagar.com: credits
+
+The spacesuit (Extravehicular Mobility Unit) and the robot (Robonaut 2) are 3D models by NASA,
+from NASA 3D Resources: https://github.com/nasa/NASA-3D-Resources
+Their paint, wear, poses and everything inside them were made for this page.
+
+The maps of the Earth are made from NASA's Blue Marble and Black Marble, clouds from NASA's
+Scientific Visualization Studio, and heights from ASTER GDEM, a product of METI and NASA.
+The exact sources: /home/img/earth/SOURCES.md
+
+NASA has nothing to do with this page and does not endorse it.
+
+Archivo, Instrument Serif and JetBrains Mono are typefaces under the SIL Open Font License,
+served by Google Fonts.
+
+The page is drawn with three.js and uses the springs and curves of Motion, both under the MIT License:
+
+three.js, Copyright (c) 2010-2025 three.js authors
+Motion, Copyright (c) 2018 Framer B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -56,7 +56,9 @@ const aboutText = visible(aboutHtml)
 const automationsFile = join(dist, 'automations', 'index.html')
 const automationsHtml = readIf('automations', 'index.html')
 
-check(/<div id="root">\s*<[^/]/.test(home), '#root is prerendered')
+check(/<article id="first-words">\s*<h1/.test(home), 'the home has its words without JavaScript')
+const classic = readIf('classic', 'index.html')
+check(/<div id="root">\s*<[^/]/.test(classic) && classic.includes('content="noindex, follow"'), 'the classic home is prerendered and stays out of search')
 
 const h1 = home.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1]
 check(h1 !== undefined && textOf(h1) === profile.name, `home h1 reads "${profile.name}"`, `got "${h1 && textOf(h1)}"`)
@@ -156,12 +158,12 @@ check(cards === credentials.length, `/about/ #credentials shows every credential
 const unopened = [...aboutHtml.matchAll(/\spopovertarget="([^"]+)"/g)].map((m) => m[1]).filter((id) => !new RegExp(`<[a-z]+\\b[^>]*\\sid="${id}"[^>]*\\spopover[\\s=>]`).test(aboutHtml))
 check(unopened.length === 0, 'every popover button on /about/ opens an element that exists', [...new Set(unopened)].join(', '))
 
-// /automations/: one flow card per automation whose graph runs five to seven nodes, a CollectionPage, and a lab link the home opens
+// /automations/: one flow card per automation whose graph runs five to seven nodes, a CollectionPage, and a lab link the classic home opens
 const flowIssues = automations.flatMap((a) => {
   const card = automationsHtml.match(new RegExp(`<article class="flow" id="${a.id}"[\\s\\S]*?</article>`))?.[0]
   if (!card) return [`${a.id}: no card`]
   const nodes = (card.match(/<li class="graph__n /g) ?? []).length
-  return [...(nodes >= 5 && nodes <= 7 ? [] : [`${a.id}: ${nodes} nodes`]), ...(card.includes(`href="/?lab=${a.id}"`) ? [] : [`${a.id}: no lab link`])]
+  return [...(nodes >= 5 && nodes <= 7 ? [] : [`${a.id}: ${nodes} nodes`]), ...(card.includes(`href="/classic/?lab=${a.id}"`) ? [] : [`${a.id}: no lab link`])]
 })
 check(/<h1[^>]*>/.test(automationsHtml) && flowIssues.length === 0, `/automations/ has an h1 and a card with a five to seven node graph and a lab link per automation (${automations.length})`, flowIssues.join(', '))
 const automationsTypes = new Set(ldOf(automationsHtml).map((n) => n['@type']))
@@ -224,6 +226,8 @@ for (const f of projectPages) {
 check(projectPages.length > 1 && hostIssues.length === 0, `playground hosts are empty and aria-hidden (${projectPages.length} pages)`, hostIssues.join(', '))
 check(playIssues.length === 0, 'project pages load one play script with matching play data', playIssues.slice(0, 8).join(', '))
 check(!home.includes('/assets/play-'), 'home does not load the playground')
+const lost = [...home.matchAll(/\s(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]).filter((u) => !existsSync(join(dist, u)))
+check(lost.length === 0 && !home.includes('{{') && existsSync(join(dist, 'home', 'media')), 'the home finds its script, styles and films, and no placeholder is left', lost.join(', '))
 
 // case studies: static pages emitted from src/cases, one case script each, readable without the home or the playground
 const overviewFile = join(dist, 'case-studies', 'index.html')

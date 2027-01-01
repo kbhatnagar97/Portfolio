@@ -2,24 +2,28 @@
 
 Personal portfolio of Kshitij Bhatnagar, live at [kshitijbhatnagar.com](https://kshitijbhatnagar.com).
 
-A single page built around one WebGL particle system. Sixteen thousand points morph between shapes as you scroll: an orb in the hero, then a UI wireframe, a globe, a neural network and an infrastructure stack for the four skills, a starfield behind the work, and a ring at the contact section. All content is ordinary HTML, so it stays readable, searchable and accessible without WebGL.
+The home page is one flight through one 3D world. Scrolling moves a camera along a road that starts at a black hole, passes every app, the projects, the robots, the career and the awards, and ends back at the hole. Its words are real text, and the page also works without motion and without 3D. How it is made: [home/README.md](home/README.md).
+
+The home before it is kept at `/classic/`: a page built around one WebGL particle system, whose sixteen thousand points morph between shapes as you scroll.
 
 ## Stack
 
-React 19, TypeScript and Vite. three.js with React Three Fiber for the scene, GSAP (ScrollTrigger and SplitText) and Lenis for motion, framer-motion for the project modal, SCSS for styling.
+React 19, TypeScript and Vite. The home page is plain JavaScript modules and three.js. The classic page uses three.js with React Three Fiber, GSAP (ScrollTrigger and SplitText), Lenis and framer-motion, with SCSS for styling.
 
 ## How it fits together
 
 | Path | What it does |
 | --- | --- |
+| `home/` | The home page: the road, its chapters, the pages behind them, its sound and its own tools. |
+| `vite.home.config.ts`, `src/html/home.ts` | The home build, run last into the same `dist`, and the head, structured data and plain text it gives the page. |
 | `src/content/projects.json` | Every project, in display order. The single source of truth for the UI, the JSON-LD and the noscript list. |
 | `src/content/profile.json` | Hero copy, the four skills, education, leadership and links. |
 | `src/content/professional.json`, `achievements.json`, `claude-story.json` | Experience, awards with certificate images, and the How I work section. |
-| `src/site/scene/` | The particle scene. `shapes.ts` builds the point clouds, `state.ts` maps scroll position to a morph, `Scene.tsx` renders it. |
-| `src/site/sections/` | One component per page section, plus the project modal and certificate lightbox. |
+| `src/site/scene/` | The particle scene of the classic page. `shapes.ts` builds the point clouds, `state.ts` maps scroll position to a morph, `Scene.tsx` renders it. |
+| `src/site/sections/` | One component per section of the classic page, plus the project modal and certificate lightbox. |
 | `src/journey/` | The race at `/race/`: the steering wheel hero, the lights, the scroll driven lap, the flag and the finish page. It reuses the home's data, project modal and automation lab from `src/site/`. |
 | `src/race/` | The two games, Las Vegas at `/race/vegas/` and Monaco at `/race/monaco/`: track, world, car, handling, weather effects, game rules, replay and HUD. |
-| `vite.config.ts` | Injects the project count, JSON-LD and noscript list into `index.html` at build time. |
+| `vite.config.ts` | The site build: the classic page in `classic/index.html` and every static page. |
 | `vite.race.config.ts` | The race build, run after the site build into the same `dist`: the journey at `/race/` and both game pages. Its plugins live in `src/race/build/`, one concern per file: page heads, content, the journey prerender, chunk names and the size budget, which fails the build when a page loads too much. `src/race/clearance/` fails it when anything stands inside a barrier line. |
 | `src/html/` | Build time HTML: the shell every static page shares, the privacy page, the 404 page and the Google Analytics tag. |
 
@@ -63,8 +67,9 @@ Google Analytics 4 loads only on kshitijbhatnagar.com and only once `GA_MEASUREM
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # tsc -b, the site build, then the race build with its budget and clearance checks
+npm run dev      # the site without its home page, http://localhost:5173/classic/
+npm run dev:home # the home page, http://localhost:5173
+npm run build    # tsc -b, the site, the race with its budget and clearance checks, then the home page
 npm run lint
 ```
 

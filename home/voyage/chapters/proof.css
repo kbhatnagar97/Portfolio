@@ -1,0 +1,10 @@
+/* The words under each print: which one it is, who gave it and when, and what for. One block whose text changes as the flight goes on. */
+.proof-note { width: min(25vw, 370px); text-shadow: 0 0 16px #070401, 0 0 4px #070401; display: flex; flex-direction: column; gap: 8px; }
+.proof-note > * { margin: 0; }
+.proof-note .nth { font: 500 14px/1.4 var(--mono); color: var(--accent); font-variant-numeric: tabular-nums; }
+.proof-note .name { font: 680 clamp(26px, 2.5vw, 42px)/1.02 var(--head); font-stretch: 84%; letter-spacing: -0.025em; text-wrap: balance; }
+.proof-note .who { font: 500 14px/1.4 var(--mono); }
+.proof-note .why { font: 400 clamp(19px, 1.5vw, 25px)/1.18 var(--voice); text-wrap: balance; }
+.tall .proof-note { width: calc(100vw - 2 * var(--edge)); gap: 5px; }
+.tall .proof-note .name { font-size: 27px; }
+.tall .proof-note .why { font-size: 20px; }

@@ -27,8 +27,8 @@ const MORE = moreJson as IAutomationLine[];
 type TRunning = { cadence: string; status?: string };
 const statusOf = (a: TRunning) => `${a.status ?? 'Live'} · ${a.cadence}`;
 const isLive = (a: TRunning) => (a.status ?? 'Live') === 'Live';
-// the lab opens over the home; /?lab=<id> is its address
-const labHref = (a: TAutomation) => `/?lab=${a.id}`;
+// the lab opens over the classic home; /classic/?lab=<id> is its address
+const labHref = (a: TAutomation) => `/classic/?lab=${a.id}`;
 
 // what starts it, its steps and what it hands back, as one chain of five to seven nodes
 const graph = (a: TAutomation) => {

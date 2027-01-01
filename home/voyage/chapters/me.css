@@ -1,0 +1,7 @@
+/* The hello beside his photo: the one sentence a visitor must read whole. On a phone it stands on one line under the photo. */
+.me-hello .title { font-size: clamp(40px, 8.4vw, 150px); }
+.tall .me-hello { gap: 6px; }
+.tall .me-hello .title { font-size: 11vw; }
+.tall .me-hello .title .row { display: inline-block; }
+.tall .me-hello .title .row + .row { margin-left: 0.22em; }
+.tall .me-hello .say { font-size: 21px; }

@@ -62,7 +62,7 @@ const Nav = () => {
   return (
     <header className={`nav ${scrolled ? 'nav--scrolled' : ''} ${open ? 'nav--open' : ''}`}>
       <div className='nav__progress' ref={progress} aria-hidden='true' />
-      <a href='#top' className='nav__mark' onClick={(e) => go(e, '#top')} aria-label={`${PROFILE.name}, back to top`}>
+      <a href='/' className='nav__mark' aria-label={`${PROFILE.name}, home`}>
         <span className='nav__logo'>KB</span>
         <span className='nav__name'>{PROFILE.name}</span>
       </a>

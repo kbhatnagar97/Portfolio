@@ -1,0 +1,128 @@
+/* The words and readings over the picture. Colors come from the scene: --ink and --accent change as you travel. */
+:root { --ink: #f4f1ea; --accent: #e0a33e; --edge: clamp(20px, 3.4vw, 60px); --head: Archivo, system-ui, sans-serif; --voice: "Instrument Serif", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, monospace; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #020308; scrollbar-width: none; -webkit-text-size-adjust: 100%; }
+html::-webkit-scrollbar { display: none; }
+body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--head); overscroll-behavior-y: none; }
+#road { position: relative; pointer-events: none; }
+#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; touch-action: pan-y; }
+#over { position: fixed; inset: 0; height: 100vh; height: 100dvh; overflow: hidden; pointer-events: none; color: var(--ink); }
+#words, #marks { position: absolute; inset: 0; opacity: calc(1 - var(--veiled, 0)); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ---- beats ---- */
+.beat { position: absolute; display: flex; flex-direction: column; gap: clamp(12px, 1.6vw, 24px); max-width: min(92vw, 1500px); visibility: hidden; }
+.beat.on { visibility: visible; }
+.beat > * { margin: 0; }
+.at-tl, .at-l, .at-bl { left: var(--edge); align-items: flex-start; text-align: left; }
+.at-tr, .at-r, .at-br { right: var(--edge); align-items: flex-end; text-align: right; }
+.at-t, .at-c, .at-b { left: 50%; translate: -50% 0; align-items: center; text-align: center; width: max-content; }
+.at-tl, .at-t, .at-tr { top: clamp(92px, 13vh, 150px); }
+.at-l, .at-r { top: 50%; translate: 0 -50%; }
+.at-c { top: 50%; translate: -50% -50%; }
+.at-bl, .at-b, .at-br { bottom: clamp(72px, 11vh, 120px); }
+.row { display: block; white-space: nowrap; }
+.word, .bit { display: inline-block; will-change: transform; }
+.masked :is(.huge, .title, .figure) .row { overflow: hidden; padding: 0.1em 0.08em 0.17em; margin: -0.1em -0.08em -0.17em; }
+.huge { font: 800 clamp(58px, 14.5vw, 270px)/0.86 var(--head); letter-spacing: -0.052em; }
+.title { font: 640 clamp(40px, 6.6vw, 124px)/0.95 var(--head); letter-spacing: -0.045em; }
+.figure { font: 700 clamp(64px, 13vw, 230px)/0.86 var(--head); font-stretch: 80%; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.say { font: 400 clamp(23px, 2.35vw, 42px)/1.16 var(--voice); letter-spacing: -0.005em; }
+.small { font: 420 clamp(16px, 1.15vw, 20px)/1.5 var(--head); }
+.label { font: 500 14px/1.4 var(--mono); letter-spacing: 0.01em; color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; pointer-events: auto; }
+.press { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border: 1.5px solid var(--ink); border-radius: 24px; background: var(--ink); color: var(--ink); font: 600 16px/1 var(--head); text-decoration: none; cursor: pointer; transition: transform 160ms ease-out; }
+.press { color: color-mix(in srgb, var(--ink) 4%, var(--under, #0b0c12)); }
+.press.quiet { background: transparent; color: var(--ink); }
+.press:active { transform: scale(0.97); }
+.press:focus-visible, #bar button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) { .press:hover { transform: translateY(-2px); } }
+
+/* the first line stands in the hole's own shadow, where the picture is black */
+.beat.in-the-dark { top: 25.5vh; }
+.in-the-dark .title { font-size: clamp(30px, 8.3vh, 104px); }
+.tall .in-the-dark .title { font-size: 10.6vw; }
+
+/* ---- readings ---- */
+.mark { position: absolute; left: 0; top: 0; visibility: hidden; opacity: 0; font: 500 14px/1.45 var(--mono); color: var(--ink); text-shadow: 0 0 3px var(--under), 0 0 12px var(--under); }
+.mark i { position: absolute; left: 0; top: 0; height: 1px; transform-origin: 0 50%; background: linear-gradient(currentColor, currentColor) 0 0 / calc(var(--drawn, 1) * 100%) 100% no-repeat; opacity: 0.6; }
+.mark::before { content: ''; position: absolute; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: var(--accent); }
+.mark p { position: absolute; margin: -0.8em 0 0 8px; white-space: pre; font-variant-numeric: tabular-nums; }
+.mark.side-l p { right: 0; margin: -0.8em 8px 0 0; text-align: right; }
+
+/* ---- the frame ---- */
+#bar { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: clamp(14px, 1.8vw, 26px) var(--edge); }
+#bar button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 620 17px/1 var(--head); letter-spacing: -0.02em; cursor: pointer; pointer-events: auto; }
+#ways { display: flex; gap: 26px; }
+#foot { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; padding: 0 var(--edge) clamp(16px, 2vw, 28px); font: 400 13px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+#foot p { margin: 0; white-space: pre; }
+#cue { position: absolute; left: 50%; bottom: 0; display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; translate: -50% 0; font: 500 15px/1 var(--head); opacity: 0; }
+#cue i { width: 1.5px; height: clamp(44px, 8vh, 76px); overflow: hidden; background: color-mix(in srgb, var(--ink) 28%, transparent); }
+#cue i::after { content: ''; display: block; width: 100%; height: 45%; background: var(--accent); animation: fall 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@keyframes fall { from { transform: translateY(-110%); } to { transform: translateY(240%); } }
+
+#hello { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; background: #020308; color: #f4f1ea; transition: background-color 700ms ease-out, visibility 0s 1500ms; }
+#hello > * { grid-area: 1 / 1; place-self: center; }
+#hello p { margin: 0; font: 400 24px/1.2 var(--voice); max-width: 30ch; text-align: center; transition: opacity 400ms ease-out; }
+/* the ring of light round the hole, before the hole is there. It turns by transform alone, so it keeps turning while the page works */
+#loaded { width: 260px; aspect-ratio: 1; transition: transform 1500ms cubic-bezier(0.7, 0, 0.3, 1), opacity 1100ms ease-in 300ms; }
+#loaded::before { content: ""; position: absolute; width: inherit; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(rgba(255, 214, 150, 0) 0 8%, #ffb45c 46%, #fff3dc 62%, #ff9d4d 74%, rgba(255, 157, 77, 0)); mask: radial-gradient(closest-side, transparent 95.5%, #000 97%, #000 98.6%, transparent); animation: turn 2.6s linear infinite; }
+#hello.gone { background-color: transparent; visibility: hidden; pointer-events: none; }
+#hello.gone p { opacity: 0; }
+#hello.gone #loaded { transform: scale(9); opacity: 0; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* ---- without 3D ---- */
+.plain-road section { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; min-height: 78vh; padding: 12vh var(--edge); background: #04060f; color: var(--ink); }
+.plain-road :is(h2, p) { margin: 0; max-width: 22ch; text-wrap: balance; }
+.plain-road .title, .plain-road .huge { font: 640 clamp(38px, 6vw, 96px)/0.98 var(--head); letter-spacing: -0.04em; }
+.plain-road p { max-width: 52ch; }
+
+/* ---- phones ---- */
+.tall .phone-tl, .tall .phone-l, .tall .phone-bl { left: var(--edge); right: auto; translate: none; align-items: flex-start; text-align: left; }
+.tall .phone-tr, .tall .phone-r, .tall .phone-br { left: auto; right: var(--edge); translate: none; align-items: flex-end; text-align: right; }
+.tall .phone-t, .tall .phone-c, .tall .phone-b { left: 50%; right: auto; translate: -50% 0; align-items: center; text-align: center; width: max-content; }
+.tall :is(.phone-tl, .phone-t, .phone-tr) { top: 92px; bottom: auto; }
+.tall :is(.phone-l, .phone-r) { top: 50%; bottom: auto; translate: 0 -50%; }
+.tall .phone-c { top: 50%; bottom: auto; translate: -50% -50%; }
+.tall :is(.phone-bl, .phone-b, .phone-br) { top: auto; bottom: 84px; }
+.tall .beat { max-width: calc(100vw - 2 * var(--edge)); }
+.tall .huge { font-size: 21vw; }
+.tall .title { font-size: 11.6vw; }
+.tall .figure { font-size: 27vw; }
+.tall .say { font-size: 25px; }
+.tall .say .row, .tall .small .row { white-space: normal; }
+.tall :is(.phone-t, .phone-c, .phone-b) .actions { justify-content: center; }
+@media (max-width: 380px) { .press { padding: 0 17px; } }
+.tall .wide-only, .tall #reading { display: none; }
+@media (max-height: 800px) { .tall .in-the-dark .title { font-size: 9.8vw; } }
+@media (max-height: 700px) {
+  .tall .in-the-dark .title { font-size: 8.7vw; }
+  .tall .beat { gap: 10px; }
+  .tall .title { font-size: 10.2vw; }
+  .tall .say { font-size: 22px; }
+  .tall :is(.phone-tl, .phone-t, .phone-tr) { top: 68px; }
+  .tall :is(.phone-bl, .phone-b, .phone-br) { bottom: 58px; }
+}
+
+/* ---- a phone held sideways: no room for the small readings, and everything a size down ---- */
+@media (max-height: 500px) and (orientation: landscape) {
+  .mark, #reading { display: none; }
+  .beat { gap: 8px; }
+  .title { font-size: 40px; }
+  .say { font-size: 20px; }
+  .small { font-size: 15px; }
+  .press { min-height: 44px; }
+  .at-tl, .at-t, .at-tr { top: 62px; }
+  .at-bl, .at-b, .at-br { bottom: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) { #hello, #hello *, .press { transition-duration: 1ms; } #loaded::before { animation: none; } #cue i::after { animation: none; } }
+
+/* ---- before the flight ---- */
+/* the words of the page as plain text, for whoever has no JavaScript. The flight takes them away */
+#first-words { max-width: 720px; margin: 0 auto; padding: 64px var(--edge); }
+#first-words a { color: inherit; }
+#first-words li { margin: 0 0 8px; }
+.js #first-words { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+html:not(.js) :is(#road, #stage, #veil, #over, #hello) { display: none; }

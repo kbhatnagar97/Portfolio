@@ -20,4 +20,12 @@ export default tseslint.config([
       globals: globals.browser,
     },
   },
+  {
+    // the home page is plain JavaScript, so nothing else would notice a name that does not exist
+    files: ['home/**/*.js'],
+    ignores: ['home/tools/**', 'home/lib/motion.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.browser },
+    rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
+  },
 ])

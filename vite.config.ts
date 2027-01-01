@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { analyticsHead, esc } from './src/html/core'
-import { A, LIVE, PROJECTS, slugOf } from './src/html/facts'
+import { buildDay, contentDay } from './src/html/content-day'
+import { analyticsHead } from './src/html/core'
+import { PROJECTS, slugOf } from './src/html/facts'
 import { aboutPage } from './src/html/about'
 import { automationCards } from './src/html/automation-cards'
 import { automationsPage } from './src/html/automations'
@@ -10,27 +11,16 @@ import { notFound } from './src/html/not-found'
 import { privacyPage } from './src/html/privacy'
 import { mountMarkup, renderApp } from './src/html/prerender'
 import { projectPage } from './src/html/projects'
-import { homeJsonLd, llms, sitemap } from './src/html/seo'
-import { MQ, REL_ME } from './src/html/shell'
+import { llms, sitemap } from './src/html/seo'
+import { MQ } from './src/html/shell'
 import { caseCards, caseChunks, caseInputs, emitCasePages } from './src/cases/build/plugin'
 import { assertBuildable } from './src/cases/build/select'
 
-const CONTENT_FILES = 'src/content index.html'
+// the home the site had until January 2027; /automations/ and the project pages still open its boards and stories
+const CLASSIC = 'classic/index.html'
 
-const buildDay = () => new Date().toISOString().slice(0, 10)
-
-// no @types/node in this repo, so the one node builtin loads untyped
-const lastModified = async () => {
-  try {
-    const cp = (await import('node:child_process' as string)) as { execSync: (cmd: string) => { toString(): string } }
-    return cp.execSync(`git log -1 --format=%cs -- ${CONTENT_FILES}`).toString().trim() || buildDay()
-  } catch {
-    return buildDay()
-  }
-}
-
-// The home's head placeholders, its prerendered markup, and every static page beside it: about, automations, the
-// project pages, privacy, 404, the case studies, the sitemap and the llms files.
+// The classic home's markup, and every static page of the site: about, automations, the project pages, privacy, 404, the
+// case studies, the sitemap and the llms files. The home at / is the last build (vite.home.config.ts).
 const siteSeo = (): Plugin => {
   let config: ResolvedConfig
   let today = buildDay()
@@ -38,31 +28,18 @@ const siteSeo = (): Plugin => {
     name: 'site-seo',
     async configResolved(resolved) {
       config = resolved
-      today = await lastModified()
+      today = await contentDay()
       // drafts and partial previews must never reach a deploy; the dev server skips this
       if (resolved.command === 'build') await assertBuildable(resolved.root, resolved.build.outDir)
     },
-    transformIndexHtml: {
-      order: 'pre',
-      handler: (html) =>
-        html
-          .replaceAll('{{TITLE}}', esc(A.title))
-          .replaceAll('{{DESCRIPTION}}', esc(A.metaDescription))
-          .replaceAll('{{OG_TITLE}}', esc(A.ogTitle))
-          .replaceAll('{{IMAGE_ALT}}', esc(A.imageAlt))
-          .replaceAll('{{PROJECT_COUNT}}', String(PROJECTS.length))
-          .replaceAll('{{LIVE_COUNT}}', String(LIVE.length))
-          .replace('<!--analytics-->', analyticsHead())
-          .replace('<!--rel-me-->', REL_ME)
-          .replace('<!--jsonld-->', homeJsonLd(today)),
-    },
+    transformIndexHtml: { order: 'pre', handler: (html) => html.replace('<!--analytics-->', analyticsHead()) },
     generateBundle: {
-      // after vite:build-html, which emits index.html in its own generateBundle
+      // after vite:build-html, which emits the page in its own generateBundle
       order: 'post',
       async handler(_, bundle) {
-        const index = bundle['index.html']
-        if (index?.type !== 'asset') throw new Error('site-seo: index.html missing from the bundle')
-        index.source = mountMarkup(index.source.toString(), await renderApp(config.root, '/src/App.tsx'), 'site-seo')
+        const classic = bundle[CLASSIC]
+        if (classic?.type !== 'asset') throw new Error(`site-seo: ${CLASSIC} missing from the bundle`)
+        classic.source = mountMarkup(classic.source.toString(), await renderApp(config.root, '/src/App.tsx'), 'site-seo')
 
         const play = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry && c.name === 'play')
         if (play?.type !== 'chunk') throw new Error('site-seo: the play entry chunk is missing')
@@ -92,7 +69,7 @@ export default defineConfig({
   plugins: [react(), automationCards(), caseCards(), siteSeo()],
   build: {
     rollupOptions: {
-      input: { index: 'index.html', play: 'src/play/main.ts', ...caseInputs },
+      input: { index: CLASSIC, play: 'src/play/main.ts', ...caseInputs },
       output: { manualChunks: caseChunks },
     },
   },

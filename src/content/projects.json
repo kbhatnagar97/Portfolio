@@ -183,7 +183,7 @@
       "Curated, verified event listings",
       "RSVP + discovery, free to use",
       "Installable PWA, SEO-first",
-      "Delhi-NCR first, metros next"
+      "Live in 21 cities"
     ],
     "featured": false,
     "poster": "/media/hapnin.jpg",
@@ -418,10 +418,10 @@
       "faster-whisper",
       "YouTube API"
     ],
-    "summary": "A zero cost pipeline that picks a personal finance topic, writes the script, narrates it, times word by word captions and renders a vertical Short, then uploads it to the Two Cents Daily channel.",
-    "description": "A zero cost pipeline that writes, narrates, captions and renders personal finance Shorts, then uploads them to the Two Cents Daily YouTube channel.",
+    "summary": "A zero cost pipeline that picks a question, writes the script, narrates it, times word by word captions and renders a vertical Short, then uploads it to the Two Cents Daily channel.",
+    "description": "A zero cost pipeline that writes, narrates, captions and renders Shorts, then uploads them to the Two Cents Daily YouTube channel.",
     "spark": "I wanted to test whether a faceless content channel could be run end to end by AI at zero cost, instead of paying for a stack of SaaS tools to do each step.",
-    "build": "I built one Python script that runs the whole studio: a local model on Ollama picks the topic and writes a hook, analogy, stats and action script, edge-tts narrates it, faster-whisper times every word, free image search fills the frames, and the render adds word by word captions and a slow Ken Burns zoom before uploading through the YouTube API.",
+    "build": "I built one Python script that runs the whole studio: a local model on Ollama picks the topic and writes the script, edge-tts narrates it, faster-whisper times every word, and the render adds word by word captions before uploading through the YouTube API.",
     "architecture": [
       "One script, topic to upload",
       "Word level timestamps drive caption sync",

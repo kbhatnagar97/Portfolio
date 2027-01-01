@@ -1,0 +1,7 @@
+/* Robots: the card that names the robot in the middle, and the small buttons that open one. */
+.robots-card { display: grid; gap: 8px; max-width: min(520px, 78vw); padding: 14px 16px; border-radius: 14px; background: rgb(236 239 242 / 0.8); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.robots-card p { margin: 0; white-space: normal; }
+.robots-card .label { white-space: pre-wrap; font-size: 14px; }
+.robots-walk .actions { gap: 8px; max-width: min(600px, 88vw); }
+.robots-walk .press { min-height: 44px; padding: 0 13px; font-size: 14px; border-width: 1px; background: rgb(236 239 242 / 0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+@media (max-width: 600px) { .robots-walk .press { padding: 0 10px; } .robots-walk .actions { gap: 6px; } }

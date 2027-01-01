@@ -85,7 +85,7 @@ ${p.poster ? `<img class="poster" src="${esc(p.poster)}" alt="${esc(`${p.name} b
 ${p.url ? outLink(p.url, `pill pill--solid${p.url.startsWith('/') ? '' : ' pill--out'}`, `Visit ${p.name}`) : ''}
 ${p.repo ? outLink(p.repo, 'pill pill--out', 'Source on GitHub') : ''}
 ${p.writeup ? outLink(p.writeup, 'pill pill--out', 'How it works') : ''}
-${study ? `<a class="pill" href="/case-studies/${study.slug}/" data-track="${study.slug}" data-track-type="case_study">Read the case study</a>\n` : ''}<a class="pill" href="/?project=${slugOf(p.name)}">Open the interactive story</a>
+${study ? `<a class="pill" href="/case-studies/${study.slug}/" data-track="${study.slug}" data-track-type="case_study">Read the case study</a>\n` : ''}<a class="pill" href="/classic/?project=${slugOf(p.name)}">Open the interactive story</a>
 </div>
 </section>
 ${rail([

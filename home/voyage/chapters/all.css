@@ -1,0 +1,11 @@
+/* The board's own buttons: clear panes over its keys and lines, and two real buttons under the picture. */
+.beat.all-panel-beat { left: 0; top: 0; width: 100%; height: 100%; max-width: none; translate: none; display: block; }
+.all-panel-beat .html, .all-panel { position: absolute; inset: 0; }
+.all-lines { margin: 0; padding: 0; list-style: none; }
+.all-key, .all-line { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: transparent; font-size: 16px; overflow: hidden; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.all-key:focus-visible, .all-line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.all-open { position: absolute; display: flex; flex-flow: row nowrap; align-items: flex-start; justify-content: flex-start; gap: 10px; margin: 0; height: auto !important; }
+.all-open .press { min-height: 48px; max-width: 100%; white-space: nowrap; }
+.all-open .press[hidden] { display: none; }
+.tall .all-open { flex-direction: row; align-items: center; justify-content: center; }
+.tall .all-open .press { min-height: 44px; padding: 0 18px; }

@@ -1,0 +1,3 @@
+/* The note beside each picture: when it was posted, what it is called, and the way to read it. */
+.beat.takes-note { gap: 8px; max-width: min(34vw, 460px); }
+.tall .beat.takes-note { max-width: calc(100vw - 2 * var(--edge)); }

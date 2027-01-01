@@ -1,0 +1,5 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>bake</title><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.179.1/examples/jsm/"}}</script></head><body><script type="module">
+import * as THREE from 'three';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+globalThis.bake = async (name) => { const code = await import(`./${name}.js?${performance.now()}`); return Object.values(code).find((f) => typeof f === 'function' && f.name.startsWith('bake'))(renderer); };
+</script></body></html>

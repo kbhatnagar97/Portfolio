@@ -1,0 +1,2 @@
+.contextbridge-line .title { font-size: clamp(40px, 5.6vw, 104px); line-height: 0.96; }
+.tall .contextbridge-line .title { font-size: 12vw; }

@@ -1,0 +1,45 @@
+/* The roll of words beside the drive. Every block sits in the middle of the drum and is bent round it by career/roll.js. */
+.career-roll { position: relative; width: min(37vw, 560px); height: min(58vh, 560px); pointer-events: none; text-shadow: 0 0 3px var(--under), 0 0 18px var(--under); }
+.career-roll .strip { position: absolute; inset: 0; }
+.career-roll .stop { position: absolute; left: 0; right: 0; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; align-items: flex-start; }
+.career-roll .stop > * { margin: 0; transform-origin: 0 50%; will-change: transform, opacity; }
+.career-roll .name { font: 720 clamp(34px, 4vw, 68px)/0.98 var(--head); font-stretch: 78%; letter-spacing: -0.03em; }
+.career-roll .when { margin-top: 10px; font: 500 14px/1.4 var(--mono); color: var(--accent); }
+.career-roll .fig { margin-top: clamp(14px, 2.4vh, 30px); font: 780 clamp(60px, 7.4vw, 128px)/0.9 var(--head); font-stretch: 72%; letter-spacing: -0.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.career-roll .line { margin-top: 6px; max-width: 22ch; font: 400 clamp(22px, 1.9vw, 32px)/1.14 var(--voice); }
+.career-roll .more { margin-top: 12px; max-width: 34ch; font: 420 16px/1.4 var(--head); opacity: 0.82; }
+.career-roll .more + .more { margin-top: 4px; }
+.beat.career-drive { gap: clamp(10px, 2vh, 22px); }
+
+.career-graph { width: clamp(220px, 21vw, 320px); pointer-events: none; }
+.career-graph svg { display: block; width: 100%; height: auto; overflow: visible; }
+.career-graph .all { fill: none; stroke: color-mix(in srgb, var(--ink) 30%, transparent); stroke-width: 2; }
+.career-graph .done { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+.career-graph circle { fill: var(--accent); }
+.career-graph p { display: flex; justify-content: space-between; margin: 8px 0 0; font: 500 14px/1.3 var(--mono); }
+
+.tall .career-roll { isolation: isolate; width: calc(100vw - 2 * var(--edge)); height: 236px; }
+/* the lamps and the ring pass right behind the words on a phone, so the words bring their own shade. It fades with them */
+.tall .career-roll::before { content: ''; position: absolute; z-index: -1; inset: -56px calc(-1 * var(--edge)) -260px; background: linear-gradient(transparent, color-mix(in srgb, var(--under, #071f17) 78%, transparent) 34%); }
+.tall .career-roll .name { font-size: 34px; }
+.tall .career-roll .when { margin-top: 6px; }
+.tall .career-roll .fig { margin-top: 10px; font-size: 62px; }
+.tall .career-roll .line { font-size: 21px; max-width: 28ch; }
+.tall .career-roll .more, .tall .career-graph { display: none; }
+.tall .beat.career-drive { bottom: 72px; gap: 8px; }
+.tall .beat.career-drive .actions { position: relative; }
+.tall .beat.career-drive .press { min-height: 44px; padding: 0 18px; font-size: 15px; }
+
+/* The reading that rides with the ring. career.js moves it to the ring's middle; the line runs from there to a plate of its own. */
+.beat.career-reading, .tall .beat.career-reading { left: 0; top: 0; right: auto; bottom: auto; translate: none; max-width: none; pointer-events: none; }
+.career-tag { position: absolute; left: 0; top: 0; }
+.career-tag i { position: absolute; left: 0; top: 0; width: 84px; height: 1px; transform-origin: 0 50%; rotate: 38deg; background: var(--accent); opacity: 0.85; }
+.career-tag::before { content: ''; position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--accent); }
+.career-tag p { position: absolute; left: 66px; top: 52px; margin: 0; padding: 7px 12px 7px 11px; border-left: 2px solid var(--accent); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--under, #071f17) 80%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 14px/1.45 var(--mono); font-variant-numeric: tabular-nums; white-space: pre; color: var(--ink); }
+.career-tag[data-side="left"] i { rotate: 142deg; }
+.career-tag[data-side="left"] p { left: auto; right: 66px; border-left: 0; border-right: 2px solid var(--accent); border-radius: 6px 0 0 6px; text-align: right; }
+.tall .career-tag i { width: 60px; rotate: -52deg; }
+.tall .career-tag p { left: 30px; top: auto; bottom: 46px; }
+.tall .career-tag[data-side="left"] i { rotate: -128deg; }
+.tall .career-tag[data-side="left"] p { left: auto; right: 30px; }
+@media (max-height: 500px) and (orientation: landscape) { .career-tag, .career-graph { display: none; } }
