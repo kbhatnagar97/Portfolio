@@ -6,6 +6,7 @@ import { FAR_OFF, lensAt } from './pose.js';
 
 const BURST = 2.3; // seconds from the one point to the calm sea
 const bornAt = (t) => { const k = clamp(t / BURST); return 0.16 + 0.84 * (1 - (1 - k) ** 1.9); }; // it has just burst when the first picture is painted, and settles slowly
+const CLOSES = BURST * 0.8; // seconds before which the ring is not closed, however quickly the page is there
 const HANDS = 10, WAKE = 0.045; // the last places the hand was at, and the seconds between two of them
 const WAVE_SPEED = 9, WAVE_LASTS = 2.6; // as in the flight's sea (voyage/cast/sea.js)
 const FLARE = 1.1; // seconds the closed ring shines brighter
@@ -114,7 +115,8 @@ export function createLight(canvas, { count, size }) {
   const arrive = (dt) => {
     // it never stands still while it waits for the next step to be done, and never claims to be finished either
     part = goal < 1 ? part + Math.max(0, goal - part) * (1 - Math.exp(-4 * dt)) + Math.max(0, Math.min(0.94, goal + 0.3) - part) * 0.22 * dt : Math.min(1, part + Math.max((1 - part) * 5 * dt, 0.35 * dt));
-    if (part < 1 || t < BURST * 0.8) return;
+    part = Math.min(part, clamp(t / CLOSES));
+    if (part < 1) return;
     if (!closed) { Object.assign(wave, { age: 0, x: 0, z: 0 }); whenClosed?.(flow); }
     closed += dt;
   };
