@@ -1,4 +1,4 @@
-import { analyticsHead, esc } from './core';
+import { analyticsHead, esc, OG_ALT } from './core';
 import { A, BUILDS, educationLine, EARLY, isAutomation, LIVE, P, pagePath, PROJECTS, ROLES, TYPE_LABEL, type IProjectSeo } from './facts';
 import { homeJsonLd } from './seo';
 import { REL_ME } from './shell';
@@ -53,7 +53,7 @@ export const homePage = (html: string, today: string) => {
     .replaceAll('{{TITLE}}', esc(A.title))
     .replaceAll('{{DESCRIPTION}}', esc(A.metaDescription))
     .replaceAll('{{OG_TITLE}}', esc(A.ogTitle))
-    .replaceAll('{{IMAGE_ALT}}', esc(A.imageAlt))
+    .replaceAll('{{IMAGE_ALT}}', esc(OG_ALT))
     .replaceAll('{{PROJECT_COUNT}}', String(PROJECTS.length))
     .replaceAll('{{LIVE_COUNT}}', String(LIVE.length))
     .replace('<!--analytics-->', analyticsHead())

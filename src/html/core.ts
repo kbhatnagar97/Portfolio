@@ -8,7 +8,10 @@ export const ABOUT = `${SITE}/about/`;
 export const PERSON_ID = `${SITE}/#person`;
 export const WEBSITE_ID = `${SITE}/#website`;
 export const PORTRAIT = `${SITE}/images/kshitij-bhatnagar-portrait.jpg`;
-export const OG = `${SITE}/og.jpg`;
+/** The picture a shared link shows, and the words for who cannot see it. A new picture gets a new name, because other sites keep the old one by its address. */
+export const SHARE_PICTURE = '/share.jpg';
+export const OG = SITE + SHARE_PICTURE;
+export const OG_ALT = 'Kshitij Bhatnagar, I turn ideas into live products. The words stand in the dark of a black hole, in a disc of gold and blue light.';
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const abs = (u: string) => (u.startsWith('/') ? SITE + u : u);

@@ -5,6 +5,8 @@ import { lensAt } from './pose.js';
 const SOON = 700; // the flight is opened this late at most, in milliseconds, so that the light can be seen before the hard work starts
 const LONGEST_CLOSE = 4000; // a tab nobody looks at paints nothing, so the ring is not waited for forever
 const GRAINS = { phone: 60000, laptop: 160000 };
+const LATER = 90; // ms the second word of the name leaves after the first. They land together
+const FADE = 750; // ms until the light has faded out (hello.css) and its worker can go
 const DOCK = { duration: 1150, easing: 'cubic-bezier(0.65, 0, 0.12, 1)', fill: 'forwards' };
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('still');
@@ -43,7 +45,7 @@ function dock() {
     from += word.textContent.length + 1;
     const own = word.getBoundingClientRect();
     word.style.transformOrigin = `${start.left - own.left}px ${start.top - own.top}px`;
-    return word.animate([{ transform: 'none' }, { transform: `translate(${end.left - start.left}px, ${end.top - start.top}px) scale(${k})` }], { ...DOCK, delay: i * 90 }).finished;
+    return word.animate([{ transform: 'none' }, { transform: `translate(${end.left - start.left}px, ${end.top - start.top}px) scale(${k})` }], { ...DOCK, delay: i * LATER, duration: DOCK.duration - i * LATER }).finished;
   });
   return Promise.race([Promise.all(flights), pause(DOCK.duration + 400)]).then(() => { home.style.opacity = ''; });
 }
@@ -66,7 +68,7 @@ const greeting = {
     removeEventListener('resize', fitRing);
     if (!toBar) hello.classList.add('nameless');
     (toBar ? dock() : pause(DOCK.duration)).then(() => hello.classList.add('docked'));
-    setTimeout(() => { light?.end(); canvas.remove(); }, 1600);
+    setTimeout(() => { light?.end(); canvas.remove(); }, FADE);
     return flow ?? null;
   },
 };

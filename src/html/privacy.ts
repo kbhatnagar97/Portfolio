@@ -1,5 +1,5 @@
 import profileJson from '../content/profile.json';
-import { esc, GA_MEASUREMENT_ID, OG, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
+import { esc, GA_MEASUREMENT_ID, OG, OG_ALT, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
 import { crumbs, page, type TPageShell } from './shell';
 
 // Build time only: /privacy/. Every sentence must stay true to what the pages load; recheck it whenever a tag, font or host changes.
@@ -89,7 +89,7 @@ export const privacyPage = (shell: TPageShell) =>
     description: DESCRIPTION,
     ogType: 'website',
     image: OG,
-    imageAlt: TITLE,
+    imageAlt: OG_ALT,
     body,
     ...shell,
     tail: '',

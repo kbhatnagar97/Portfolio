@@ -6,6 +6,7 @@
   "redirects": [
     { "source": "/", "has": [{ "type": "query", "key": "lab" }], "destination": "/classic/", "permanent": false },
     { "source": "/", "has": [{ "type": "query", "key": "project" }], "destination": "/classic/", "permanent": false },
+    { "source": "/og.jpg", "destination": "/share.jpg", "permanent": true },
     { "source": "/crew", "destination": "/", "permanent": true },
     { "source": "/crew/", "destination": "/", "permanent": true },
     { "source": "/crew/:path*", "destination": "/", "permanent": true },

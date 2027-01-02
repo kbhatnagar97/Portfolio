@@ -1,5 +1,5 @@
 // Build time only: the pages of the race build, which every race plugin reads.
-import { A } from '../../html/facts';
+import { OG_ALT, SHARE_PICTURE } from '../../html/core';
 import { JOURNEY_PAGE } from '../../journey/meta';
 import type { TVenueId } from '../contracts';
 import { RACE_DESCRIPTION, RACE_IMAGE, RACE_IMAGE_ALT, RACE_NAME, RACE_PATH, RACE_TITLE } from '../meta';
@@ -41,7 +41,7 @@ const VEGAS_HEAD: IPageHead = {
 };
 
 // shares the home's share image until the journey has its own
-const JOURNEY_HEAD: IPageHead = { ...JOURNEY_PAGE, image: '/og.jpg', imageAlt: A.imageAlt };
+const JOURNEY_HEAD: IPageHead = { ...JOURNEY_PAGE, image: SHARE_PICTURE, imageAlt: OG_ALT };
 
 /** The pages by Rollup input name: the journey, then one page per game; both games run src/race/main.ts, which reads
  * the page's data-venue. */

@@ -1,8 +1,8 @@
 import { reportButton } from '../../home/lib/report.js';
 import { SHELVES, STARTS, type IPart, type ISize } from '../../home/shop/catalogue.js';
 import { shopHtml } from '../../home/shop/shelves.js';
-import { analyticsHead, esc, HOME, ld, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
-import { A, P } from './facts';
+import { analyticsHead, esc, HOME, ld, OG_ALT, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
+import { P } from './facts';
 import { REL_ME } from './shell';
 
 // Build time only: the quote page at /quote/. Its price list is written into the HTML here, so a search engine and a reader
@@ -110,7 +110,7 @@ export const quotePage = (html: string, today: string) => {
     .replace(REPORT, () => reportButton())
     .replaceAll('{{TITLE}}', esc(QUOTE.title))
     .replaceAll('{{DESCRIPTION}}', esc(QUOTE.description))
-    .replaceAll('{{IMAGE_ALT}}', esc(A.imageAlt))
+    .replaceAll('{{IMAGE_ALT}}', esc(OG_ALT))
     .replaceAll('{{DAY}}', today)
     .replace('<!--analytics-->', analyticsHead())
     .replace('<!--rel-me-->', REL_ME)

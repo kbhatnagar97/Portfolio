@@ -1,6 +1,6 @@
 import type { TPlayData, TTile, TTone } from '../play/types';
 import { LISTED } from '../cases/build/select';
-import { abs, esc, HOME, OG, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
+import { abs, esc, HOME, OG, OG_ALT, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
 import { P, pagePath, PROJECTS, slugOf, TYPE_LABEL, type IProjectSeo } from './facts';
 import { crumbs, MQ, page, type TPageShell } from './shell';
 
@@ -112,7 +112,7 @@ ${sec('stack', '05', 'Built with', chips(p.stack, `${p.name} stack`, p.accent), 
     description: snippet(p),
     ogType: 'article',
     image,
-    imageAlt: `${p.name} by ${P.name}`,
+    imageAlt: p.poster ? `${p.name} by ${P.name}` : OG_ALT,
     body,
     ...shell,
     tail: playTail(playSrc, projectPlay(p)),

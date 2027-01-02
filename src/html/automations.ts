@@ -1,5 +1,5 @@
 import moreJson from '../content/automations-more.json';
-import { esc, HOME, OG, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
+import { esc, HOME, OG, OG_ALT, PERSON_ID, personRef, SITE, WEBSITE_ID } from './core';
 import { AUTOMATIONS, NUMBER_WORDS, P, pagePath, projectOf, SITE_CREATED, slugOf, type TAutomation } from './facts';
 import { DISPLAY_FONT, page, type TPageShell } from './shell';
 
@@ -86,7 +86,7 @@ export const automationsPage = (shell: TPageShell) =>
     description: DESCRIPTION,
     ogType: 'website',
     image: OG,
-    imageAlt: TITLE,
+    imageAlt: OG_ALT,
     main: 'pg automations',
     head: DISPLAY_FONT,
     body: [hero(), ...AUTOMATIONS.map(card), moreList()].filter(Boolean).join('\n'),

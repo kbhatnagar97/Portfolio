@@ -1,5 +1,5 @@
 import profileJson from '../../content/profile.json';
-import { esc, OG } from '../../html/core';
+import { esc, OG, OG_ALT } from '../../html/core';
 import { crumbs, page, type TPageShell } from '../../html/shell';
 import { headTags } from './assets';
 import { HERO_END, offer, pager, sources, withChips } from './parts';
@@ -48,7 +48,7 @@ export const overviewPage = (o: IOverview, body: string, assets: IEntryAssets, s
     description: o.description,
     ogType: 'website',
     image: OG,
-    imageAlt: o.seoTitle,
+    imageAlt: OG_ALT,
     jsonld: overviewJsonLd(o, cases, shell.today),
     head: headTags(assets),
     main: 'case overview',

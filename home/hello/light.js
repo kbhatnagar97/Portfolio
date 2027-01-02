@@ -9,7 +9,7 @@ const bornAt = (t) => { const k = clamp(t / BURST); return 0.16 + 0.84 * (1 - (1
 const CLOSES = BURST * 0.8; // seconds before which the ring is not closed, however quickly the page is there
 const HANDS = 10, WAKE = 0.045; // the last places the hand was at, and the seconds between two of them
 const WAVE_SPEED = 9, WAVE_LASTS = 2.6; // as in the flight's sea (voyage/cast/sea.js)
-const FLARE = 1.1; // seconds the closed ring shines brighter
+const FLARE = 1.1, KINDLED = 0.12; // seconds the closed ring shines brighter, and how long it takes to get there
 const LONGEST_STEP = 1 / 30;
 const RICH = 4.2; // there are fewer grains here than in the flight, so each gives more
 const DARK = [0.0078, 0.0118, 0.0314]; // the page's own ground
@@ -148,7 +148,7 @@ export function createLight(canvas, { count, size }) {
     gl.uniform1f(ring.at.sharp, D);
     gl.uniform1f(ring.at.part, part >= 1 ? 1.01 : part);
     gl.uniform1f(ring.at.there, smooth((born - 0.35) / 0.35));
-    gl.uniform1f(ring.at.flare, closed ? (1 - clamp(closed / FLARE)) ** 2 : 0);
+    gl.uniform1f(ring.at.flare, closed ? smooth(closed / KINDLED) * (1 - clamp(closed / FLARE)) ** 2 : 0);
     gl.uniform1f(ring.at.time, t);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };

@@ -1,4 +1,4 @@
-import { ABOUT, esc, OG, PERSON_ID, SITE, WEBSITE_ID } from './core';
+import { ABOUT, esc, OG, OG_ALT, PERSON_ID, SITE, WEBSITE_ID } from './core';
 import { A, AWARDS, CERTIFICATES, EARLY, monthLabel, monthOf, P, personNode, POSTS, PROJECTS, ROLES, SITE_CREATED, SKILL_TOOLS, type TCredential } from './facts';
 import { imageSize } from './image-size';
 import { DISPLAY_FONT, page, type TPageShell } from './shell';
@@ -198,7 +198,7 @@ export const aboutPage = (shell: TPageShell) =>
     description: A.aboutDescription,
     ogType: 'profile',
     image: OG,
-    imageAlt: A.imageAlt,
+    imageAlt: OG_ALT,
     main: 'pg about',
     head: DISPLAY_FONT,
     body: [hero(), careerSection(shell.today), skillsSection(), howSection(), credentialsSection(), postsSection()].join('\n'),

@@ -25,4 +25,4 @@
 @keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 0.85; transform: none; } }
 @media (max-aspect-ratio: 82/100) { #hello { --ring: 39.9vw; } }
 @media (max-aspect-ratio: 82/100) and (max-height: 760px) { #hello { --ring: 34vw; } }
-@media (prefers-reduced-motion: reduce) { #hello, #hello canvas, #hello::after { transition-duration: 1ms; } }
+@media (prefers-reduced-motion: reduce) { #hello, #hello canvas, #hello::after { transition-duration: 1ms; } #hello::before { animation: none; opacity: 0.55; } }

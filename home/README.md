@@ -12,7 +12,7 @@ Work on it: `npm run dev:home`, then open http://localhost:5173. `node home/tool
 
 The whole page is one flight. One canvas, one camera, one long world. Scrolling moves the camera along a road, and the places on that road lie in every direction: ahead, above, below, to the side. The road is a table in `voyage/story.js`, and `STORY.md` tells it in words.
 
-- `hello/`: the first thing that runs, a few kilobytes. It writes the name in thousands of grains of light that part for the pointer and turn to gold as the page arrives, and then fetches everything else. The light runs in a worker, so it moves while the page is busy. At the end the grains fall into one point, and the opening bursts out of that point.
+- `hello/`: the first thing that runs, a few kilobytes. The name stands in the dark middle of a sea of light from the first moment, and a ring of fire closes round it as the page arrives. The light runs in a worker, so it moves while the page is busy. Its grains are the same ones as in the flight's own sea (`lib/orbits.js`), seen from the place where the flight's camera begins (`hello/pose.js`), so the flight takes the picture over without a cut and the name flies up into the top bar.
 - `fonts/`: the three typefaces, so no other company is asked for anything before the first words.
 - `voyage/main.js` puts it together and paints one picture after the other. `travel.js` turns scroll into a place on the road: the opening, following, flying to a stop, leaping when it is far. `builder.js` builds the stops ahead of the visitor, and `readout.js` is the thin line of live numbers.
 - Nobody flies into a stop that is not there yet: the picture slows down before it, and who has scrolled far past it leaps (`world.openTo`). A stop whose model does not arrive is asked for three times and then flown over. One whose model never answers holds the screen for ten seconds at most (`LONGEST_VEIL` in `travel.js`).
@@ -32,7 +32,7 @@ The whole page is one flight. One canvas, one camera, one long world. Scrolling 
   - Every instrument and noise is made from scratch by `python3 home/tools/bake-sounds.py` (needs numpy and ffmpeg), which writes `public/home/sound/band.m4a` and `voyage/sound/takes.js` together.
   - `ORBIT_PORT=4173 node home/tools/look.mjs run home/tools/listen.js` plays the whole road into a sound file in about a minute, and says how many sounds played at once and how long the slowest picture took. `RIDE.legs` in it writes one visitor's way as [seconds, place, speed].
 - `voyage/plain.js`: the same road without 3D.
-- What loads when: the name in light first, then the opening. The rest waits until the opening flight is over, then builds nearest first, in small slices between pictures (`lib/breath.js`, `voyage/engine/compile.js`).
+- What loads when: the name in its sea of light first, then the opening. The rest waits until the opening flight is over, then builds nearest first, in small slices between pictures (`lib/breath.js`, `voyage/engine/compile.js`).
 - `lib/`: the models that come from the apps, and small helpers.
 - `content.js` is made from this repository's own `src/content`. `data.js` holds the short lines for the eight apps.
 - `shop/`: the price list and its bag, described below.

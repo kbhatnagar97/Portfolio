@@ -126,6 +126,8 @@ export function createPages({ world, veil, films, calm, sound }) {
     // someone followed a link to a page: start there
     startFrom({ page, at }) {
       here = page;
+      // its words come in as the name on the loading screen goes out
+      if (!calm) { dialog.classList.add('arriving'); dialog.addEventListener('animationend', () => dialog.classList.remove('arriving'), { once: true }); }
       dialog.showModal();
       write(page, at);
       showWords(1);

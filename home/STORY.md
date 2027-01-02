@@ -6,7 +6,7 @@ There is one flight and no cuts. The way from one stop to the next is a scene to
 
 | # | Stop | Its world | What happens as you scroll | The way on |
 |---|---|---|---|---|
-| 1 | Orbit | black, gold and blue | The name in light falls into one point. Everything bursts out of it and settles into a sea of light round the hole. The eight apps go round it and dissolve into the disc. The astronaut follows the spark out through a river of blue light. The lens goes into his helmet, sees the river through his visor, and comes out behind him. | ahead |
+| 1 | Orbit | black, gold and blue | The name stands in a blue sea of light. A ring of fire closes round it, and the sea turns to gold and becomes the disc of the hole. The lens comes down from above until the hole stands before you. The eight apps go round it and dissolve into the disc. The astronaut follows the spark out through a river of blue light. The lens goes into his helmet, sees the river through his visor, and comes out behind him. | ahead |
 | 2 | OrbitalSpace | open space | The spark strikes a dark drop. A ring of light rolls out of it, it cools and becomes the Earth, and the Earth comes closer until it fills half the screen. Three layers of live data pass over it. | through a map of India |
 | 3 | Hapnin | cream, then evening | A city square with people, and the names of its cities behind it. Evening comes down the street, the windows light up, and a big screen plays the app. | up |
 | 4 | Astrolenz | indigo | A brass instrument with the planets where they stand today. | to the right |
