@@ -1,16 +1,28 @@
-/* What stands on the screen until the flight is there. hello.js writes the name in light; where that is not possible the same name fills with gold from the left */
-#hello { --part: 0; position: fixed; inset: 0; display: grid; place-items: center; background: #020308; color: #f4f1ea; cursor: default; }
-#hello canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* What stands on the screen until the flight is there (hello.js). Once it is, only the name is left, on its way up into the bar.
+   --ring: how far the hole's edge is from the middle. These lines work it out the way lib/lens.js does, so the name has its size before any script has run */
+#hello { --part: 0; --ring: min(29.5vh, 20.3vw); --ring: min(29.5lvh, 20.3vw); position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; display: grid; place-items: center; background: #020308; color: #f4f1ea; cursor: default; transition: background-color 700ms ease-out; }
+#hello canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity 700ms ease-out; }
 #hello p { margin: 0; }
-#say { padding-bottom: 0.14em; font: 800 min(11vw, 150px)/0.92 var(--head); letter-spacing: -0.045em; text-align: center; color: transparent; background: linear-gradient(90deg, #ffb45c calc(var(--part) * 100% - 8%), #1d3f9e calc(var(--part) * 100% + 8%)); background-clip: text; -webkit-background-clip: text; }
-/* whether the light works is known after a moment. Until then there is only the dark. The room below the letters is for the tail of the g, which the cut to the letters would take off */
-#say { animation: arrive 500ms ease-out 1200ms both; }
-.in-words #say { animation: none; }
-.in-light #say { position: absolute; animation: none; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#say { position: relative; font: 640 calc(var(--ring) * 0.3)/0.94 var(--head); letter-spacing: -0.036em; text-align: center; text-shadow: 0 0 0.5em #020308; }
+#say span { display: block; width: max-content; margin: 0 auto; will-change: transform; }
 #touch-it { position: absolute; bottom: max(7vh, 40px); font: 400 22px/1 var(--voice); opacity: 0; }
-.in-light #touch-it { animation: arrive 900ms ease-out 1500ms forwards; }
-#hello.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 260ms ease-out, visibility 0s 260ms; }
-#hello.gone #touch-it { animation: none; }
+.in-light canvas { animation: rise 500ms ease-out backwards; }
+.in-light #touch-it { animation: arrive 900ms ease-out 3200ms forwards; }
+/* the one point everything bursts out of, for the moment before the light itself is there */
+#hello::before { content: ''; position: absolute; width: calc(var(--ring) * 3.4); height: calc(var(--ring) * 3.4); border-radius: 50%; background: radial-gradient(closest-side, #5fb4ff8c, #1f5dff40 22%, #123cff1f 48%, #0000); animation: kindle 900ms cubic-bezier(0.1, 0.7, 0.2, 1) both; }
+
+/* where the light cannot run, or nothing should move, the same ring without the sea */
+#hello::after { content: none; position: absolute; width: calc(var(--ring) * 2); height: calc(var(--ring) * 2); border-radius: 50%; background: conic-gradient(#ffc07a calc(var(--part) * 360deg), #1d3f9e66 0); mask: radial-gradient(closest-side, #0000 calc(100% - 3px), #000 calc(100% - 2px)); transition: opacity 400ms ease-out; }
+#hello.in-words::after { content: ''; }
+
+#hello.gone { background-color: transparent; pointer-events: none; }
+#hello.gone::before { content: none; }
+#hello.gone canvas, #hello.gone::after, #hello.gone #touch-it { opacity: 0; animation: none; }
+#hello.nameless #say { opacity: 0; transition: opacity 400ms ease-out; }
+#hello.docked { visibility: hidden; }
+@keyframes rise { from { opacity: 0; } }
+@keyframes kindle { from { opacity: 0; transform: scale(0.06); } 40% { opacity: 1; } to { opacity: 0.55; transform: none; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 0.85; transform: none; } }
-@media (orientation: portrait) { #say { font-size: 17vw; max-width: 5em; } }
-@media (prefers-reduced-motion: reduce) { #hello.gone { transition-duration: 1ms; } }
+@media (max-aspect-ratio: 82/100) { #hello { --ring: 39.9vw; } }
+@media (max-aspect-ratio: 82/100) and (max-height: 760px) { #hello { --ring: 34vw; } }
+@media (prefers-reduced-motion: reduce) { #hello, #hello canvas, #hello::after { transition-duration: 1ms; } }

@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import { noisePicture } from '../../lib/noise.js';
 import { SKY } from '../engine/sky.js';
+import { EDGE } from '../../lib/orbits.js';
 
 const RAYS = 600, TURNS = 256, SWEEP = Math.PI * 3.25; // table: rays across, angle travelled down
-export const EDGE = 1.5 * Math.sqrt(3); // rays closer to the middle than this never come back
 const REACH = 1.16; // table covers a little more than the corners of the screen
 const SAME = 1.5e-3; // how far the camera may move, in parts of its distance, before the table is worked out again
 
@@ -121,15 +121,7 @@ void main() {
   o = vec4(color * gain, 1.0);
 }`;
 
-// Light bends round the hole, so whatever stands behind it is seen pushed outward, or not at all. For grains, in GLSL, and for one point, below
-export const AROUND = `
-  vec3 around(vec3 p, vec3 eye, inout float seen) {
-    float far = length(eye); vec3 way = -eye / far; float z = dot(p - eye, way);
-    if (z <= far) return p;
-    vec3 foot = eye + way * z, off = p - foot; float b = max(length(off), 1e-4), straight = b * far / z, bent = 0.5 * (straight + sqrt(straight * straight + 8.0 * (z - far) * far / z));
-    seen *= smoothstep(${(EDGE * 1.0).toFixed(3)}, ${(EDGE * 1.05).toFixed(3)}, bent);
-    return foot + off / b * bent * z / far;
-  }`;
+// AROUND (lib/orbits.js) for one point: whatever stands behind the hole is seen pushed outward
 const way0 = new THREE.Vector3(), foot = new THREE.Vector3();
 export function aroundPoint(p, eye) {
   const far = eye.length(), z = way0.copy(eye).multiplyScalar(-1 / far).dot(foot.copy(p).sub(eye));

@@ -131,14 +131,13 @@ const showToTools = (total) => {
   globalThis.ORBIT = { show, world, PLAN: world.plan.map(({ id, at, len }) => ({ id, at, len, from: 0 })), renderer: world.renderer, reach, goTo: travel.goTo, pages, paint, hold: false };
   return show;
 };
-// an address can ask for a page, which opens over the stop it belongs to
-const openAsked = async () => {
+// an address can ask for a page, which opens over the stop it belongs to. Gives it back once that stop is there
+const pageAsked = async () => {
   const asked = pages.address();
-  if (!asked.page) return false;
+  if (!asked.page) return null;
   travel.skipWayIn();
   while (!world.ready(pages.placeOf(asked.page))) await rest(60);
-  pages.startFrom(asked);
-  return true;
+  return asked;
 };
 
 async function start({ told, leave }) {
@@ -157,18 +156,19 @@ async function start({ told, leave }) {
   if (resume) { travel.startAt(resume); world.ctx.p = resume; while (!world.ready(resume)) await rest(60); } else await world.build(wanted[0]);
   if (wanted[0].lost) throw new Error('The first stop could not be built');
   told(0.9);
-  const onPage = await openAsked();
+  const asked = await pageAsked();
   listen();
-  if (resume && !onPage) world.frame(resume, 0, 0.016);
-  else if (!calm && !onPage) { world.ctx.intro = 0; world.frame(-travel.WAY_IN, 0, 0.016); } // the first picture is the slow one, so it is painted behind the name
-  await leave();
+  if (resume && !asked) world.frame(resume, 0, 0.016);
+  else if (!calm && !asked) { world.ctx.intro = 0; world.frame(-travel.WAY_IN, 0, 0.016); } // the first picture is the slow one, so it is painted behind the loading screen
+  world.ctx.sown = await leave({ toBar: !asked });
+  if (asked) pages.startFrom(asked); // not before, or its words would stand on the loading screen
   requestAnimationFrame((now) => { last = lastTold = now; travel.begin(now); frame(now); });
   for (const file of world.plan[1].chapter.files(small)) new Image().src = file;
   while (travel.opened < 1 && !document.hidden && !globalThis.ORBIT.hold && !over) await rest(60); // nothing may disturb the way in
   await buildAhead({ world, wanted, bound: () => travel.bound, ahead: AHEAD, built: () => show.ready++, over: () => over });
 }
 
-// greeting: what stands on the screen until we are ready (hello/hello.js). told(part) moves it on, leave() ends it
+// greeting: what stands on the screen until we are ready (hello/hello.js). told(part) moves it on, leave({ toBar }) ends it
 export function begin(greeting) {
   $('#first-words')?.remove(); // from here on the flight says it
   const plainly = (show = showPlain) => { over = true; show(films); return greeting.leave(); };

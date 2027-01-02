@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { roundedBox } from '../../../lib/rounded.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AROUND } from '../../cast/hole.js';
+import { AROUND } from '../../../lib/orbits.js';
 import { TAU, damp, drift } from '../../engine/clock.js';
 
 export const RADIUS = 11.4, LEVEL = -0.35; // how far out the road runs, and how far under the plane of the disc

@@ -4,51 +4,19 @@
 // Where a grain belongs is worked out from its number alone. Only how far it was pushed from there, and how fast it still
 // moves, is remembered, in two small pictures on the graphics chip. So the processor does nothing, however many there are.
 import * as THREE from 'three';
-import { AROUND } from './hole.js';
+import { AROUND, ORBIT } from '../../lib/orbits.js';
 import { compileFor } from '../engine/compile.js';
 import { LIGHT } from '../engine/picture.js';
 
-const INNER = 3.0, OUTER = 46; // the sea reaches from the last safe orbit to far behind the lens
 const WAVE_SPEED = 9, WAVE_LASTS = 4.2; // a pressed wave: units a second, and seconds until it has run out
 const LONGEST_STEP = 1 / 30;
-
-// where a grain belongs, by its number. born: 0 when everything still sits in one point, 1 when the sea lies calm
-const ORBIT = `
-  uniform float flow, born; uniform int side;
-  const float TURN = 6.2831853;
-  vec4 chance(int id) {
-    uvec4 v = uvec4(uint(id)) * uvec4(1664525u, 22695477u, 1103515245u, 134775813u) + uvec4(1013904223u, 1u, 12345u, 1u);
-    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
-    v ^= v >> 16u;
-    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
-    return vec4(v) / 4294967295.0;
-  }
-  float reachOf(vec4 s) { return mix(${INNER.toFixed(1)}, ${OUTER.toFixed(1)}, pow(s.x, 1.9)); }
-  float swellAt(vec2 p, float r) {
-    float far = smoothstep(4.0, 15.0, r), t = flow;
-    float w = sin(p.x * 0.62 + p.y * 0.30 - t * 0.55) * 0.5 + sin(p.y * 0.85 - p.x * 0.36 + t * 0.42) * 0.34 + sin((p.x + p.y) * 1.55 + t * 0.8) * 0.13;
-    return w * mix(0.10, 0.62, far);
-  }
-  vec3 homeOf(int id, vec4 s) {
-    float r = reachOf(s), a = s.y * TURN + flow * 2.6 / (r * sqrt(r));
-    // every orbit is a little long, and each is turned a little further than the one inside it: that alone draws the spiral arms
-    vec2 p = vec2(cos(a) * r, sin(a) * r * 0.86); float lean = log(r) * 3.4 - flow * 0.012, c = cos(lean), n = sin(lean); p = mat2(c, n, -n, c) * p;
-    float loose = (s.z - 0.5) * 2.0, spray = loose * abs(loose) * abs(loose) * (0.16 + r * 0.05);
-    vec3 home = vec3(p.x, swellAt(p, r) + spray, p.y);
-    if (born >= 1.0) return home;
-    // the start: all of it bursts out of one point as a ball, passes the lens, and settles flat
-    float k = clamp(born * 1.45 - s.w * 0.3, 0.0, 1.0), out1 = 1.0 - pow(1.0 - k, 3.0) * cos(k * 5.0), high = s.z * 2.0 - 1.0;
-    float wind = (1.0 - k) * (1.0 - k) * 9.0 / sqrt(r), cw = cos(wind), sw = sin(wind);
-    vec3 ball = vec3(home.x * cw - home.z * sw, high * r * 0.75, home.x * sw + home.z * cw);
-    return mix(ball, home, smoothstep(0.15, 0.95, k)) * max(0.0, out1);
-  }`;
 
 const FULL = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 // one short moment for every grain: its home pulls it back, the pointer shoves it aside and drags it along, a wave lifts it
 const PUSHED = `precision highp float; precision highp int;
   layout(location = 0) out vec4 newOff; layout(location = 1) out vec4 newSpeed;
-  uniform highp sampler2D offs, speeds; uniform vec3 rayAt, rayWay, sweep; uniform vec4 wave; uniform float dt, push;
+  uniform highp sampler2D offs, speeds; uniform vec3 rayAt, rayWay, sweep; uniform vec4 wave; uniform float dt, push; uniform int side;
   ${ORBIT}
   void main() {
     ivec2 me = ivec2(gl_FragCoord.xy); int id = me.y * side + me.x; vec4 s = chance(id);
@@ -75,32 +43,25 @@ const PUSHED = `precision highp float; precision highp int;
   }`;
 
 const SHOWN = `
-  uniform highp sampler2D offs; uniform highp sampler2D deepMap; uniform vec3 eye; uniform vec4 lens, hush; uniform float time, amount, clear, quiet, focusAt, opening, mostBlur, tall, most;
+  uniform highp sampler2D offs; uniform highp sampler2D deepMap; uniform vec3 eye; uniform vec4 lens, hush; uniform float time, amount, clear, quiet, focusAt, opening, mostBlur, tall, most; uniform int side;
   out vec3 tint; out float soft;
   ${ORBIT} ${AROUND}
   void main() {
     int id = gl_VertexID; vec4 s = chance(id), off = texelFetch(offs, ivec2(id % side, id / side), 0);
-    vec3 home = homeOf(id, s); float r = reachOf(s), seen = 1.0;
+    vec3 home = homeOf(id, s); float seen = 1.0;
     vec4 v = modelViewMatrix * vec4(around(home + off.xyz, eye, seen), 1.0); float z = -v.z;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; tint = vec3(0.0); soft = 0.0;
     if (z < 0.08) return;
     vec4 c = projectionMatrix * v; vec2 at = c.xy / c.w; if (abs(at.x) > 1.1 || abs(at.y) > 1.1) return;
-    float bead = pow(fract(s.w * 31.7), 7.0), size = (0.0038 + 0.0105 * bead) * projectionMatrix[1][1] * tall / z, spread = min(opening * abs(z - focusAt) / z, mostBlur) * tall * 2.0, wide = max(size, 1.1) + spread;
+    float size = (0.0038 + 0.0105 * beadOf(s)) * projectionMatrix[1][1] * tall / z, spread = min(opening * abs(z - focusAt) / z, mostBlur) * tall * 2.0, wide = max(size, 1.1) + spread;
     float power = amount * seen * min(1.0, size * size * 0.9) * pow(max(size, 1.1) / wide, 1.6) * smoothstep(0.08, 0.7, z);
     power *= 1.0 - clear * (1.0 - smoothstep(focusAt * 0.9, focusAt * 1.25, z)); // nothing floats between the lens and what it is looking at
     vec2 gap = abs(at - hush.xy) / hush.zw; power *= 1.0 - quiet * (1.0 - smoothstep(0.85, 1.3, max(gap.x, gap.y))); // and behind words it is dark
-    // hot and golden near the hole, and deeper and deeper blue the further out it lies, paler on the crests
-    float crest = smoothstep(-0.35, 0.55, home.y), pick = fract(s.z * 17.3);
-    vec3 blue = mix(vec3(0.03, 0.13, 1.0), vec3(0.16, 0.62, 1.0), crest), gold = mix(vec3(1.0, 0.36, 0.07), vec3(1.0, 0.74, 0.36), pick);
-    vec3 color = mix(gold * 0.7, blue, smoothstep(5.0, 9.5, r + (s.w - 0.5) * 4.0));
-    color = pick > 0.965 ? vec3(1.0, 0.42, 0.30) : pick > 0.93 ? vec3(0.62, 0.34, 1.0) : pick > 0.87 ? vec3(0.72, 0.90, 1.0) : color;
-    color = mix(color, vec3(0.62, 0.92, 1.0) * 1.4, clamp(off.w, 0.0, 1.0) * 0.65);
-    power *= (0.55 + 0.9 * crest + 2.6 * bead) * (1.0 + 2.4 * off.w) * (0.72 + 0.28 * sin(time * (0.7 + s.z * 1.6) + s.x * 90.0));
-    if (born < 1.0) power *= mix(0.05, 1.0, smoothstep(0.35, 1.0, born)) * (1.0 + 1.6 * (1.0 - born)); // packed together each one gives less, or the burst would be a white hole
+    power *= glowOf(home, s, off.w, time);
     if (power < 0.006) return;
     float there = texture(deepMap, at * 0.5 + 0.5).r * 2.0 - 1.0, wall = 2.0 * lens.x * lens.y / (lens.y + lens.x - there * (lens.y - lens.x));
     if (wall < z) return; // something solid stands in front
-    tint = color * power; soft = smoothstep(5.0, 11.0, wide); gl_PointSize = min(wide * 1.7, most); gl_Position = c;
+    tint = tintOf(home, s, off.w) * power; soft = smoothstep(5.0, 11.0, wide); gl_PointSize = min(wide * 1.7, most); gl_Position = c;
   }`;
 const DOT = `precision highp float; in vec3 tint; in float soft; out vec4 o;
   void main() {

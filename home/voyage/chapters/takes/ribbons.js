@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { painted } from '../../../lib/painted.js';
 import { LIGHT } from '../../engine/picture.js';
 import { createGrains } from '../../engine/grains.js';
-import { AROUND } from '../../cast/hole.js';
+import { AROUND } from '../../../lib/orbits.js';
 import { COUNT, SAMPLES, HOLE, ROAD_END, WAY_AT } from './way.js';
 
 const WIDE = 0.44; // how broad a band is, in the chapter's own measure. The letters fill the middle 0.6 of it

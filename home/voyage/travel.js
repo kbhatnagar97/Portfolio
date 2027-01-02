@@ -2,7 +2,7 @@
 import { clamp, damp, smoother } from './engine/clock.js';
 
 const GLIDE = 7; // how quickly the picture catches up with the scroll
-const WAY_IN = 1.3, WAY_IN_SECONDS = 4.8; // screens flown before the top of the page while it opens
+const WAY_IN = 1.3, WAY_IN_SECONDS = 4.2; // screens flown before the top of the page while it opens
 const FAR = 3.4, LEAP = 1.6; // farther than so many screens we do not fly past everything but leap, in so many seconds
 const PATIENCE = 0.35; // seconds we wait at the edge of what is built before we leap to where the scroll already is
 const LONGEST_VEIL = 10; // seconds the color may hide the screen. A stop that still has not come then shows its words alone
@@ -49,7 +49,7 @@ export function createTravel({ world, reach, veil, calm, hit }) {
   const falling = (dt) => {
     fall = Math.min(1, fall + dt / FALL);
     const there = fall === 1 && world.ready(0);
-    if (there) { scrollTo(0, 0); place = opened = fall = 0; }
+    if (there) { scrollTo(0, 0); place = opened = fall = 0; world.ctx.sown = null; }
     world.ctx.fall = fall;
     document.documentElement.style.setProperty('--veiled', clamp(fall * 4).toFixed(3));
   };

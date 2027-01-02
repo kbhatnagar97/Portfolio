@@ -6,7 +6,7 @@ import { makeMini } from '../../lib/minis.js';
 import { makeMan } from '../../lib/apps/man.js';
 import { breath } from '../../lib/breath.js';
 import { sprinkle } from '../../lib/sprinkle.js';
-import { AROUND, EDGE, aroundPoint, createHole } from '../cast/hole.js';
+import { aroundPoint, createHole } from '../cast/hole.js';
 import { createSea } from '../cast/sea.js';
 import { createBead } from '../cast/bead.js';
 import { createMitthu } from '../cast/mitthu-bird.js';
@@ -14,12 +14,15 @@ import { dissolving } from '../cast/dissolve.js';
 import { createBackdrop } from '../engine/backdrop.js';
 import { createGrains } from '../engine/grains.js';
 import { TAU, clamp, drift, during, easeOut, lerp, seg, smooth } from '../engine/clock.js';
+import { FIRST as FIRST_PICTURE } from '../../hello/pose.js';
+import { AROUND, shadowOf } from '../../lib/orbits.js';
 import * as FLIGHT from './hole/flight.js';
 
 const N = APPS.length, STEP = TAU / N, ORBIT = 7.4, SIZE = 0.3;
 const FIRST = (62 * Math.PI) / 180; // where on the ring the first grain waits for the lens. The next one is one step further round
 const TINTS = { orbitalspace: '#4f9dff', hapnin: '#ff5a3c', astrolenz: '#f2c14e', contextbridge: '#ffd91f', habit: '#3ddc68', videonote: '#ff7f66', mitthu: '#ff4fa3', twocents: '#e8a04a' };
 const TURN = { orbitalspace: 0.4, hapnin: 0.5, astrolenz: 0.2, contextbridge: 0.1, habit: -0.5, videonote: 0.35, mitthu: -0.25, twocents: 0.3 };
+const INNER = 3.4, OUTER = 8.8; // the fire starts at the ring and runs out to the rim of the disc
 const RIVER = 96; // how far the blue runs out toward the Earth
 
 const onRing = (a, r = ORBIT, y = 0) => [Math.cos(a) * r, y, Math.sin(a) * r];
@@ -73,7 +76,7 @@ const LINE = { size: 0.265, up: 0.395 }; // in parts of the shadow's radius: how
 const middle = new THREE.Vector3();
 let sized = 0;
 function inTheDark(k, el, { camera, W, H }) {
-  const far = camera.position.length(), angle = Math.asin((EDGE * Math.sqrt(1 - 1 / far)) / far), radius = (Math.tan(angle) / Math.tan((camera.fov * Math.PI) / 360)) * (H / 2);
+  const radius = shadowOf(camera.position.length(), Math.tan((camera.fov * Math.PI) / 360), H / 2);
   middle.set(0, 0, 0).project(camera);
   const size = Math.min(radius * LINE.size, W * 0.125);
   if (Math.abs(size - sized) > 0.4) el.style.setProperty('--size', `${(sized = size).toFixed(1)}px`);
@@ -84,9 +87,9 @@ export default {
   id: 'hole', name: 'Orbit', early: 1.6, late: 0.6,
   stills: [0, 1.15, 3.3, 5.3, 6.94, 7.36, 8.5],
   camera: [
-    // it starts so close to the hole that its shadow fills the picture, and draws back
-    { t: -1.3, at: [0.9, 0.3, 4.3], look: [0, 0, 0], fov: 34, roll: 26, tallFov: 0.8 },
-    { t: -0.85, at: [-0.9, 1.0, 7.0], look: [0, 0.05, 0], fov: 36, roll: 12, tallFov: 0.9 },
+    // it starts high over the sea, where the loading screen ends, and dives until the disc is seen from the side
+    { t: -1.3, ...FIRST_PICTURE },
+    { t: -0.55, at: [2.6, 6.2, 9.6], look: [0, 0.05, 0], fov: 33, roll: 9, shift: [0, 0], tallShift: [0, 0], tallFov: 1 },
     { t: 0, at: [0, 1.32, 12.5], look: [0, 0.16, 0], fov: 32, roll: -4, shift: [0, 0], tallShift: [0, -0.02], tallFov: 1, rest: true },
     { t: 0.28, at: [0.25, 1.26, 12.2], look: [0.1, 0.14, 0], fov: 32, roll: -3, tallShift: [0, -0.02], tallFov: 1 },
     { t: 1.15, at: beside(FIRST, 1.62, -0.35, 0.34), look: onRing(FIRST, ORBIT - 0.2, 0), fov: 28, roll: 4, shift: [0.17, 0.02], tallShift: [0, 0.1], tallFov: 0.72 },
@@ -123,7 +126,7 @@ export default {
     ...FLIGHT.air,
   ],
   lens: [
-    { t: -1.3, focus: [0, 0, 0], opening: 0.004, blur: 0.02 },
+    { t: -1.3, focus: [0, 0, 0], opening: 0.0003, blur: 0.016 },
     { t: 0, focus: [0, 0, 5], opening: 0.0011, blur: 0.016 },
     { t: 0.4, focus: [0, 0, 4], opening: 0.003, blur: 0.02 },
     { t: 1.1, focus: onRing(FIRST, ORBIT + 0.1), opening: 0.05, blur: 0.045 },
@@ -136,7 +139,7 @@ export default {
     ...FLIGHT.lens,
   ],
   words: [
-    { at: [0, 0.52], in: 0.1, arrive: (ctx) => seg(ctx.intro, 0.5, 0.86), leave: 'near', enter: 'up', place: 'c', className: 'in-the-dark', set: inTheDark, parts: [['title', 'I turn ideas\ninto live\nproducts.']] },
+    { at: [0, 0.52], in: 0.1, arrive: (ctx) => seg(ctx.intro, 0.3, 0.66), leave: 'near', enter: 'up', place: 'c', className: 'in-the-dark', set: inTheDark, parts: [['title', 'I turn ideas\ninto live\nproducts.']] },
     { at: [0.95, 1.75], place: 'bl', phone: 'bl', enter: 'up', leave: 'up', parts: [['title', 'Every grain here\nis an idea.']] },
     { at: [2.85, 3.75], place: 'l', phone: 'b', enter: 'up', leave: 'up', parts: [['title', 'Eight of them\nbecame apps.']] },
     { at: [4.05, 5.0], place: 'bl', phone: 'bl', enter: 'up', leave: 'left', parts: [['title', 'Follow this one.']] },
@@ -199,13 +202,13 @@ export default {
 
     const spot = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), zero = new THREE.Vector3(), aside = new THREE.Vector3();
     const finger = { way: new THREE.Vector3(), strength: 0 }, ghost = new THREE.Vector3();
-    let spun = 0, front = 0, stirred = 0;
+    let spun = 0, front = 0, stirred = 0, taken = false; // taken: the sea of the loading screen is ours now
     // where the sea is touched. When no hand has moved for a while, and on a phone, a ghost draws slow loops through it
     const touchSea = ({ camera, ptr, t, calm: still }, c) => {
       const alone = clamp((0.9 - ptr.awake) / 0.5);
       ghost.set(Math.sin(t * 0.47) * 0.72, -0.34 + Math.sin(t * 0.83) * 0.2, 0.5).unproject(camera).sub(camera.position).normalize();
       finger.way.copy(ptr.ray).lerp(ghost, alone).normalize();
-      finger.strength = still ? 0 : lerp(1, 0.28, alone) * (1 - smooth(seg(c, 2.6, 3.4)) * 0.6);
+      finger.strength = still ? 0 : lerp(1, 0.28, alone) * (1 - smooth(seg(c, 2.6, 3.4)) * 0.6) * smooth(seg(c, -0.3, 0)); // from above the furrow would be a bubble
       return finger;
     };
     return {
@@ -234,8 +237,10 @@ export default {
         if (touch && far < 40) { poke.value.set(touch.x, touch.z, stirred); hole.u.ptr.value.set(touch.x, touch.z); }
         hole.u.stir.value = stirred * 0.8;
 
-        // the way in: a dark beat, then everything bursts out of the middle and the disc catches fire
-        const born = seg(ctx.intro, 0.05, 0.62), lit = smooth(seg(ctx.intro, 0.1, 0.46)), come = smooth(seg(ctx.intro, 0.4, 0.75));
+        // The way in. The loading screen has already sown the sea, so only the disc has to catch fire, from the ring outwards.
+        // Once more from the start there was no loading screen, and everything bursts out of the middle here
+        const sown = ctx.sown !== null, born = sown ? 1 : seg(ctx.intro, 0.05, 0.62), lit = smooth(sown ? seg(ctx.intro, 0, 0.38) : seg(ctx.intro, 0.1, 0.46)), come = smooth(seg(ctx.intro, 0.4, 0.75));
+        if (sown && !taken) { taken = true; flow.value = ctx.sown; }
         shred.value = c < 0 ? 0.3 : lerp(0.42, 1, smooth(seg(c, 2.3, 3.4)));
         const all = smooth(seg(c, 2.5, 3.5)), watched = (((1 - front) % N) + N) % N;
         beads.forEach((b, i) => {
@@ -277,11 +282,12 @@ export default {
         for (const g of [ring, river, shed]) if (g.mesh.visible) g.set(ctx);
         const beside = during(c, 0.4, 1.0, 2.6, 3.1), seen = (1 - smooth(seg(c, 5.4, 6.6))) * (1 - 0.68 * beside);
         sea.mesh.visible = seen > 0;
-        if (sea.mesh.visible) { sea.few(clamp((ctx.sharp - 0.4) / 0.8, 0.25)); sea.set(ctx, { flow: flow.value, born, amount: seen, clear: beside * 0.94, finger: touchSea(ctx, c) }); }
+        if (sea.mesh.visible) { sea.few(clamp((ctx.sharp - 0.4) / 0.8, 0.25)); sea.set(ctx, { flow: flow.value, born, amount: seen * (sown ? lerp(1.8, 1, smooth(seg(ctx.intro, 0.04, 0.5))) : 1), clear: beside * 0.94, finger: touchSea(ctx, c) }); }
 
         backdrop.mesh.visible = c < 6.5;
         if (backdrop.mesh.visible) {
-          hole.u.gain.value = lit * (1 - 0.55 * during(c, 0.35, 0.9, 2.5, 3.1)); // beside the grains the disc is seen edge on and would burn out to white
+          hole.u.outer.value = lerp(INNER, OUTER, lit);
+          hole.u.gain.value = smooth(seg(lit, 0, 0.2)) * (1 - 0.55 * during(c, 0.35, 0.9, 2.5, 3.1)); // beside the grains the disc is seen edge on and would burn out to white
           hole.aim(camera, t);
           backdrop.paint(ctx, camera.position.length() + 27); // behind the furthest grain of the ring
         }

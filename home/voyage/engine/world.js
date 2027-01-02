@@ -24,11 +24,10 @@ import { breath, nextPicture } from '../../lib/breath.js';
 import { createWorlds } from './worlds.js';
 import { createSuit } from '../cast/suit.js';
 import { createSpark } from '../cast/spark.js';
-import { clamp, damp, drift, lerp } from './clock.js';
+import { isTall, widerOn } from '../../lib/lens.js';
+import { clamp, damp, drift, lerp, seg, smooth } from './clock.js';
 
 const CAMERA = { at: [0, 0, 10], look: [0, 0, 0], up: [0, 1, 0], fov: 32, roll: 0, shift: [0, 0], tallShift: [0, 0.1], tallFov: 1, loose: 1, breath: 1 };
-const ROOMY = 820; // a phone this high, in pixels, has room for the picture and the words under it. On a shorter one the picture steps back
-const widerOn = (W, H, tall) => (tall ? Math.max(1, (0.86 * H) / W) * clamp(ROOMY / H, 1, 1.25) : Math.max(1, (1.45 * H) / W)); // how much wider the lens opens than a chapter asks for, so narrow screens see it all
 const ASIDE = [0.2, 0], ASIDE_TALL = [0, 0.24]; // where the object stands while a page is open beside it, in parts of the screen
 const JUMP = 1; // more screens than this in one picture is not a journey but a new place
 const AIR = { top: '#07143c', low: '#02040e', mist: '#1f48c8', misty: 0.6, stars: 1, ink: '#f4f1ea', accent: '#e0a33e', dust: 0.6, dustA: '#5f8dff', dustB: '#bfe0ff', dustSolid: 0, room: 40, glow: 0.12, dim: 0.35, sun: [0.4, 0.5, 0.6], sunTint: '#ffffff', sunPower: 2.4, fill: 0.5, rim: '#000000', mirror: 0 };
@@ -50,7 +49,7 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, near, l
   renderer.shadowMap.autoUpdate = false; // the lights are painted in a second round, which needs no new shadows
   const camera = new THREE.PerspectiveCamera(32, 1.6, 0.05, 4000), picture = createPicture(renderer, { samples: lighter ? 2 : 4, taps: small ? 14 : 22 }), sky = createSky(), dust = createDust({ small }), pointer = createPointer({ element: canvas }), words = createWords(wordsRoot, { act, calm }), marks = createMarks(marksRoot), stock = createStock(renderer, { small });
   const [KEEP, BACK] = FAR[!near && !lighter ? 'laptop' : calm ? 'stills' : lighter ? 'lighter' : 'phone'];
-  const ctx = { t: 0, dt: 0, p: 0, speed: 0, aside: 0, heat: 0, W: 1, H: 1, D: 1, sharp: 1.5, tall: false, wider: 1, small, calm, camera, renderer, ptr: pointer, lens: { focusAt: 10, opening: 0, mostBlur: 0.02 }, moved: new THREE.Vector3(), intro: 1, air: {}, spark: null, suit: null, up: new THREE.Vector3(0, 1, 0), forward: new THREE.Vector3(0, 0, -1), films, deep: picture.deep };
+  const ctx = { t: 0, dt: 0, p: 0, speed: 0, aside: 0, heat: 0, W: 1, H: 1, D: 1, sharp: 1.5, tall: false, wider: 1, small, calm, camera, renderer, ptr: pointer, lens: { focusAt: 10, opening: 0, mostBlur: 0.02 }, moved: new THREE.Vector3(), intro: 1, sown: null, air: {}, spark: null, suit: null, up: new THREE.Vector3(0, 1, 0), forward: new THREE.Vector3(0, 0, -1), films, deep: picture.deep };
 
   // ---- the road: where every chapter starts, and its moments moved into the one world ----
   let end = 0;
@@ -206,8 +205,8 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, near, l
     eye.fromArray(cam.at(p));
     look.fromArray(cam.look(p));
     ctx.up.fromArray(cam.up(p)).normalize();
-    // the hand that holds the camera: it breathes, and it leans the way the pointer goes
-    const loose = cam.loose(p)[0], breath = calm ? 0 : cam.breath(p)[0], far = eye.distanceTo(look), t = ctx.t;
+    // the hand that holds the camera: it breathes, and it leans the way the pointer goes. The loading screen held it still, so it begins to move only little by little
+    const freed = smooth(seg(ctx.intro, 0, 0.5)), loose = cam.loose(p)[0] * freed, breath = calm ? 0 : cam.breath(p)[0] * freed, far = eye.distanceTo(look), t = ctx.t;
     aim.copy(look).sub(eye).normalize();
     side.crossVectors(aim, ctx.up).normalize();
     turned.setFromAxisAngle(ctx.up, -pointer.sx * 0.075 * loose + drift(t * 0.34, 1) * 0.011 * breath);
@@ -338,7 +337,7 @@ export function createWorld({ atWork, canvas, story, lamps, calm, small, near, l
       fetch(stop);
       return stop.seen[edge];
     },
-    size(W, H, D) { const tall = W / H < 0.82; Object.assign(ctx, { W, H, D, tall, wider: widerOn(W, H, tall) }); renderer.setDrawingBufferSize(W, H, D); document.documentElement.classList.toggle('tall', ctx.tall); },
+    size(W, H, D) { Object.assign(ctx, { W, H, D, tall: isTall(W, H), wider: widerOn(W, H) }); renderer.setDrawingBufferSize(W, H, D); document.documentElement.classList.toggle('tall', ctx.tall); },
     warmCast: async () => { for (const scene of [sky.scene, dust.scene, spark.scene, suitScene]) await warm(scene); },
   };
 }

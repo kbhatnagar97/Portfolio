@@ -10,9 +10,9 @@ const frame = (now) => {
 };
 
 const ORDERS = {
-  start({ canvas, ...rest }) { light = createLight(canvas, rest); last = performance.now(); frame(last + 16); postMessage('lit'); },
-  leave() { light.leave(() => postMessage('fallen')); },
+  start({ canvas, ...rest }) { light = createLight(canvas, rest); last = performance.now(); frame(last + 16); postMessage(['lit']); },
+  leave() { light.leave((flow) => postMessage(['closed', flow])); },
 };
 addEventListener('message', ({ data: [order, what] }) => {
-  try { if (ORDERS[order]) ORDERS[order](what); else light[order](what); } catch { light = null; postMessage('dark'); }
+  try { if (ORDERS[order]) ORDERS[order](what); else light[order](what); } catch { light = null; postMessage(['dark']); }
 });

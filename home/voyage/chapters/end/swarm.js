@@ -1,6 +1,7 @@
 // How the small things move: each keeps a slow orbit round the hole, has weight, bumps into its neighbours, and makes way for the pointer.
 // Everything is worked out in plain rows of numbers, so several hundred of them cost next to nothing.
-import { aroundPoint, EDGE } from '../../cast/hole.js';
+import { aroundPoint } from '../../cast/hole.js';
+import { EDGE } from '../../../lib/orbits.js';
 import { TAU } from '../../engine/clock.js';
 import * as THREE from 'three';
 
